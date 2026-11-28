@@ -23,7 +23,7 @@ function serveCatalog(songs: Song[]) {
 const meta = {
   title: "Pages/Browse",
   component: BrowsePage,
-  parameters: { layout: "fullscreen" },
+  parameters: { layout: "fullscreen", sheet: true },
   beforeEach({ msw }) {
     msw.use(...serveCatalog(catalogSongs));
   },

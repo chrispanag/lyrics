@@ -18,6 +18,7 @@ import "@/styles/index.css";
  * - `route`: the address to render at, or the history behind it.
  * - `path`: a route pattern to mount the story under, for a page that reads
  *   `useParams` (`/songs/:id`).
+ * - `sheet`: set the story on a sheet (`withSheet`), as the shell sets a page.
  *
  * `TestProviders` is the same nesting `renderWithProviders` uses, with a fresh
  * query client per story. Requests go to MSW with the specs' default handlers
@@ -37,6 +38,21 @@ const withProviders: Decorator = (Story, { parameters }) => {
     </TestProviders>
   );
 };
+
+/**
+ * A page drawn without the shell around it, set on what the shell would put
+ * under it: a sheet, so its sticky bars take the sheet's color as they do in
+ * the app (`sheet-surface`), rather than the canvas they fall back to. A page
+ * story asks for it (`sheet: true`); one that draws the shell itself does not.
+ */
+const withSheet: Decorator = (Story, { parameters }) =>
+  parameters.sheet ? (
+    <div className="sheet-surface min-h-dvh">
+      <Story />
+    </div>
+  ) : (
+    <Story />
+  );
 
 /** Drives the same `.dark` class on <html> the app's theme switch does. */
 const withTheme: Decorator = (Story, context) => {
@@ -62,7 +78,7 @@ const msw = createPreviewAnnotations(async () => {
 });
 
 const preview: Preview = {
-  decorators: [withProviders, withTheme],
+  decorators: [withSheet, withProviders, withTheme],
   beforeEach: msw.beforeEach,
   // A docs page per component, built from its stories and props.
   tags: ["autodocs"],

@@ -21,7 +21,7 @@ const meta = {
       </AdminConsole>
     ),
   ],
-  parameters: { layout: "fullscreen", user: admin, route: "/admin/users" },
+  parameters: { layout: "fullscreen", sheet: true, user: admin, route: "/admin/users" },
 } satisfies Meta<typeof AdminUsersPage>;
 
 export default meta;

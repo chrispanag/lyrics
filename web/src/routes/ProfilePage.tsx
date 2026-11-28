@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ChangeEvent, type SubmitEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
 import {
   ChevronRight,
   LoaderCircle,
@@ -59,7 +59,14 @@ export function ProfilePage() {
   const savedName = user?.display_name ?? "";
   const [displayName, setDisplayName] = useState(savedName);
   const [syncedName, setSyncedName] = useState(savedName);
-  const [saved, setSaved] = useState(false);
+  // The name is edited in place, in the title's stead, only when asked for.
+  const [editing, setEditing] = useState(false);
+  const [nameSaved, setNameSaved] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  // Set when the editor closes, so focus goes back to what opened it; not on
+  // the first render, when nothing was open.
+  const returnFocus = useRef(false);
   const [error, setError] = useState("");
   const [pictureError, setPictureError] = useState("");
   const [preparing, setPreparing] = useState(false);
@@ -72,6 +79,16 @@ export function ProfilePage() {
     setSyncedName(savedName);
     setDisplayName(savedName);
   }
+
+  // Into the field as it opens, and back to "Edit name" as it closes.
+  useEffect(() => {
+    if (editing) {
+      nameField.current?.focus();
+    } else if (returnFocus.current) {
+      returnFocus.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
 
   // An event handler, not an effect: app/layout.tsx's script already applied
   // the stored theme before first paint.
@@ -112,6 +129,22 @@ export function ProfilePage() {
   const nameToSend = normalizedName(displayName);
   const nameUnchanged = nameToSend === normalizedName(user.display_name);
 
+  const startEditing = () => {
+    setDisplayName(savedName);
+    setError("");
+    setNameSaved(false);
+    setEditing(true);
+  };
+
+  // Cancel, Escape, or a save that went through. What was typed and not
+  // saved is let go; the field opens on the stored name next time.
+  const stopEditing = () => {
+    returnFocus.current = true;
+    setEditing(false);
+    setError("");
+    setDisplayName(savedName);
+  };
+
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
@@ -119,8 +152,9 @@ export function ProfilePage() {
       // The PATCH returns the updated user, saving a GET /me.
       const updated = await updateProfile.mutateAsync({ display_name: nameToSend });
       await reload(updated);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
+      returnFocus.current = true;
+      setEditing(false);
+      setNameSaved(true);
     } catch (caught) {
       setError(errorMessage(caught, "Your profile could not be saved."));
     }
@@ -167,15 +201,63 @@ export function ProfilePage() {
       <header className="mb-8 flex items-center gap-4">
         <div className="shrink-0">
           <PictureButton user={user} busy={busy} onClick={() => setPictureMenu(true)} />
-          {/* Announces the wait the aria-hidden badge spinner shows. Always
-              rendered: a live region must exist before its text changes. */}
+          {/* Announces the wait the aria-hidden badge spinner shows, and a
+              saved name, which the title shows. Always rendered: a live
+              region must exist before its text changes. */}
           <span role="status" className="sr-only">
-            {busy ? busyMessage(removeAvatar.isPending) : ""}
+            {busy ? busyMessage(removeAvatar.isPending) : nameSaved ? "Name saved" : ""}
           </span>
         </div>
-        <div className="min-w-0">
-          <h1 className={pageTitle}>{user.display_name || user.email}</h1>
-          <p className={cn(pageSubtitle, "capitalize")}>{user.role}</p>
+        <div className="min-w-0 flex-1">
+          {/* Kept for assistive tech while the field stands in for it: the
+              page's heading does not come and go. */}
+          <h1 className={cn(pageTitle, editing && "sr-only")}>{user.display_name || user.email}</h1>
+          {editing ? (
+            <form onSubmit={onSubmit} className="space-y-3">
+              {error && <ErrorMessage>{error}</ErrorMessage>}
+              <Field label="Display name" htmlFor="display-name" hint="Shown instead of your email">
+                <Input
+                  ref={nameField}
+                  id="display-name"
+                  value={displayName}
+                  onChange={(event) => {
+                    setDisplayName(event.target.value);
+                    // A failed save's error belongs to the name it tried; once
+                    // the name is back to the stored one there is nothing to retry.
+                    setError("");
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") stopEditing();
+                  }}
+                />
+              </Field>
+              <div className="flex gap-2">
+                <Button type="submit" loading={updateProfile.isPending} disabled={nameUnchanged}>
+                  Save
+                </Button>
+                <Button type="button" variant="ghost" onClick={stopEditing}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <p className={cn(pageSubtitle, "flex flex-wrap items-center gap-x-3")}>
+              <span className="capitalize">{user.role}</span>
+              {/* In the sans and upright: an action beside the subtitle, not
+                  part of it. As tall as a thumb, though its text is small. */}
+              <button
+                ref={editButton}
+                type="button"
+                onClick={startEditing}
+                className={linkClasses(
+                  "accent",
+                  "-my-3 inline-flex min-h-11 items-center font-sans text-sm not-italic",
+                )}
+              >
+                Edit name
+              </button>
+            </p>
+          )}
         </div>
       </header>
 
@@ -221,25 +303,6 @@ export function ProfilePage() {
           </FactList>
         )}
       </div>
-
-      <form onSubmit={onSubmit} className="space-y-4">
-        {error && <ErrorMessage>{error}</ErrorMessage>}
-        <Field label="Display name" htmlFor="display-name" hint="Shown instead of your email">
-          <Input
-            id="display-name"
-            value={displayName}
-            onChange={(event) => {
-              setDisplayName(event.target.value);
-              // A failed save's error belongs to the name it tried; once the
-              // name is back to the stored one there is nothing to retry.
-              setError("");
-            }}
-          />
-        </Field>
-        <Button type="submit" loading={updateProfile.isPending} disabled={nameUnchanged}>
-          {saved ? "Saved" : "Save changes"}
-        </Button>
-      </form>
 
       <ThemeToggle theme={theme} onChange={selectTheme} className="mt-8" />
 

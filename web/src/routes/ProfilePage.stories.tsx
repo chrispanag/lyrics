@@ -11,7 +11,7 @@ import { makeUser } from "@/test/handlers";
 const meta = {
   title: "Pages/Profile",
   component: ProfilePage,
-  parameters: { layout: "fullscreen", route: "/profile" },
+  parameters: { layout: "fullscreen", sheet: true, route: "/profile" },
 } satisfies Meta<typeof ProfilePage>;
 
 export default meta;
@@ -44,5 +44,20 @@ export const SignedIn: Story = {
     await expect(canvas.getByRole("heading", { level: 1, name: "Μαρία Φαραντούρη" })).toBeVisible();
     await expect(canvas.getByText("contributor")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Change password" })).toBeVisible();
+  },
+};
+
+/**
+ * The name, edited in place: the field stands in for the title, with Save and
+ * Cancel under it, until the reader is done.
+ */
+export const EditingName: Story = {
+  parameters: SignedIn.parameters,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit name" }));
+    const field = canvas.getByLabelText("Display name");
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveValue("Μαρία Φαραντούρη");
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
   },
 };

@@ -149,9 +149,12 @@ export function ReaderPane({
     <div className="@3xl/app:flex @3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:flex-col">
       {!songOpen && <PageTitle name={title} />}
       {/* In the pane's own column, clear of a notched phone's status bar,
-          since nothing is above it. */}
+          since nothing is above it. The header below keeps the status bar's
+          room too, for when it sticks; pulled up by it, that room lies over
+          the masthead's foot, and is drawn clear while the header is not
+          stuck (`data-masthead` in index.css). */}
       {masthead && (
-        <div className="pt-safe @3xl/app:hidden">
+        <div data-masthead className="pt-safe -mb-[env(safe-area-inset-top)] @3xl/app:hidden">
           <div className={cn("mx-auto px-4", contentWidth)}>{masthead}</div>
         </div>
       )}
