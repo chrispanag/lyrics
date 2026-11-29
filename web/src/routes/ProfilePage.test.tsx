@@ -81,6 +81,9 @@ describe("ProfilePage", () => {
     expect(localStorage.getItem("lyrics:theme")).toBe("light");
   });
 
+  /** Opens the name's editor, which stands in for the title until it closes. */
+  const editName = () => userEvent.click(screen.getByRole("button", { name: "Edit name" }));
+
   it("saves a trimmed display name and hands the updated account back", async () => {
     const updated = makeUser({ display_name: "Μαρία" });
     let sent: unknown;
@@ -96,18 +99,25 @@ describe("ProfilePage", () => {
       user: makeUser({ display_name: null }),
       auth: { reload },
     });
+    // Not offered until asked for.
+    expect(screen.queryByLabelText("Display name")).not.toBeInTheDocument();
+    await editName();
+    expect(screen.getByLabelText("Display name")).toHaveFocus();
     expect(screen.getByLabelText("Display name")).toHaveAccessibleDescription(
       "Shown instead of your email",
     );
     await userEvent.type(screen.getByLabelText("Display name"), "  Μαρία  ");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(sent).toBe("Μαρία"));
     expect(reload).toHaveBeenCalledWith(updated);
-    expect(await screen.findByRole("button", { name: "Saved" })).toBeInTheDocument();
+    // The editor closes, says so, and hands focus back to what opened it.
+    await waitFor(() => expect(screen.queryByLabelText("Display name")).not.toBeInTheDocument());
+    expect(screen.getByRole("status")).toHaveTextContent("Name saved");
+    expect(screen.getByRole("button", { name: "Edit name" })).toHaveFocus();
   });
 
-  // The field follows the stored name, so it shows what was kept, not what was typed.
+  // The title follows the stored name, so it shows what was kept, not what was typed.
   it("shows the name as stored once a save replaces the account", async () => {
     server.use(
       http.patch(`${API}/api/v1/me`, () =>
@@ -117,11 +127,11 @@ describe("ProfilePage", () => {
     const start = makeUser({ display_name: null });
 
     renderWithProviders(<LiveAccount start={start} />, { user: start });
-    const field = screen.getByLabelText("Display name");
-    await userEvent.type(field, "  Μαρία Κ.  ");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await editName();
+    await userEvent.type(screen.getByLabelText("Display name"), "  Μαρία Κ.  ");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(field).toHaveValue("Μαρία Κ."));
+    expect(await screen.findByRole("heading", { level: 1, name: "Μαρία Κ." })).toBeVisible();
   });
 
   // An emptied field means "show my email instead", which the API spells null.
@@ -135,8 +145,9 @@ describe("ProfilePage", () => {
     );
 
     renderWithProviders(<ProfilePage />, { user: makeUser({ display_name: "Μαρία" }) });
+    await editName();
     await userEvent.clear(screen.getByLabelText("Display name"));
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(sent).toBeNull());
   });
@@ -144,9 +155,11 @@ describe("ProfilePage", () => {
   // Compared as the save would send it, so padding alone changes nothing.
   it("offers a save only while the name differs from the stored one", async () => {
     renderWithProviders(<ProfilePage />, { user: makeUser({ display_name: "Μαρία" }) });
+    await editName();
     const field = screen.getByLabelText("Display name");
-    const save = screen.getByRole("button", { name: "Save changes" });
+    const save = screen.getByRole("button", { name: "Save" });
 
+    expect(field).toHaveValue("Μαρία");
     expect(save).toBeDisabled();
 
     await userEvent.type(field, "  ");
@@ -160,32 +173,63 @@ describe("ProfilePage", () => {
     expect(save).toBeDisabled();
   });
 
-  it("offers no save again once the name is stored", async () => {
-    server.use(
-      http.patch(`${API}/api/v1/me`, () => HttpResponse.json(makeUser({ display_name: "Μαρία" }))),
-    );
-    const start = makeUser({ display_name: null });
+  // Cancel and Escape let go of what was typed, and hand focus back.
+  it.each([
+    ["Cancel", () => userEvent.click(screen.getByRole("button", { name: "Cancel" }))],
+    ["Escape", () => userEvent.keyboard("{Escape}")],
+  ])("closes the editor on %s, keeping the stored name", async (_, close) => {
+    renderWithProviders(<ProfilePage />, { user: makeUser({ display_name: "Μαρία" }) });
+    await editName();
+    await userEvent.type(screen.getByLabelText("Display name"), " Κ.");
 
-    renderWithProviders(<LiveAccount start={start} />, { user: start });
-    await userEvent.type(screen.getByLabelText("Display name"), "Μαρία");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await close();
 
-    expect(await screen.findByRole("button", { name: "Saved" })).toBeDisabled();
+    expect(screen.queryByLabelText("Display name")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Μαρία" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Edit name" })).toHaveFocus();
+    await editName();
+    expect(screen.getByLabelText("Display name")).toHaveValue("Μαρία");
   });
 
-  it("says so when the display name cannot be saved", async () => {
+  // A save in flight keeps the editor open, so its error has somewhere to go.
+  it("holds the editor open while a save is in flight", async () => {
+    let release = () => {};
+    server.use(
+      http.patch(`${API}/api/v1/me`, async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return apiError(500, "internal", "Something went wrong.");
+      }),
+    );
+
+    renderWithProviders(<ProfilePage />, { user: makeUser() });
+    await editName();
+    await userEvent.type(screen.getByLabelText("Display name"), "Μαρία");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled());
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByLabelText("Display name")).toBeInTheDocument();
+
+    release();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+  });
+
+  it("says so when the display name cannot be saved, and stays open", async () => {
     server.use(
       http.patch(`${API}/api/v1/me`, () => apiError(500, "internal", "Something went wrong.")),
     );
     const reload = vi.fn();
 
     renderWithProviders(<ProfilePage />, { user: makeUser(), auth: { reload } });
+    await editName();
     await userEvent.type(screen.getByLabelText("Display name"), "Μαρία");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
     expect(reload).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Display name")).toHaveValue("Μαρία");
   });
 
   // The button turns off once the name is back to the stored one, so an error
@@ -196,15 +240,16 @@ describe("ProfilePage", () => {
     );
 
     renderWithProviders(<ProfilePage />, { user: makeUser() });
+    await editName();
     const field = screen.getByLabelText("Display name");
     await userEvent.type(field, "Μαρία");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByRole("alert");
 
     await userEvent.clear(field);
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
   // The reader is the page's title, as a song is its own, and the account's
@@ -431,6 +476,7 @@ describe("ProfilePage pictures", () => {
     );
 
     renderWithProviders(<LiveAccount start={stored} />, { user: stored });
+    await userEvent.click(screen.getByRole("button", { name: "Edit name" }));
     const field = screen.getByLabelText("Display name");
     await userEvent.type(field, "Μαρία Κ.");
     await openPictureMenu();

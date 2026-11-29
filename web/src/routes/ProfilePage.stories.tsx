@@ -11,7 +11,7 @@ import { makeUser } from "@/test/handlers";
 const meta = {
   title: "Pages/Profile",
   component: ProfilePage,
-  parameters: { layout: "fullscreen", route: "/profile" },
+  parameters: { layout: "fullscreen", sheet: true, route: "/profile" },
 } satisfies Meta<typeof ProfilePage>;
 
 export default meta;
@@ -29,20 +29,38 @@ export const Guest: Story = {
   },
 };
 
+/** A contributor with a name, and the one axe rule their picture trips. */
+const signedIn = {
+  user: makeUser({ display_name: "Μαρία Φαραντούρη", role: "contributor" }),
+  // axe reads `Avatar`'s initials ("ΜΦ") as the "Edit picture" button's
+  // visible label. They identify a person and label nothing; naming the
+  // button after them would announce "ΜΦ Edit picture". The cause is the
+  // component, so any control wrapping an `Avatar` meets this; off here for
+  // this story only, since the rule caught the filter button's real mismatch.
+  a11y: { config: { rules: [{ id: "label-content-name-mismatch", enabled: false }] } },
+};
+
 export const SignedIn: Story = {
-  parameters: {
-    user: makeUser({ display_name: "Μαρία Φαραντούρη", role: "contributor" }),
-    // axe reads `Avatar`'s initials ("ΜΦ") as the "Edit picture" button's
-    // visible label. They identify a person and label nothing; naming the
-    // button after them would announce "ΜΦ Edit picture". The cause is the
-    // component, so any control wrapping an `Avatar` meets this; off here for
-    // this story only, since the rule caught the filter button's real mismatch.
-    a11y: { config: { rules: [{ id: "label-content-name-mismatch", enabled: false }] } },
-  },
+  parameters: signedIn,
   play: async ({ canvas }) => {
     // The reader is the title, with their role under it.
     await expect(canvas.getByRole("heading", { level: 1, name: "Μαρία Φαραντούρη" })).toBeVisible();
     await expect(canvas.getByText("contributor")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Change password" })).toBeVisible();
+  },
+};
+
+/**
+ * The name, edited in place: the field stands in for the title, with Save and
+ * Cancel under it, until the reader is done.
+ */
+export const EditingName: Story = {
+  parameters: signedIn,
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit name" }));
+    const field = canvas.getByLabelText("Display name");
+    await expect(field).toHaveFocus();
+    await expect(field).toHaveValue("Μαρία Φαραντούρη");
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
   },
 };

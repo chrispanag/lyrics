@@ -18,7 +18,7 @@ const rempetika = catalogList(4, { description: "Όσα παίζουμε τα Σ
 const meta = {
   title: "Pages/List",
   component: ListDetailPage,
-  parameters: { layout: "fullscreen", path: "/lists/:listId", route: "/lists/list-1" },
+  parameters: { layout: "fullscreen", sheet: true, path: "/lists/:listId", route: "/lists/list-1" },
   beforeEach({ msw }) {
     msw.use(listById(rempetika));
   },

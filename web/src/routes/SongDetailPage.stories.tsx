@@ -49,7 +49,12 @@ const documented = makeSong({
 const meta = {
   title: "Pages/Song",
   component: SongDetailPage,
-  parameters: { layout: "fullscreen", path: "/songs/:id", route: "/songs/thalassa-platia" },
+  parameters: {
+    layout: "fullscreen",
+    sheet: true,
+    path: "/songs/:id",
+    route: "/songs/thalassa-platia",
+  },
   beforeEach({ msw }) {
     msw.use(songByRef(makeSong(), documented, ...catalogSongs.slice(1)));
   },
@@ -233,7 +238,7 @@ const inShell: Decorator = (Story) => (
 );
 
 const onAPhone: Story = {
-  parameters: { ...phoneParameters, route: "/songs/makry-tragoydi" },
+  parameters: { ...phoneParameters, sheet: false, route: "/songs/makry-tragoydi" },
   globals: phoneGlobals,
   decorators: [inShell],
   beforeEach({ msw }) {
@@ -544,7 +549,7 @@ export const PhoneSearch: Story = {
  * under the bar, with nothing between them.
  */
 export const PhoneInAList: Story = {
-  parameters: { ...phoneParameters, route: "/songs/frangosyriani?list=list-1" },
+  parameters: { ...phoneParameters, sheet: false, route: "/songs/frangosyriani?list=list-1" },
   globals: phoneGlobals,
   decorators: [inShell],
   beforeEach({ msw }) {
@@ -600,7 +605,7 @@ const SONG_PANE_LEFT = 456;
 function atADesk(width: number, height: number): Story {
   const desk = deskViewport(width, height);
   return {
-    parameters: { ...desk.parameters, route: "/songs/megalo-tragoydi" },
+    parameters: { ...desk.parameters, sheet: false, route: "/songs/megalo-tragoydi" },
     globals: desk.globals,
     decorators: [besideTheList],
     beforeEach({ msw }) {

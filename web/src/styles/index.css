@@ -677,6 +677,18 @@
   @apply bg-(--sticky-bar-bg)/90 reduced-transparency:bg-(--sticky-bar-bg) reduced-transparency:backdrop-blur-none;
 }
 
+/* A pane's sticky bar while its masthead shows above it (`Masthead` in
+   ReaderSplit), until the panes split. It keeps the status bar's room
+   (`pt-safe`) for when it sticks; until then that room lies over the
+   masthead's foot, so the bar draws it clear, with no fill and no blur,
+   rather than a band between the masthead and the bar's own row. */
+@container app (width < 48rem) {
+  [data-masthead-showing] + * > [data-sticky-header] {
+    background-clip: content-box;
+    backdrop-filter: none;
+  }
+}
+
 /* A sheet's color, and its sticky bars drawn on it: a desk's sheets
    (`sheetChrome`) and the content column that is the sheet until there is
    room for them (`Layout`). One utility, so the two cannot drift apart. */

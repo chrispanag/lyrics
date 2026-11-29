@@ -148,6 +148,22 @@ describe("BrowsePage", () => {
     );
   });
 
+  // While the title page shows, it is marked, so the search header under it
+  // draws its status-bar room clear (index.css); once the line where the
+  // header rests scrolls off, the header has stuck, and the mark goes.
+  it("marks the title page while it shows above the search", async () => {
+    recordRequests();
+
+    renderWithProviders(<BrowsePage />, { route: "/" });
+    const masthead = (await screen.findByText("Songfolio")).closest(".pt-safe");
+
+    act(() => intersectAll(1));
+    expect(masthead).toHaveAttribute("data-masthead-showing");
+
+    act(() => intersectAll(0));
+    expect(masthead).not.toHaveAttribute("data-masthead-showing");
+  });
+
   it.each([
     ["a filter", "/?language=el"],
     ["a person's page", "/?person=person-1"],
