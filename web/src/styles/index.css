@@ -683,7 +683,7 @@
    masthead's foot, so the bar draws it clear, with no fill and no blur,
    rather than a band between the masthead and the bar's own row. */
 @container app (width < 48rem) {
-  [data-masthead-showing] [data-sticky-header] {
+  [data-masthead-showing] + * > [data-sticky-header] {
     background-clip: content-box;
     backdrop-filter: none;
   }

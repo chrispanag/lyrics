@@ -148,20 +148,20 @@ describe("BrowsePage", () => {
     );
   });
 
-  // While the title page shows, the pane is marked, so the search header under
-  // it draws its status-bar room clear (index.css); once the mark where the
+  // While the title page shows, it is marked, so the search header under it
+  // draws its status-bar room clear (index.css); once the line where the
   // header rests scrolls off, the header has stuck, and the mark goes.
-  it("marks the pane while its title page shows above the search", async () => {
+  it("marks the title page while it shows above the search", async () => {
     recordRequests();
 
     renderWithProviders(<BrowsePage />, { route: "/" });
-    const pane = (await screen.findByText("Songfolio")).closest("[data-reader-pane]");
+    const masthead = (await screen.findByText("Songfolio")).closest(".pt-safe");
 
     act(() => intersectAll(1));
-    expect(pane).toHaveAttribute("data-masthead-showing");
+    expect(masthead).toHaveAttribute("data-masthead-showing");
 
     act(() => intersectAll(0));
-    expect(pane).not.toHaveAttribute("data-masthead-showing");
+    expect(masthead).not.toHaveAttribute("data-masthead-showing");
   });
 
   it.each([

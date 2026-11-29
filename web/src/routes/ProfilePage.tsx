@@ -120,7 +120,7 @@ export function ProfilePage() {
   const nameUnchanged = nameToSend === normalizedName(user.display_name);
 
   // The field opens on the stored name, so what was typed and not saved,
-  // whether cancelled or refused, is let go.
+  // whether canceled or refused, is let go.
   const startEditing = () => {
     setDisplayName(savedName);
     setError("");
@@ -216,7 +216,9 @@ export function ProfilePage() {
                     setError("");
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") stopEditing();
+                    // Not while a save is in flight: its outcome, an error
+                    // above all, belongs in the editor it came from.
+                    if (event.key === "Escape" && !updateProfile.isPending) stopEditing();
                   }}
                 />
               </Field>
@@ -224,7 +226,12 @@ export function ProfilePage() {
                 <Button type="submit" loading={updateProfile.isPending} disabled={nameUnchanged}>
                   Save
                 </Button>
-                <Button type="button" variant="ghost" onClick={stopEditing}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={updateProfile.isPending}
+                  onClick={stopEditing}
+                >
                   Cancel
                 </Button>
               </div>

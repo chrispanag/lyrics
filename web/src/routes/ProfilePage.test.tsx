@@ -191,6 +191,31 @@ describe("ProfilePage", () => {
     expect(screen.getByLabelText("Display name")).toHaveValue("Μαρία");
   });
 
+  // A save in flight keeps the editor open, so its error has somewhere to go.
+  it("holds the editor open while a save is in flight", async () => {
+    let release = () => {};
+    server.use(
+      http.patch(`${API}/api/v1/me`, async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return apiError(500, "internal", "Something went wrong.");
+      }),
+    );
+
+    renderWithProviders(<ProfilePage />, { user: makeUser() });
+    await editName();
+    await userEvent.type(screen.getByLabelText("Display name"), "Μαρία");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled());
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByLabelText("Display name")).toBeInTheDocument();
+
+    release();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+  });
+
   it("says so when the display name cannot be saved, and stays open", async () => {
     server.use(
       http.patch(`${API}/api/v1/me`, () => apiError(500, "internal", "Something went wrong.")),

@@ -147,14 +147,12 @@ export function ReaderPane({
 }) {
   const songOpen = useSongOpen();
   return (
-    <div
-      data-reader-pane
-      className="@3xl/app:flex @3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:flex-col"
-    >
+    <div className="@3xl/app:flex @3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:flex-col">
       {!songOpen && <PageTitle name={title} />}
       {masthead && <Masthead>{masthead}</Masthead>}
       {/* `contents` below `@3xl`: a box only as tall as the header would be
-          the sticky header's whole scroll range, and it would scroll away. */}
+          the sticky header's whole scroll range, and it would scroll away.
+          Right after the masthead, as index.css's rule for it expects. */}
       <div className="contents @3xl/app:block @3xl/app:shrink-0">{header}</div>
       <div className="@3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:overflow-y-auto @3xl/app:overscroll-y-contain">
         <div className={cn("mx-auto px-4 py-4", contentWidth)}>{children}</div>
@@ -170,28 +168,36 @@ export function ReaderPane({
  * The header under it keeps the status bar's room too, for when it sticks.
  * Pulled up by that room, the room lies over the masthead's foot, and while
  * the header has not stuck it is drawn clear (index.css), not as a band
- * between the two. Whether it has is read from a 1px mark where the header's
- * top rests: on screen, the header is below the top. The mark goes on the
- * pane, `data-masthead-showing`.
+ * between the two. Whether it has is read from a 1px line where the header's
+ * top rests: on screen, the header is below the top. While it is, the
+ * masthead carries `data-masthead-showing`.
  */
 function Masthead({ children }: { children: ReactNode }) {
+  const masthead = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const box = masthead.current;
     const line = mark.current;
-    const pane = line?.closest("[data-reader-pane]");
-    if (!line || !pane) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      pane.toggleAttribute("data-masthead-showing", Boolean(entry?.isIntersecting));
+    if (!box || !line) return;
+    const observer = new IntersectionObserver((entries) => {
+      // The newest: a busy main thread can hand over several for the line.
+      const entry = entries[entries.length - 1];
+      box.toggleAttribute("data-masthead-showing", Boolean(entry?.isIntersecting));
     });
     observer.observe(line);
-    return () => {
-      observer.disconnect();
-      pane.removeAttribute("data-masthead-showing");
-    };
+    return () => observer.disconnect();
   }, []);
 
   return (
-    <div className="relative pt-safe -mb-[env(safe-area-inset-top)] @3xl/app:hidden">
+    // Drawn showing: a page opens at its top, where the masthead is, so the
+    // header's room is clear from the first paint rather than once the
+    // observer first answers. React never sets the attribute again; the
+    // observer owns it from there.
+    <div
+      ref={masthead}
+      data-masthead-showing=""
+      className="relative pt-safe -mb-[env(safe-area-inset-top)] @3xl/app:hidden"
+    >
       <div className={cn("mx-auto px-4", contentWidth)}>{children}</div>
       <div
         ref={mark}
