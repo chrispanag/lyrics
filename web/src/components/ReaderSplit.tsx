@@ -3,6 +3,7 @@
 import {
   type ComponentPropsWithoutRef,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -146,24 +147,57 @@ export function ReaderPane({
 }) {
   const songOpen = useSongOpen();
   return (
-    <div className="@3xl/app:flex @3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:flex-col">
+    <div
+      data-reader-pane
+      className="@3xl/app:flex @3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:flex-col"
+    >
       {!songOpen && <PageTitle name={title} />}
-      {/* In the pane's own column, clear of a notched phone's status bar,
-          since nothing is above it. The header below keeps the status bar's
-          room too, for when it sticks; pulled up by it, that room lies over
-          the masthead's foot, and is drawn clear while the header is not
-          stuck (`data-masthead` in index.css). */}
-      {masthead && (
-        <div data-masthead className="pt-safe -mb-[env(safe-area-inset-top)] @3xl/app:hidden">
-          <div className={cn("mx-auto px-4", contentWidth)}>{masthead}</div>
-        </div>
-      )}
+      {masthead && <Masthead>{masthead}</Masthead>}
       {/* `contents` below `@3xl`: a box only as tall as the header would be
           the sticky header's whole scroll range, and it would scroll away. */}
       <div className="contents @3xl/app:block @3xl/app:shrink-0">{header}</div>
       <div className="@3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:overflow-y-auto @3xl/app:overscroll-y-contain">
         <div className={cn("mx-auto px-4 py-4", contentWidth)}>{children}</div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A pane's masthead, until the panes split: in the pane's own column, clear of
+ * a notched phone's status bar, since nothing is above it.
+ *
+ * The header under it keeps the status bar's room too, for when it sticks.
+ * Pulled up by that room, the room lies over the masthead's foot, and while
+ * the header has not stuck it is drawn clear (index.css), not as a band
+ * between the two. Whether it has is read from a 1px mark where the header's
+ * top rests: on screen, the header is below the top. The mark goes on the
+ * pane, `data-masthead-showing`.
+ */
+function Masthead({ children }: { children: ReactNode }) {
+  const mark = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const line = mark.current;
+    const pane = line?.closest("[data-reader-pane]");
+    if (!line || !pane) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      pane.toggleAttribute("data-masthead-showing", Boolean(entry?.isIntersecting));
+    });
+    observer.observe(line);
+    return () => {
+      observer.disconnect();
+      pane.removeAttribute("data-masthead-showing");
+    };
+  }, []);
+
+  return (
+    <div className="relative pt-safe -mb-[env(safe-area-inset-top)] @3xl/app:hidden">
+      <div className={cn("mx-auto px-4", contentWidth)}>{children}</div>
+      <div
+        ref={mark}
+        aria-hidden
+        className="absolute inset-x-0 bottom-[env(safe-area-inset-top)] h-px"
+      />
     </div>
   );
 }

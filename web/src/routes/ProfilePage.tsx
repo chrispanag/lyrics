@@ -58,11 +58,9 @@ export function ProfilePage() {
 
   const savedName = user?.display_name ?? "";
   const [displayName, setDisplayName] = useState(savedName);
-  const [syncedName, setSyncedName] = useState(savedName);
   // The name is edited in place, in the title's stead, only when asked for.
   const [editing, setEditing] = useState(false);
   const [nameSaved, setNameSaved] = useState(false);
-  const nameField = useRef<HTMLInputElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   // Set when the editor closes, so focus goes back to what opened it; not on
   // the first render, when nothing was open.
@@ -73,18 +71,10 @@ export function ProfilePage() {
   const [pictureMenu, setPictureMenu] = useState(false);
   const [theme, setTheme] = useStoredState<Theme>("system", storedTheme);
 
-  // Keyed on the stored name, not the user object: every auth-context write
-  // (e.g. a new picture) replaces the object and would discard a typed name.
-  if (savedName !== syncedName) {
-    setSyncedName(savedName);
-    setDisplayName(savedName);
-  }
-
-  // Into the field as it opens, and back to "Edit name" as it closes.
+  // Back to "Edit name" as the editor closes. (The field takes focus as it
+  // opens, by `autoFocus`.)
   useEffect(() => {
-    if (editing) {
-      nameField.current?.focus();
-    } else if (returnFocus.current) {
+    if (!editing && returnFocus.current) {
       returnFocus.current = false;
       editButton.current?.focus();
     }
@@ -129,6 +119,8 @@ export function ProfilePage() {
   const nameToSend = normalizedName(displayName);
   const nameUnchanged = nameToSend === normalizedName(user.display_name);
 
+  // The field opens on the stored name, so what was typed and not saved,
+  // whether cancelled or refused, is let go.
   const startEditing = () => {
     setDisplayName(savedName);
     setError("");
@@ -136,13 +128,10 @@ export function ProfilePage() {
     setEditing(true);
   };
 
-  // Cancel, Escape, or a save that went through. What was typed and not
-  // saved is let go; the field opens on the stored name next time.
+  // Cancel, Escape, or a save that went through.
   const stopEditing = () => {
     returnFocus.current = true;
     setEditing(false);
-    setError("");
-    setDisplayName(savedName);
   };
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -152,8 +141,7 @@ export function ProfilePage() {
       // The PATCH returns the updated user, saving a GET /me.
       const updated = await updateProfile.mutateAsync({ display_name: nameToSend });
       await reload(updated);
-      returnFocus.current = true;
-      setEditing(false);
+      stopEditing();
       setNameSaved(true);
     } catch (caught) {
       setError(errorMessage(caught, "Your profile could not be saved."));
@@ -217,7 +205,8 @@ export function ProfilePage() {
               {error && <ErrorMessage>{error}</ErrorMessage>}
               <Field label="Display name" htmlFor="display-name" hint="Shown instead of your email">
                 <Input
-                  ref={nameField}
+                  // The reader asked for the field, by pressing "Edit name".
+                  autoFocus
                   id="display-name"
                   value={displayName}
                   onChange={(event) => {

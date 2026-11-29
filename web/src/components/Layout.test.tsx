@@ -849,25 +849,6 @@ describe("StickyHeader", () => {
     expect(tucked()).toBe(true);
   });
 
-  // Below the window's top (under the catalog's title page) it is marked, so
-  // index.css can draw its status-bar room clear; once it sticks, it is not.
-  it("marks itself unstuck while it sits below the top", async () => {
-    let top = 120;
-    const rect = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(() => ({ top }) as DOMRect);
-    try {
-      render(<StickyHeader>Search</StickyHeader>);
-      expect(header()).toHaveAttribute("data-unstuck");
-
-      top = 0;
-      fireEvent.scroll(window);
-      await waitFor(() => expect(header()).not.toHaveAttribute("data-unstuck"));
-    } finally {
-      rect.mockRestore();
-    }
-  });
-
   it("comes back on the way up", () => {
     render(<StickyHeader>Search</StickyHeader>);
 
