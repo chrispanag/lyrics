@@ -59,14 +59,14 @@ test.describe("browsing as a guest", () => {
 
     await firstResult.click();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Θάλασσα");
-    await expect(page.getByRole("heading", { name: /lyrics/i })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Lyrics" })).toBeVisible();
   });
 
   // The only check of the title rule (CLAUDE.md, Head assets): a `metadata.title`
   // in app/layout.tsx would pin every tab, and jsdom cannot see that.
   test("a page's own name reaches the tab", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveTitle("Browse — Songfolio");
+    await expect(page).toHaveTitle("Στίχοι ελληνικών τραγουδιών — Songfolio");
 
     await page.goto("/?q=θαλασσα");
     const song = page.getByRole("link").filter({ hasText: "Θάλασσα" }).first();
@@ -74,7 +74,7 @@ test.describe("browsing as a guest", () => {
     await song.click();
 
     // Covers the title following a client-side navigation, not just first paint.
-    await expect(page).toHaveTitle(/^Θάλασσα.* — Songfolio$/);
+    await expect(page).toHaveTitle(/^Θάλασσα.* \| Στίχοι — Songfolio$/);
   });
 
   test("an unaccented query finds the accented song", async ({ page }) => {

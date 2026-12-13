@@ -33,6 +33,7 @@ import {
 } from "@/components/ui";
 import { CREDIT_DISPLAY_LABELS, groupCredits, songPerformers } from "@/lib/credits";
 import { cn } from "@/lib/cn";
+import { songPreviewTitle } from "@/lib/searchMetadata";
 import { songRefHref } from "@/lib/listContext";
 import { canEditSong, hasRole, type Recording, type Song } from "@/lib/types";
 import { BackButton } from "@/components/BackButton";
@@ -210,8 +211,7 @@ function SongArticle() {
         contentWidth,
       )}
     >
-      {/* The title alone; nameless while in flight. */}
-      <PageTitle name={song?.title} />
+      <PageTitle name={song && songPreviewTitle(song)} />
       <SongToolsBar>
         <div
           className={cn(

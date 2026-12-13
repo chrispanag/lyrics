@@ -8,7 +8,14 @@ import { BottomBar } from "@/components/BottomBar";
 import { keys } from "@/api/hooks";
 import { RouteParams } from "@/lib/navigation";
 import { TestProviders } from "@/test/TestProviders";
-import { API, apiError, makeSong, makeUnaddressedSong, songByRef } from "@/test/handlers";
+import {
+  API,
+  apiError,
+  makeRecording,
+  makeSong,
+  makeUnaddressedSong,
+  songByRef,
+} from "@/test/handlers";
 import { hanging, shortenReadBudget } from "@/test/readBudget";
 import { server } from "@/test/server";
 import { handover, structuredData } from "@/test/serverTree";
@@ -68,11 +75,47 @@ describe("a song's server-rendered document", () => {
 
     // A metadata title would win `document.title` and never change again.
     expect(metadata).not.toHaveProperty("title");
-    expect(metadata.openGraph?.title).toBe("Θάλασσα Πλατιά");
+    expect(metadata.openGraph?.title).toBe("Θάλασσα Πλατιά – Μίκης Θεοδωράκης | Στίχοι");
+    expect(metadata.openGraph?.locale).toBe("el_GR");
+    expect(metadata.description).toBe(
+      "Στίχοι για το τραγούδι «Θάλασσα Πλατιά» (1964). Μίκης Θεοδωράκης (μουσική).",
+    );
+    expect(metadata.openGraph?.description).toBe(metadata.description);
     expect(metadata.alternates?.canonical).toBe(`/songs/${SLUG}`);
     // A route's openGraph replaces the layout's, so these must be restated.
     expect(metadata.openGraph).toMatchObject({ siteName: "Songfolio" });
     expect(metadata.openGraph?.images).toBeDefined();
+  });
+
+  it("leads with the first recording and groups a person's roles", async () => {
+    server.use(
+      servingSong(
+        makeSong({
+          recordings: [makeRecording()],
+          credits: [
+            { person_id: "person-2", name: "Γιώργος Νταλάρας", role: "lyricist", position: 0 },
+          ],
+        }),
+      ),
+    );
+    const metadata = await generateMetadata(props(SLUG));
+    expect(metadata.openGraph?.title).toBe("Θάλασσα Πλατιά – Γιώργος Νταλάρας | Στίχοι");
+    expect(metadata.description).toContain("Γιώργος Νταλάρας (ερμηνεία, στίχοι)");
+  });
+
+  it("omits missing credits, year and lyrics", async () => {
+    server.use(servingSong(makeSong({ credits: [], release_year: null, lyrics: " " })));
+    const metadata = await generateMetadata(props(SLUG));
+    expect(metadata.openGraph?.title).toBe("Θάλασσα Πλατιά");
+    expect(metadata.description).toBe("Πληροφορίες για το τραγούδι «Θάλασσα Πλατιά».");
+  });
+
+  it("keeps English metadata on English songs", async () => {
+    server.use(servingSong(makeSong({ language: "en", title: "Yesterday", credits: [] })));
+    const metadata = await generateMetadata(props(SLUG));
+    expect(metadata.openGraph?.title).toBe("Yesterday");
+    expect(metadata.description).toBe("Lyrics to “Yesterday”.");
+    expect(metadata.openGraph?.locale).toBeUndefined();
   });
 
   it("points an agent at the song's JSON under its slug, whichever address was asked", async () => {
@@ -128,7 +171,8 @@ describe("a song's server-rendered document", () => {
       </TestProviders>,
     );
 
-    expect(html).toContain("<title>Θάλασσα Πλατιά — Songfolio</title>");
+    expect(html.match(/<title>/g)).toHaveLength(1);
+    expect(html).toContain("<title>Θάλασσα Πλατιά – Μίκης Θεοδωράκης | Στίχοι — Songfolio</title>");
     expect(html).toMatch(/<h1[^>]*>Θάλασσα Πλατιά<\/h1>/);
     expect(html).toMatch(/<header[^>]*lang="el"/);
     expect(html).toContain("Μίκης Θεοδωράκης");

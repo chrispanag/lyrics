@@ -7,7 +7,6 @@ import { guestRead, isNotFound } from "@/api/client";
 import { queries } from "@/api/hooks";
 import {
   type CatalogView,
-  catalogName,
   catalogPageHref,
   catalogPageNumber,
   catalogView,
@@ -15,7 +14,7 @@ import {
   personPageHref,
   viewGenre,
 } from "@/lib/browse";
-import { songCount } from "@/lib/format";
+import { catalogPreview } from "@/lib/searchMetadata";
 import { websiteJsonLd } from "@/lib/jsonLd";
 import { type NextSearchParams, isUuid, searchFrom } from "@/lib/listContext";
 import { OG_BASE, SITE_NAME, SITE_SUMMARY } from "@/lib/site";
@@ -151,52 +150,31 @@ function canonicalUuid(id: string): string {
   ].join("-");
 }
 
-/** "12 songs". The API omits a count of zero rather than leaving one uncounted. */
-function songsOf(count: number | undefined): string {
-  return songCount(count ?? 0);
-}
-
-/** What a result or a link preview says about the view, beyond the site's own words. */
-function descriptionOf(view: CatalogView, { genre, person }: Named): string | undefined {
-  switch (view.subject) {
-    case "search":
-      return `Songs matching “${view.query}” in the ${SITE_NAME} catalog.`;
-    case "person":
-      return (
-        person && `Lyrics to ${songsOf(person.song_count)} by ${person.name}, written or performed.`
-      );
-    case "genre":
-      return genre && `Lyrics to ${songsOf(genre.song_count)} of ${genre.name}.`;
-    default:
-      return undefined;
-  }
-}
-
 /**
  * What a crawler and a link preview are told about the view.
  *
  * Never return a `title`: `PageTitle` names the tab, from the same
- * `catalogName` as `og:title` here (CLAUDE.md, Head assets). Spreads `OG_BASE`
+ * `catalogPreview` as `og:title` here (CLAUDE.md, Head assets). Spreads `OG_BASE`
  * because a route's openGraph replaces the layout's wholesale. Waits on the
  * genre and the person only, never the songs page.
  */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const view = await viewOf(searchParams);
   const named = await namedOf(view);
-  const description = descriptionOf(view, named);
+  const preview = catalogPreview(view, named);
   const base = canonicalOf(view, named);
   const canonical = base && catalogPageHref(base, view.page);
 
   return {
-    // Absent, the layout's site description stands.
-    ...(description ? { description } : {}),
+    ...(preview?.description ? { description: preview.description } : {}),
     ...(canonical ? { alternates: { canonical } } : { robots: { index: false, follow: true } }),
     openGraph: {
       ...OG_BASE,
       type: "website",
       ...(canonical ? { url: canonical } : {}),
-      title: catalogName(view, named) ?? SITE_NAME,
-      description: description ?? SITE_SUMMARY,
+      title: preview?.title ?? SITE_NAME,
+      description: preview?.description ?? SITE_SUMMARY,
+      ...(preview?.locale ? { locale: preview.locale } : {}),
     },
   };
 }
