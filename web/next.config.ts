@@ -48,8 +48,23 @@ const nextConfig: NextConfig = {
   // the ingress routes /api to Go first, and an ungated rewrite would silently
   // start serving /api if that rule were ever dropped.
   async rewrites() {
-    if (process.env.NODE_ENV !== "development") return [];
-    return [{ source: "/api/:path*", destination: "http://localhost:8080/api/:path*" }];
+    // Explicit Markdown first. Browser navigation, wildcards, q=0 and RSC
+    // requests keep their ordinary routes. Only unmatched paths reach fallback.
+    const has = [
+      {
+        type: "header" as const,
+        key: "accept",
+        value: String.raw`(?=\s*[tT][eE][xX][tT]/[mM][aA][rR][kK][dD][oO][wW][nN]\s*(?:[,;]|$))(?![^,]*;\s*[qQ]=0(?:\.0*)?\s*(?:[,;]|$)).*`,
+      },
+    ];
+    return {
+      beforeFiles: [{ source: "/", has, destination: "/markdown/catalog" }],
+      afterFiles:
+        process.env.NODE_ENV === "development"
+          ? [{ source: "/api/:path*", destination: "http://localhost:8080/api/:path*" }]
+          : [],
+      fallback: [{ source: "/:path*", has, destination: "/markdown/missing" }],
+    };
   },
 };
 

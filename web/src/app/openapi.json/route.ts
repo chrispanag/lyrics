@@ -1,0 +1,223 @@
+import { SITE_ORIGIN } from "@/lib/site";
+
+const text = { type: "string" };
+const integer = { type: "integer" };
+const uuid = { ...text, format: "uuid" };
+const flag = { type: "boolean" };
+const nullableText = { ...text, nullable: true };
+const timestamps = {
+  created_at: { ...text, format: "date-time" },
+  updated_at: { ...text, format: "date-time" },
+};
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+const array = (items: object) => ({ type: "array", items });
+const object = (properties: Record<string, object>, required: string[] = []) => ({
+  type: "object",
+  properties,
+  ...(required.length && { required }),
+});
+const page = (name: string) =>
+  object(
+    {
+      data: array(ref(name)),
+      meta: object({ total: integer, limit: integer, offset: integer }, [
+        "total",
+        "limit",
+        "offset",
+      ]),
+    },
+    ["data", "meta"],
+  );
+const named = { id: uuid, name: text, song_count: integer, ...timestamps };
+const performer = { person_id: uuid, name: text, position: integer };
+const video = {
+  youtube_url: nullableText,
+  youtube_video_id: nullableText,
+  release_year: { ...integer, nullable: true },
+  notes: nullableText,
+};
+const schemas = {
+  Person: object(named, ["id", "name"]),
+  Genre: object({ ...named, slug: text }, ["id", "name", "slug"]),
+  Recording: object(
+    {
+      id: uuid,
+      label: nullableText,
+      ...video,
+      is_first: flag,
+      position: integer,
+      performers: array(object(performer)),
+    },
+    ["id", "performers"],
+  ),
+  Song: object(
+    {
+      id: uuid,
+      title: text,
+      slug: text,
+      alt_title: nullableText,
+      language: text,
+      ...video,
+      credits: array(object({ ...performer, role: { ...text, enum: ["composer", "lyricist"] } })),
+      genres: array(ref("Genre")),
+      recordings: array(ref("Recording")),
+      popularity: object({
+        anonymous_clicks: integer,
+        authenticated_clicks: integer,
+        list_adds: integer,
+        list_users: integer,
+        score: { type: "number" },
+      }),
+      snippet: text,
+      score: { type: "number" },
+      created_by: { ...uuid, nullable: true },
+      updated_by: { ...uuid, nullable: true },
+      ...timestamps,
+    },
+    ["id", "title", "slug", "language", "credits", "genres", "recordings"],
+  ),
+  SongDetail: { allOf: [ref("Song"), object({ lyrics: text })] },
+  List: object(
+    {
+      id: uuid,
+      owner_id: uuid,
+      name: text,
+      description: nullableText,
+      is_public: flag,
+      is_default: flag,
+      item_count: integer,
+      songs: array(ref("Song")),
+      ...timestamps,
+    },
+    ["id", "name", "is_public"],
+  ),
+  Error: object(
+    {
+      error: object(
+        { code: text, message: text, details: { type: "object", additionalProperties: text } },
+        ["code", "message"],
+      ),
+    },
+    ["error"],
+  ),
+};
+
+function query(name: string, description: string, schema: object = text) {
+  return { name, in: "query", description, schema };
+}
+const pagination = [
+  query("limit", "Maximum results per page.", {
+    ...integer,
+    minimum: 1,
+    maximum: 100,
+    default: 20,
+  }),
+  query("offset", "Number of matches to skip.", { ...integer, minimum: 0, default: 0 }),
+];
+const id = { name: "id", in: "path", required: true, schema: uuid, description: "Record UUID." };
+function response(description: string, schema: object) {
+  return { description, content: { "application/json": { schema } } };
+}
+function read(
+  operationId: string,
+  description: string,
+  schema: object,
+  parameters: object[] = [],
+  security: object[] = [],
+) {
+  return {
+    get: {
+      operationId,
+      summary: description,
+      description,
+      parameters,
+      security,
+      responses: {
+        200: response("Successful read.", schema),
+        default: response("Request failed. Check the error code and message.", ref("Error")),
+      },
+    },
+  };
+}
+const owner = { bearerAuth: [] };
+const paths = {
+  "/songs": read(
+    "searchSongs",
+    "Find songs by title, lyrics, credits or filters. Results omit full lyrics.",
+    page("Song"),
+    [
+      query("q", "Search text in the original script. Greek accents are optional."),
+      ...["person", "composer", "lyricist", "performer"].map((role) =>
+        query(role, `Filter by ${role} UUID.`, uuid),
+      ),
+      query("genre_slug", "Genre slug from /genres."),
+      query("genre", "Genre UUID.", uuid),
+      query("created_by", "Contributor UUID.", uuid),
+      query("language", "Language code such as el or en."),
+      query("year_from", "Earliest release year.", integer),
+      query("year_to", "Latest release year.", integer),
+      query("sort", "Ordering of matches.", {
+        ...text,
+        enum: ["relevance", "title", "newest", "oldest", "popularity"],
+      }),
+      ...pagination,
+    ],
+  ),
+  "/songs/{ref}": read(
+    "getSong",
+    "Read lyrics, credits and recordings in first-recording order.",
+    ref("SongDetail"),
+    [{ ...id, name: "ref", schema: text, description: "Song slug or UUID." }],
+  ),
+  "/people": read("searchPeople", "Find credited people by name or role.", page("Person"), [
+    query("q", "Name to look up."),
+    query("role", "Credit or performance role.", {
+      ...text,
+      enum: ["composer", "lyricist", "performer"],
+    }),
+    ...pagination,
+  ]),
+  "/people/{id}": read("getPerson", "Look up one person by UUID.", ref("Person"), [id]),
+  "/genres": read("listGenres", "List all genres and their catalog slugs.", page("Genre")),
+  "/lists/{id}": read(
+    "getList",
+    "Read a public list in order. Only its owner can read a private list.",
+    ref("List"),
+    [id],
+    [{}, owner],
+  ),
+  "/lists": read(
+    "listMyLists",
+    "List the verified account’s own lists without their songs.",
+    page("List"),
+    [],
+    [owner],
+  ),
+};
+
+export function GET() {
+  return Response.json({
+    openapi: "3.0.3",
+    info: {
+      title: "Songfolio API",
+      version: "1.0.0",
+      description:
+        "Read the Greek and English song catalog anonymously. Account access is only needed for personal lists.",
+    },
+    servers: [{ url: `${SITE_ORIGIN}/api/v1` }],
+    externalDocs: { url: `${SITE_ORIGIN}/developers` },
+    paths,
+    components: {
+      schemas,
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+          description:
+            "Prelude session access token. Personal list access is restricted to the owner. Omit for public reads.",
+        },
+      },
+    },
+  });
+}

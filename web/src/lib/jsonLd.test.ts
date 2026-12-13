@@ -135,7 +135,7 @@ describe("websiteJsonLd", () => {
     const body = websiteJsonLd();
 
     expect(body).not.toContain("<");
-    expect(JSON.parse(body)).toEqual({
+    expect(JSON.parse(body)).toMatchObject({
       "@context": "https://schema.org",
       "@type": "WebSite",
       name: "Songfolio</script><script>alert(1)</script>",
@@ -143,6 +143,7 @@ describe("websiteJsonLd", () => {
       // site name from.
       url: "https://songfolio.live/",
       inLanguage: ["el", "en"],
+      mainEntity: { "@type": "SoftwareApplication", isAccessibleForFree: true },
     });
   });
 });

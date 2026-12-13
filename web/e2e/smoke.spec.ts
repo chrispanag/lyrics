@@ -12,6 +12,23 @@ const hasPreludeCredentials = Boolean(
 );
 
 test.describe("browsing as a guest", () => {
+  test("only explicit Markdown requests switch the catalog and missing pages", async ({
+    request,
+  }) => {
+    const headers = { Accept: "text/markdown" };
+    const markdown = await request.get("/", { headers });
+    expect(markdown.headers()["content-type"]).toContain("text/markdown");
+    expect(markdown.headers().vary).toMatch(/\bAccept\b/i);
+    expect(await markdown.text()).toContain("](/developers)");
+    const missing = await request.get("/unknown-songfolio-page", { headers });
+    expect(missing.status()).toBe(404);
+    expect(missing.headers()["content-type"]).toContain("text/markdown");
+    for (const accept of ["text/html", "*/*", "text/markdown;q=0"]) {
+      const html = await request.get("/", { headers: { Accept: accept } });
+      expect(html.headers()["content-type"]).toContain("text/html");
+    }
+  });
+
   test("the sitemap lists songs and UUID links redirect before hydration", async ({ request }) => {
     const sitemap = await request.get("/sitemap.xml");
     expect(sitemap.status()).toBe(200);

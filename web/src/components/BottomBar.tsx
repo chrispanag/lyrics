@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronUp, ListMusic, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useSong } from "@/api/hooks";
 import { useListPosition } from "@/api/useListPosition";
@@ -287,7 +287,15 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
  */
 function Whereabouts({ entry }: { entry: NavItem | undefined }) {
   const { ref, list, position } = useListPosition();
-  const { data: song } = useSong(ref, { fromCachedCard: true });
+  // The shell can render before the async song page. Creating its query here
+  // would leave HydrationBoundary deferring the lyrics until a client effect.
+  // The title is only visible after the reader scrolls.
+  const mounted = useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false,
+  );
+  const { data: song } = useSong(mounted ? ref : undefined, { fromCachedCard: true });
 
   if (position) {
     return (
@@ -317,4 +325,8 @@ function Whereabouts({ entry }: { entry: NavItem | undefined }) {
   }
   // Undefined only for a song read from a list, which returned above.
   return <span className="truncate">{entry?.label}</span>;
+}
+
+function subscribeToNothing() {
+  return () => {};
 }
