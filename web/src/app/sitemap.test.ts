@@ -87,6 +87,7 @@ describe("sitemap", () => {
     // The genre on no song is left out: its page is an empty catalog.
     expect(await sitemap()).toEqual([
       { url: `${ORIGIN}/` },
+      { url: `${ORIGIN}/catalog` },
       { url: `${ORIGIN}/people` },
       { url: `${ORIGIN}/?genre_slug=rempetiko` },
       { url: `${ORIGIN}/?person=${personId(0)}` },
@@ -126,9 +127,9 @@ describe("sitemap", () => {
     const entries = await sitemap();
 
     // Every person, song and list, in order, and each one once.
-    expect(entries).toHaveLength(552);
-    expect(entries[151]).toEqual({ url: `${ORIGIN}/?person=${personId(149)}` });
-    expect(entries[401]).toEqual({
+    expect(entries).toHaveLength(553);
+    expect(entries[152]).toEqual({ url: `${ORIGIN}/?person=${personId(149)}` });
+    expect(entries[402]).toEqual({
       url: `${ORIGIN}/songs/song-249`,
       lastModified: "2024-05-05T00:00:00Z",
     });
@@ -136,7 +137,7 @@ describe("sitemap", () => {
       url: `${ORIGIN}/lists/list-149`,
       lastModified: "2024-06-06T00:00:00Z",
     });
-    expect(new Set(entries.map((entry) => entry.url)).size).toBe(552);
+    expect(new Set(entries.map((entry) => entry.url)).size).toBe(553);
   });
 
   it("bounds concurrent address reads and keeps the pages in order", async () => {
@@ -162,7 +163,7 @@ describe("sitemap", () => {
     );
     const entries = await sitemap();
     expect(peak).toBeLessThanOrEqual(2);
-    expect(entries.slice(1).map((entry) => entry.url)).toEqual(
+    expect(entries.slice(2).map((entry) => entry.url)).toEqual(
       Array.from({ length: 600 }, (_, i) => `${ORIGIN}/songs/song-${i}`),
     );
   });

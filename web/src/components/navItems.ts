@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ListMusic, Search, Shield, User as UserIcon } from "lucide-react";
+import { Library, ListMusic, Search, Shield, User as UserIcon } from "lucide-react";
 import { useCallback } from "react";
 
 import { queries } from "@/api/hooks";
@@ -53,6 +53,7 @@ export const ADMIN_ITEM: NavItem = { to: "/admin", label: "Admin", icon: Shield,
 
 export const NAV_ITEMS: NavItem[] = [
   BROWSE,
+  { to: "/catalog", label: "Catalog", icon: Library },
   { to: "/lists", label: "Lists", icon: ListMusic, authOnly: true, warmsLists: true },
   PROFILE,
   ADMIN_ITEM,
@@ -95,6 +96,7 @@ export function currentEntry(
   { phone }: { phone: boolean },
 ): NavItem | undefined {
   const offered = offeredEntries(user, { phone });
+  if (pathname === "/people") return offered.find((item) => item.to === "/catalog");
   const section = songSection(pathname, searchParams);
   const claimed =
     section ?? (phone && pathMatches(pathname, ADMIN_ITEM.to) ? PROFILE.to : pathname);

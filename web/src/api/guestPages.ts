@@ -9,9 +9,15 @@ const PAGE = 100;
  * reads leave capacity in the API's ten-connection pool.
  * Keep the first count fixed and preserve page order even on a slow read.
  */
-export async function guestPages<T>(path: string): Promise<T[]> {
+export async function guestPages<T>(
+  path: string,
+  filters: Record<string, string> = {},
+): Promise<T[]> {
   const page = (offset: number) =>
-    apiFetch<ListResponse<T>>(`${path}${toQuery({ limit: PAGE, offset })}`, guestRead());
+    apiFetch<ListResponse<T>>(
+      `${path}${toQuery({ ...filters, limit: PAGE, offset })}`,
+      guestRead(),
+    );
 
   const first = await page(0);
   const entries = first.data;
