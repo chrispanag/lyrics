@@ -38,7 +38,7 @@ const session = vi.hoisted(() => ({
       }) => Promise<{ status: StepUpStatus }>
     >(),
   startOTP: vi.fn(async (_input: unknown) => {}),
-  retryOTP: vi.fn(async () => {}),
+  retryOTP: vi.fn(async (_input?: { challengeId: string }) => {}),
   checkOTP: vi.fn(async (_input: { code: string; challengeId?: string }) => {}),
   canChangePassword: vi.fn(async () => true),
   changePassword: vi.fn(async (_password: string) => {}),
@@ -418,7 +418,7 @@ describe("AuthProvider email verification", () => {
 
     await act(() => auth.resendVerificationCode());
 
-    expect(session.retryOTP).toHaveBeenCalledOnce();
+    expect(session.retryOTP).toHaveBeenCalledExactlyOnceWith({ challengeId: "challenge-1" });
     expect(stepUpScopes()).toEqual(["email:verify"]);
   });
 });
@@ -444,7 +444,7 @@ describe("AuthProvider password reset", () => {
       identifier: { type: "email_address", value: "singer@example.com" },
       loginConfigId: "otp-config",
     });
-    expect(session.retryOTP).toHaveBeenCalledOnce();
+    expect(session.retryOTP).toHaveBeenCalledExactlyOnceWith();
   });
 
   // "Start over" must not leave a reused challenge claiming a code was sent.
@@ -530,6 +530,20 @@ describe("AuthProvider password change", () => {
     expect((await failure(() => auth.startPasswordChange())).name).toBe(
       PASSWORD_CHANGE_UNAVAILABLE_ERROR,
     );
+  });
+
+  it("resends the requested challenge even when another started more recently", async () => {
+    await renderSignedIn();
+    await act(() => auth.startEmailVerification());
+    await act(() => auth.startPasswordChange());
+
+    await act(() => auth.resendVerificationCode());
+    await act(() => auth.resendPasswordWriteCode());
+
+    expect(session.retryOTP.mock.calls).toEqual([
+      [{ challengeId: "challenge-1" }],
+      [{ challengeId: "challenge-2" }],
+    ]);
   });
 
   // Shared, each flow would reuse the other's challenge and check its code

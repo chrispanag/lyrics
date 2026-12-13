@@ -198,8 +198,8 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.1)
       '@prelude.so/js-sdk':
-        specifier: ^0.14.0
-        version: 0.14.1
+        specifier: ^0.15.0
+        version: 0.15.0
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.3)(react@19.3.1)
@@ -1261,8 +1261,8 @@ packages:
   '@prelude.so/core@0.2.1':
     resolution: {integrity: sha512-rVMWSouNhQLvab+kDfhdZvTAB5rExO+801vI9IrR1IGczrtGn7LpJBBLMjLwIzUkb+ZJsSwJGkV6fTipyfRALA==}
 
-  '@prelude.so/js-sdk@0.14.1':
-    resolution: {integrity: sha512-+ZTFL2cKWwmczLmdlCKpGrKNAbjR+QEI7h+EZaYBmomeOzoxbs5lzVHxphQr5I/ONxDk4IlZw2AXxPjZ0gBD0g==}
+  '@prelude.so/js-sdk@0.15.0':
+    resolution: {integrity: sha512-8CPMvig/+pyTmDQYZ5lmUMEOqU9lvV/j4dRjx7Fm0SqyZ6bdMJ/uXgB44uzvlkU6hwQ1PtF2hySQVT8m40rx6w==}
     engines: {node: '>=22'}
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
@@ -3559,7 +3559,7 @@ snapshots:
 
   '@prelude.so/core@0.2.1': {}
 
-  '@prelude.so/js-sdk@0.14.1':
+  '@prelude.so/js-sdk@0.15.0':
     dependencies:
       '@prelude.so/core': 0.2.1
       browser-tabs-lock: 1.3.0
