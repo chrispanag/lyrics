@@ -87,6 +87,7 @@ describe("sitemap", () => {
     // The genre on no song is left out: its page is an empty catalog.
     expect(await sitemap()).toEqual([
       { url: `${ORIGIN}/` },
+      { url: `${ORIGIN}/people` },
       { url: `${ORIGIN}/?genre_slug=rempetiko` },
       { url: `${ORIGIN}/?person=${personId(0)}` },
       { url: `${ORIGIN}/songs/song-0`, lastModified: "2024-05-05T00:00:00Z" },
@@ -107,7 +108,7 @@ describe("sitemap", () => {
       ),
     );
 
-    const landing = (await sitemap()).slice(1);
+    const landing = (await sitemap()).filter(({ url }) => new URL(url).search);
     expect(landing).toHaveLength(4);
 
     for (const { url } of landing) {
@@ -125,9 +126,9 @@ describe("sitemap", () => {
     const entries = await sitemap();
 
     // Every person, song and list, in order, and each one once.
-    expect(entries).toHaveLength(551);
-    expect(entries[150]).toEqual({ url: `${ORIGIN}/?person=${personId(149)}` });
-    expect(entries[400]).toEqual({
+    expect(entries).toHaveLength(552);
+    expect(entries[151]).toEqual({ url: `${ORIGIN}/?person=${personId(149)}` });
+    expect(entries[401]).toEqual({
       url: `${ORIGIN}/songs/song-249`,
       lastModified: "2024-05-05T00:00:00Z",
     });
@@ -135,7 +136,7 @@ describe("sitemap", () => {
       url: `${ORIGIN}/lists/list-149`,
       lastModified: "2024-06-06T00:00:00Z",
     });
-    expect(new Set(entries.map((entry) => entry.url)).size).toBe(551);
+    expect(new Set(entries.map((entry) => entry.url)).size).toBe(552);
   });
 
   it("bounds concurrent address reads and keeps the pages in order", async () => {
