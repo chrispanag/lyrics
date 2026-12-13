@@ -169,3 +169,49 @@ func (s *Store) UpdatePerson(ctx context.Context, id uuid.UUID, name string) (*P
 func (s *Store) DeletePerson(ctx context.Context, id uuid.UUID) error {
 	return s.execExpectingRow(ctx, "delete person", `DELETE FROM people WHERE id = $1`, id)
 }
+
+// inlinePeople inserts new names in normalized order so concurrent songs
+// naming the same people in different orders acquire unique keys consistently.
+// A separate SELECT sees the winner of any concurrent insert without updating
+// that person's spelling or timestamp.
+func inlinePeople(ctx context.Context, tx pgx.Tx, in SongInput) (map[string]uuid.UUID, error) {
+	names := make([]string, 0, len(in.Credits))
+	for _, c := range in.Credits {
+		if c.PersonID == uuid.Nil && c.Name != "" {
+			names = append(names, c.Name)
+		}
+	}
+	for _, r := range in.Recordings {
+		for _, p := range r.Performers {
+			if p.PersonID == uuid.Nil && p.Name != "" {
+				names = append(names, p.Name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return map[string]uuid.UUID{}, nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO people(name)
+		SELECT name FROM unnest($1::text[]) WITH ORDINALITY AS input(name, pos)
+		ORDER BY app_norm(name), pos ON CONFLICT (normalized_name) DO NOTHING`, names)
+	if err != nil {
+		return nil, fmt.Errorf("insert song people: %w", translateErr(err))
+	}
+	rows, err := tx.Query(ctx, `SELECT input.name, p.id
+		FROM unnest($1::text[]) AS input(name)
+		JOIN people p ON p.normalized_name = app_norm(input.name)`, names)
+	if err != nil {
+		return nil, fmt.Errorf("read song people: %w", translateErr(err))
+	}
+	defer rows.Close()
+	ids := make(map[string]uuid.UUID, len(names))
+	for rows.Next() {
+		var name string
+		var id uuid.UUID
+		if err := rows.Scan(&name, &id); err != nil {
+			return nil, err
+		}
+		ids[name] = id
+	}
+	return ids, rows.Err()
+}

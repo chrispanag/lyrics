@@ -69,7 +69,7 @@ func (s *Store) SongsInList(ctx context.Context, listID uuid.UUID) ([]Song, erro
 		FROM list_items li
 		JOIN songs s ON s.id = li.song_id
 		WHERE li.list_id = $1
-		ORDER BY li.position ASC, li.added_at ASC`, []any{listID}, false)
+		ORDER BY li.position ASC, li.added_at ASC, li.song_id ASC`, []any{listID}, false)
 }
 
 // CreateList adds a named list for a user.
@@ -181,36 +181,80 @@ func (s *Store) DeleteList(ctx context.Context, id uuid.UUID) error {
 	return s.execExpectingRow(ctx, "delete list", `DELETE FROM lists WHERE id = $1`, id)
 }
 
-// AddSongToList appends a song, placing it after the current last entry.
-// Re-adding a song already present is a no-op rather than an error, so the
-// client can treat "add to list" as idempotent. The no-op also leaves the
-// popularity tally unchanged: that trigger fires only when a row is created.
-//
-// Every change to a list's contents touches the list's `updated_at`, which is
-// the sitemap's `lastModified` for a public list: left alone, a list that
-// gained songs reads to a crawler as unchanged since it was named.
-func (s *Store) AddSongToList(ctx context.Context, listID, songID uuid.UUID) error {
-	_, err := s.pool.Exec(ctx, `
-		WITH added AS (
-			INSERT INTO list_items (list_id, song_id, position)
-			VALUES ($1, $2, coalesce((SELECT max(position) + 1 FROM list_items WHERE list_id = $1), 0))
-			ON CONFLICT (list_id, song_id) DO NOTHING
-			RETURNING list_id)
-		UPDATE lists SET updated_at = now() WHERE id IN (SELECT list_id FROM added)`, listID, songID)
-	if err != nil {
-		return fmt.Errorf("add song to list: %w", translateErr(err))
-	}
-	return nil
+// editItems serializes changes to one list before reading positions. A
+// successful change touches the list for the sitemap. A duplicate add does not.
+func (s *Store) editItems(ctx context.Context, id uuid.UUID, edit func(pgx.Tx) (bool, error)) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		var locked uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT id FROM lists WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&locked); err != nil {
+			return translateErr(err)
+		}
+		changed, err := edit(tx)
+		if err != nil || !changed {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE lists SET updated_at = now() WHERE id = $1`, id)
+		return translateErr(err)
+	})
 }
 
-// RemoveSongFromList drops an entry, touching the list's `updated_at` (see
-// AddSongToList). The UPDATE affects a row exactly when the DELETE did.
+// AddSongToList appends a song. Re-adding a song is an idempotent no-op.
+func (s *Store) AddSongToList(ctx context.Context, listID, songID uuid.UUID) error {
+	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO list_items (list_id, song_id, position)
+			VALUES ($1, $2, coalesce((SELECT max(position) + 1 FROM list_items WHERE list_id = $1), 0))
+			ON CONFLICT (list_id, song_id) DO NOTHING`, listID, songID)
+		return tag.RowsAffected() != 0, translateErr(err)
+	})
+}
+
+// RemoveSongFromList drops an entry.
 func (s *Store) RemoveSongFromList(ctx context.Context, listID, songID uuid.UUID) error {
-	return s.execExpectingRow(ctx, "remove song from list", `
-		WITH removed AS (
-			DELETE FROM list_items WHERE list_id = $1 AND song_id = $2
-			RETURNING list_id)
-		UPDATE lists SET updated_at = now() WHERE id IN (SELECT list_id FROM removed)`, listID, songID)
+	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
+		tag, err := tx.Exec(ctx, `DELETE FROM list_items WHERE list_id = $1 AND song_id = $2`, listID, songID)
+		if err != nil {
+			return false, translateErr(err)
+		}
+		if tag.RowsAffected() == 0 {
+			return false, ErrNotFound
+		}
+		return true, nil
+	})
+}
+
+// MoveSong places one song before another or at the end if beforeID is nil.
+// Rank the current order first (removals can leave gaps), then give the
+// moving row the target's rank, winning the tie. A missing target or source
+// produces no rows and changes nothing.
+func (s *Store) MoveSong(ctx context.Context, listID, songID uuid.UUID, beforeID *uuid.UUID) error {
+	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
+		tag, err := tx.Exec(ctx, `
+			WITH ranked AS (
+			  SELECT song_id, row_number() OVER (ORDER BY position, added_at, song_id) AS n
+			  FROM list_items WHERE list_id = $1
+			), target AS (
+			  SELECT n FROM ranked WHERE song_id = $3
+			  UNION ALL SELECT NULL::bigint WHERE $3::uuid IS NULL
+			), moved AS (
+			  SELECT r.song_id, row_number() OVER (
+			    ORDER BY CASE WHEN r.song_id = $2 THEN t.n ELSE r.n END NULLS LAST,
+			             (r.song_id = $2) DESC
+			  ) - 1 AS position
+			  FROM ranked r CROSS JOIN target t
+			  WHERE EXISTS (SELECT 1 FROM ranked WHERE song_id = $2)
+			)
+			UPDATE list_items li SET position = m.position
+			FROM moved m WHERE li.list_id = $1 AND li.song_id = m.song_id
+			AND (li.position <> m.position OR li.song_id = $2)`, listID, songID, beforeID)
+		if err != nil {
+			return false, fmt.Errorf("move song: %w", translateErr(err))
+		}
+		if tag.RowsAffected() == 0 {
+			return false, ErrNotFound
+		}
+		return true, nil
+	})
 }
 
 // ReorderList rewrites entry positions to match the given song order. Songs
@@ -218,18 +262,18 @@ func (s *Store) RemoveSongFromList(ctx context.Context, listID, songID uuid.UUID
 // The ids must be distinct: a repeat is indistinguishable from a song not in the
 // list and returns ErrNotFound, so callers reject duplicates first.
 func (s *Store) ReorderList(ctx context.Context, listID uuid.UUID, songIDs []uuid.UUID) error {
-	return s.inTx(ctx, func(tx pgx.Tx) error {
+	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
 		// WITH ORDINALITY numbers the array from 1, and positions start at 0.
 		tag, err := tx.Exec(ctx, `
 			UPDATE list_items li SET position = ordered.pos - 1
 			FROM unnest($2::uuid[]) WITH ORDINALITY AS ordered(song_id, pos)
 			WHERE li.list_id = $1 AND li.song_id = ordered.song_id`, listID, songIDs)
 		if err != nil {
-			return fmt.Errorf("reorder list: %w", translateErr(err))
+			return false, fmt.Errorf("reorder list: %w", translateErr(err))
 		}
 		// One row per id, or some id names a song this list does not hold.
 		if tag.RowsAffected() != int64(len(songIDs)) {
-			return fmt.Errorf("%w: %d of %d songs are in this list",
+			return false, fmt.Errorf("%w: %d of %d songs are in this list",
 				ErrNotFound, tag.RowsAffected(), len(songIDs))
 		}
 		// Push anything not mentioned to the end, preserving relative order.
@@ -237,13 +281,9 @@ func (s *Store) ReorderList(ctx context.Context, listID uuid.UUID, songIDs []uui
 			UPDATE list_items SET position = $2 + position
 			WHERE list_id = $1 AND song_id <> ALL($3)`, listID, len(songIDs), songIDs)
 		if err != nil {
-			return fmt.Errorf("reposition remaining list items: %w", translateErr(err))
+			return false, fmt.Errorf("reposition remaining list items: %w", translateErr(err))
 		}
-		// The order is the list's content too (see AddSongToList).
-		if _, err := tx.Exec(ctx, `UPDATE lists SET updated_at = now() WHERE id = $1`, listID); err != nil {
-			return fmt.Errorf("touch reordered list: %w", translateErr(err))
-		}
-		return nil
+		return true, nil
 	})
 }
 

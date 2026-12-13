@@ -106,7 +106,8 @@ type Genre struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// Credit links a person to a song in a specific capacity.
+// Credit links a person to a song in a specific capacity. On write,
+// Name supplies an inline person when PersonID is absent.
 type Credit struct {
 	PersonID uuid.UUID  `json:"person_id"`
 	Name     string     `json:"name"`
@@ -115,7 +116,7 @@ type Credit struct {
 }
 
 // RecordingPerformer links a person to a recording; there is no role. Name is
-// filled on read and ignored on write.
+// used like Credit.Name.
 type RecordingPerformer struct {
 	PersonID uuid.UUID `json:"person_id"`
 	Name     string    `json:"name"`
@@ -218,4 +219,10 @@ type PublicList struct {
 // web/src/app/sitemap.ts says why).
 type CreditedPerson struct {
 	ID uuid.UUID `json:"id"`
+}
+
+// SongAddress is the projection needed by the sitemap.
+type SongAddress struct {
+	Slug      string    `json:"slug"`
+	UpdatedAt time.Time `json:"updated_at"`
 }

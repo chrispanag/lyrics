@@ -34,6 +34,7 @@ var (
 
 // PostgreSQL error codes we translate into domain errors.
 const (
+	pgRestrictViolation   = "23001"
 	pgUniqueViolation     = "23505"
 	pgForeignKeyViolation = "23503"
 	pgCheckViolation      = "23514"
@@ -138,7 +139,8 @@ func requireName(kind, raw string) (string, error) {
 func (s *Store) execExpectingRow(ctx context.Context, op, query string, args ...any) error {
 	tag, err := s.pool.Exec(ctx, query, args...)
 	if err != nil {
-		if isPGCode(err, pgForeignKeyViolation) {
+		// Starting in PostgreSQL 18 a restricted deletion reports 23001.
+		if isPGCode(err, pgForeignKeyViolation) || isPGCode(err, pgRestrictViolation) {
 			return fmt.Errorf("%s: %w", op, ErrInUse)
 		}
 		return fmt.Errorf("%s: %w", op, translateErr(err))

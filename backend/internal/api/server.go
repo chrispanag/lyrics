@@ -75,6 +75,7 @@ func (s *Server) Routes() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.authn.Optional)
 
+			r.Get("/song-addresses", httpx.Handler(s.handleSongAddresses))
 			r.Get("/songs", httpx.Handler(s.handleListSongs))
 			r.Get("/songs/{id}", httpx.Handler(s.handleGetSong))
 			// Optional auth: a token counts as a signed-in click, its absence as

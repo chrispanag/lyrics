@@ -574,6 +574,50 @@ func TestReorderList(t *testing.T) {
 		}
 	})
 
+	t.Run("move before an item or to the end", func(t *testing.T) {
+		if resp := reorder(songs...); resp.StatusCode != http.StatusOK {
+			t.Fatalf("reset order: %d", resp.StatusCode)
+		}
+		for _, step := range []struct {
+			song   int
+			before any
+			order  []int
+		}{
+			{0, songs[3], []int{1, 2, 0, 3}},
+			{2, songs[3], []int{1, 0, 2, 3}},
+			{0, nil, []int{1, 2, 3, 0}},
+		} {
+			body := map[string]any{"song_id": songs[step.song], "before_id": step.before}
+			if resp := h.do("POST", path+"/reorder", token, body); resp.StatusCode != http.StatusOK {
+				t.Fatalf("move: %d", resp.StatusCode)
+			}
+			if got := order(); !slices.Equal(got, step.order) {
+				t.Errorf("order = %v, want %v", got, step.order)
+			}
+		}
+	})
+
+	t.Run("invalid moves do not change positions", func(t *testing.T) {
+		before := order()
+		for _, tc := range []struct {
+			body map[string]any
+			want int
+		}{
+			{map[string]any{"song_id": songs[1], "before_id": uuid.New()}, 404},
+			{map[string]any{"song_id": uuid.New(), "before_id": songs[2]}, 404},
+			{map[string]any{"song_id": songs[0], "before_id": songs[0]}, 422},
+			{map[string]any{"song_id": songs[0], "song_ids": songs}, 422},
+			{map[string]any{"before_id": songs[0]}, 422},
+		} {
+			if resp := h.do("POST", path+"/reorder", token, tc.body); resp.StatusCode != tc.want {
+				t.Errorf("move %v: %d, want %d", tc.body, resp.StatusCode, tc.want)
+			}
+			if got := order(); !slices.Equal(got, before) {
+				t.Errorf("order = %v, want %v", got, before)
+			}
+		}
+	})
+
 	t.Run("only the owner may reorder", func(t *testing.T) {
 		strangerTok := h.tokenFor("meddler@example.com", store.RoleUser)
 		resp := h.do("POST", path+"/reorder", strangerTok,
@@ -934,7 +978,7 @@ func TestPatchKeepsAnUnparseableStoredYouTubeURL(t *testing.T) {
 	}
 	path := "/api/v1/songs/" + song.ID.String()
 
-	// Omitted recordings are filled in by merge; the editor resends the whole
+	// Omitted recordings stay untouched; the editor resends the whole
 	// record. The second also shows the match is on the URL string.
 	for _, tc := range []struct {
 		name string
@@ -1509,5 +1553,36 @@ func TestWhitespaceRenameIsRejected(t *testing.T) {
 	resp := h.do("PATCH", "/api/v1/lists/"+list.ID.String(), token, map[string]any{"name": "   "})
 	if resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("patch status = %d, want 422", resp.StatusCode)
+	}
+}
+
+// Above the array limit, a drag sends only the song and destination.
+func TestMoveOnLongList(t *testing.T) {
+	h := newHarness(t)
+	token := h.tokenFor("owner@example.com", store.RoleUser)
+	list := h.seedList(token, map[string]any{"name": "Long"})
+	path := "/api/v1/lists/" + list.ID.String()
+	_, err := h.store.Pool().Exec(t.Context(), `
+   WITH added AS (
+      INSERT INTO songs (title) SELECT 'Track ' || n FROM generate_series(1, 2001) n
+      RETURNING id
+   )
+   INSERT INTO list_items (list_id, song_id, position)
+   SELECT $1, id, row_number() OVER (ORDER BY id) - 1 FROM added`, list.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	songs, err := h.store.SongsInList(t.Context(), list.ID)
+	if err != nil || len(songs) != 2001 {
+		t.Fatalf("list size %d: %v", len(songs), err)
+	}
+	last := songs[len(songs)-1].ID
+	move := map[string]any{"song_id": last, "before_id": songs[0].ID}
+	if resp := h.do("POST", path+"/reorder", token, move); resp.StatusCode != http.StatusOK {
+		t.Fatalf("move: %d", resp.StatusCode)
+	}
+	got, err := h.store.SongsInList(t.Context(), list.ID)
+	if err != nil || len(got) != len(songs) || got[0].ID != last || got[1].ID != songs[0].ID {
+		t.Fatalf("unexpected order after moving last to first: %v", err)
 	}
 }

@@ -289,10 +289,22 @@ func (s *Server) handleReorderList(w http.ResponseWriter, r *http.Request) error
 	}
 
 	var req struct {
-		SongIDs []uuid.UUID `json:"song_ids"`
+		SongIDs  []uuid.UUID `json:"song_ids"`
+		SongID   *uuid.UUID  `json:"song_id"`
+		BeforeID *uuid.UUID  `json:"before_id"`
 	}
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return err
+	}
+	if req.SongID != nil || req.BeforeID != nil {
+		if req.SongID == nil || req.SongIDs != nil || (req.BeforeID != nil && *req.SongID == *req.BeforeID) {
+			return httpx.Validation("Supply one song to move and a different destination, or an ordered array of song IDs.")
+		}
+		if err := s.store.MoveSong(r.Context(), list.ID, *req.SongID, req.BeforeID); err != nil {
+			return storeError(err, "Song in this list")
+		}
+		httpx.JSON(w, http.StatusOK, list)
+		return nil
 	}
 	if len(req.SongIDs) == 0 {
 		return httpx.Validation("The list could not be reordered.").
