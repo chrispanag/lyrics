@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { Profiler, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ListDetailPage } from "./ListsPages";
 import { SongDetailPage } from "./SongDetailPage";
 import { setTokenProvider } from "@/api/client";
 import { keys } from "@/api/hooks";
@@ -1463,6 +1464,46 @@ describe("SongDetailPage Add to list", () => {
       http.get(`${API}/api/v1/songs/:id/lists`, membership),
     );
   }
+
+  it("refreshes membership and stats after a UUID removal beside an open slug", async () => {
+    const song = makeSong({ slug: "one", title: "One" });
+    const queryClient = testQueryClient();
+    queryClient.setDefaultOptions({ queries: { staleTime: 60_000, retry: false } });
+    queryClient.setQueryData(keys.song(song.slug), song);
+    queryClient.setQueryData(keys.songLists(song.slug), { list_ids: ["list-1"] });
+    queryClient.setQueryData(keys.songLists(song.id), { list_ids: ["list-1"] });
+    let present = true;
+    const playlist = () =>
+      makeList({ name: "Setlist", item_count: present ? 1 : 0, songs: present ? [song] : [] });
+    server.use(
+      http.get(`${API}/api/v1/lists`, () => HttpResponse.json(list([playlist()]))),
+      http.get(`${API}/api/v1/lists/list-1`, () => HttpResponse.json(playlist())),
+      http.get(`${API}/api/v1/songs/one`, () =>
+        HttpResponse.json({ ...song, popularity: makePopularity({ list_adds: 4 }) }),
+      ),
+      http.get(`${API}/api/v1/songs/:id/lists`, () =>
+        HttpResponse.json({ list_ids: present ? ["list-1"] : [] }),
+      ),
+      http.delete(`${API}/api/v1/lists/list-1/songs/${song.id}`, () => {
+        present = false;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithProviders(
+      <>
+        <ListDetailPage />
+        <SongDetailPage />
+      </>,
+      { route: "/songs/one?list=list-1", user: makeUser(), queryClient },
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Remove One from this list" }));
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(queryClient.getQueryData<Song>(keys.song(song.slug))?.popularity.list_adds).toEqual(4);
+    await userEvent.click(screen.getByRole("button", { name: "Add to list" }));
+    const toggle = await screen.findByRole("button", { name: /Setlist.*0 songs/ });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
+    expect(toggle).toBeEnabled();
+  });
 
   it("marks the lists the song is on, and pressing one takes it off", async () => {
     let request = "";

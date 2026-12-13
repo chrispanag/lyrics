@@ -49,13 +49,19 @@ const fieldLayout = "rounded-control";
  * Read by the primitives rather than wired by each caller: by hand, nothing
  * failed when a caller forgot, and several did.
  */
-const FieldDescription = createContext<string | undefined>(undefined);
+const FieldDescription = createContext<{ by: string | undefined; invalid: boolean }>({
+  by: undefined,
+  invalid: false,
+});
 
 /** The field's description, plus any the caller names, without repeats. */
-function useDescribedBy(own: string | undefined): string | undefined {
-  const field = useContext(FieldDescription);
+function useFieldAttributes(own: string | undefined) {
+  const { by: field, invalid } = useContext(FieldDescription);
   const ids = new Set([field, ...(own?.split(/\s+/) ?? [])].filter(Boolean));
-  return ids.size > 0 ? [...ids].join(" ") : undefined;
+  return {
+    "aria-describedby": ids.size > 0 ? [...ids].join(" ") : undefined,
+    ...(invalid && { "aria-invalid": true }),
+  };
 }
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
@@ -63,7 +69,7 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
     <input
       className={cn(fieldChrome, fieldLayout, "h-11 w-full px-3", className)}
       {...props}
-      aria-describedby={useDescribedBy(props["aria-describedby"])}
+      {...useFieldAttributes(props["aria-describedby"])}
     />
   );
 }
@@ -73,7 +79,7 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
     <textarea
       className={cn(fieldChrome, fieldLayout, "w-full px-3 py-2.5", className)}
       {...props}
-      aria-describedby={useDescribedBy(props["aria-describedby"])}
+      {...useFieldAttributes(props["aria-describedby"])}
     />
   );
 }
@@ -94,7 +100,7 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
           "peer h-11 w-full appearance-none pl-3 pr-9 [text-transform:inherit]",
         )}
         {...props}
-        aria-describedby={useDescribedBy(props["aria-describedby"])}
+        {...useFieldAttributes(props["aria-describedby"])}
       />
       <ChevronDown
         aria-hidden
@@ -126,7 +132,9 @@ export function Field({
       <label htmlFor={htmlFor} className={cn(sectionLabel, "block")}>
         {label}
       </label>
-      <Described by={described}>{children}</Described>
+      <Described by={described} invalid={Boolean(error)}>
+        {children}
+      </Described>
       {hint && !error && (
         <p id={`${htmlFor}-hint`} className="text-xs text-fg-muted">
           {hint}
@@ -142,8 +150,16 @@ export function Field({
  * For a control with no Field around it: wrap the one the text is about, not a
  * whole row, or every control in the row is described by it.
  */
-export function Described({ by, children }: { by: string | undefined; children: ReactNode }) {
-  return <FieldDescription value={by}>{children}</FieldDescription>;
+export function Described({
+  by,
+  children,
+  invalid = false,
+}: {
+  by: string | undefined;
+  children: ReactNode;
+  invalid?: boolean;
+}) {
+  return <FieldDescription value={{ by, invalid }}>{children}</FieldDescription>;
 }
 
 /**

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { SongSearch } from "./SongSearch";
 import { API, apiError, list, makeSong } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/server";
 import { useRouter } from "@/lib/navigation";
 import { CurrentAddress } from "@/test/routes";
@@ -90,6 +91,31 @@ describe("SongSearch", () => {
     await user.keyboard("{Enter}");
 
     expect(screen.getByText("Now at /songs/to-tragoydi-tis-limnis")).toBeInTheDocument();
+  });
+
+  it.each(["debouncing", "loading"])("uses the current text on Enter while %s", async (phase) => {
+    const user = userEvent.setup();
+    const [held, release] = deferred();
+    let started = false;
+    server.use(
+      http.get(`${API}/api/v1/songs`, async ({ request }) => {
+        if (new URL(request.url).searchParams.get("q") === "two") {
+          started = true;
+          await held;
+        }
+        return HttpResponse.json(list(matches));
+      }),
+    );
+    renderSearch();
+    await user.type(box(), "one");
+    await screen.findByRole("listbox");
+    await user.clear(box());
+    await user.type(box(), "two");
+    if (phase === "loading") await waitFor(() => expect(started).toBe(true));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    release();
+    expect(screen.getByText("Now at /?q=two")).toBeInTheDocument();
   });
 
   it("moves the highlight with the arrow keys and opens the highlighted song", async () => {

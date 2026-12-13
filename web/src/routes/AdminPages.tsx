@@ -96,8 +96,7 @@ export function AdminConsole({ children }: { children: ReactNode }) {
 }
 
 /**
- * The users count. The screen asks for one page of rows, so a total past it
- * says how many are shown, or "73 users" would sit over 50 rows.
+ * The users count. Show both counts when there are more pages, or "73 users" would sit over 50 rows.
  */
 function userTally(shown: number, total: number): string {
   return shown < total ? `${shown} of ${pluralize(total, "user")}` : pluralize(total, "user");
@@ -109,7 +108,15 @@ export function AdminUsersPage() {
   const [error, setError] = useState("");
 
   const debouncedSearch = useDebounced(search, 250);
-  const { data, isLoading, isError, error: fetchError } = useUsers(debouncedSearch, roleFilter);
+  const {
+    data,
+    isLoading,
+    isError,
+    error: fetchError,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useUsers(debouncedSearch, roleFilter);
   const setRole = useSetUserRole();
 
   return (
@@ -143,11 +150,7 @@ export function AdminUsersPage() {
       {/* Blank when nothing matched: "No users matched." below says so once. */}
       {!isError && (
         <Tally className="mb-3">
-          {isLoading
-            ? "Searching…"
-            : data?.meta.total
-              ? userTally(data.data.length, data.meta.total)
-              : ""}
+          {isLoading ? "Searching…" : data?.total ? userTally(data.users.length, data.total) : ""}
         </Tally>
       )}
 
@@ -160,7 +163,7 @@ export function AdminUsersPage() {
       {isLoading && <RowSkeletons />}
 
       <ul className="space-y-2">
-        {data?.data.map((row) => (
+        {data?.users.map((row) => (
           <li key={row.id} className={userRowChrome}>
             {/* Grouped so `sm:justify-between` keeps picture and name together. */}
             <div className="flex min-w-0 items-center gap-3">
@@ -198,7 +201,19 @@ export function AdminUsersPage() {
         ))}
       </ul>
 
-      {!isLoading && !isError && data?.data.length === 0 && (
+      {hasNextPage && (
+        <Button
+          type="button"
+          className="mt-4 w-full"
+          variant="secondary"
+          loading={isFetchingNextPage}
+          disabled={setRole.isPending || search !== debouncedSearch}
+          onClick={() => void fetchNextPage()}
+        >
+          Load more users
+        </Button>
+      )}
+      {!isLoading && !isError && data?.users.length === 0 && (
         <p className="py-10 text-center text-sm text-fg-muted">No users matched.</p>
       )}
     </>

@@ -98,10 +98,11 @@ export function SongSearchBox({
   const { data, isLoading, isError } = useSongs(
     { q: query, sort: "relevance", limit: PANEL_SIZE },
     // An absent `q` returns the whole catalog, not an empty result.
-    open && query !== "",
+    open && query === typed,
   );
 
-  const results = data?.data ?? [];
+  // A new draft must never select the last query’s song on Enter.
+  const results = query === typed ? (data?.data ?? []) : [];
   const total = data?.meta.total ?? 0;
   // Undefined when the results changed under the highlight.
   const activeSong = active >= 0 ? results[active] : undefined;
@@ -200,8 +201,7 @@ export function SongSearchBox({
   }, [active, listboxId]);
 
   /**
-   * The open panel's content. Rows before `searching`, so held results do not
-   * blink.
+   * The open panel’s content for the current text.
    */
   const panelBody = (): ReactNode => {
     if (listShown) {
@@ -241,7 +241,7 @@ export function SongSearchBox({
       );
     }
 
-    if (isError) {
+    if (isError && query === typed) {
       return <p className={cn(noteChrome, "text-fg-danger")}>Search is unavailable right now.</p>;
     }
 
