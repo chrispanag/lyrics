@@ -316,19 +316,19 @@ export const PhoneChrome: Story = {
     window.scrollTo({ top: 20, behavior: "instant" });
     await waitFor(() => expect(chrome().bar).toHaveAttribute("data-chrome-scrubbing"));
     // Following the scroll on a short ease, so once that has run.
-    await waitFor(() => {
+    await waitFor(async () => {
       const [sx] = getComputedStyle(tabs).scale.split(" ").map(Number);
-      expect(sx).toBeGreaterThan(0.4);
-      expect(sx).toBeLessThan(0.9);
+      await expect(sx).toBeGreaterThan(0.4);
+      await expect(sx).toBeLessThan(0.9);
       // And the tools bar partway out of sight with it, by half its height.
       const slid = tools.getBoundingClientRect();
-      expect(slid.top).toBeCloseTo(-slid.height / 2, 0);
+      await expect(slid.top).toBeCloseTo(-slid.height / 2, 0);
       // The pill's words are coming in, in the middle of the shrinking
       // surface, so it is never an empty capsule while the scroll holds it.
-      expect(Number(getComputedStyle(words).opacity)).toBeGreaterThan(0);
+      await expect(Number(getComputedStyle(words).opacity)).toBeGreaterThan(0);
       const surface = tabs.getBoundingClientRect();
       const said = words.getBoundingClientRect();
-      expect(said.top + said.height / 2).toBeCloseTo(surface.top + surface.height / 2, 0);
+      await expect(said.top + said.height / 2).toBeCloseTo(surface.top + surface.height / 2, 0);
     });
     window.dispatchEvent(new Event("touchend"));
 
