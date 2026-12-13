@@ -1,6 +1,6 @@
 import { groupCredits } from "./credits";
 import { listHref, songHref } from "./listContext";
-import { SITE_NAME, SITE_ORIGIN } from "./site";
+import { SITE_NAME, SITE_ORIGIN, SITE_SUMMARY } from "./site";
 import type { Recording, Song, SongList } from "./types";
 import { watchUrl } from "./youtube";
 
@@ -32,6 +32,16 @@ export function websiteJsonLd(): string {
     name: SITE_NAME,
     url: `${SITE_ORIGIN}/`,
     inLanguage: ["el", "en"],
+    keywords: ["song lyrics", "Greek songs"],
+    mainEntity: {
+      "@type": "SoftwareApplication",
+      name: SITE_NAME,
+      description: SITE_SUMMARY,
+      url: `${SITE_ORIGIN}/`,
+      applicationCategory: "MusicApplication",
+      operatingSystem: "Web",
+      isAccessibleForFree: true,
+    },
   });
 }
 

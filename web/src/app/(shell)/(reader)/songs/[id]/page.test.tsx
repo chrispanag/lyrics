@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BottomBar } from "@/components/BottomBar";
 import { keys } from "@/api/hooks";
 import { RouteParams } from "@/lib/navigation";
 import { TestProviders } from "@/test/TestProviders";
@@ -121,6 +122,8 @@ describe("a song's server-rendered document", () => {
 
     const html = renderToString(
       <TestProviders route={`/songs/${SLUG}`}>
+        {/* The shell can finish before the song's async server read. */}
+        <BottomBar />
         <RouteParams params={{ id: SLUG }}>{tree}</RouteParams>
       </TestProviders>,
     );

@@ -201,6 +201,8 @@ export default async function CatalogPage({ searchParams }: Props) {
 
   return (
     <>
+      <link rel="service-doc" href="/developers" />
+      <link rel="service-desc" type="application/json" href="/openapi.json" />
       <script
         type="application/ld+json"
         // biome-ignore lint/security/noDangerouslySetInnerHtml: `websiteJsonLd` returns its text already escaped.
