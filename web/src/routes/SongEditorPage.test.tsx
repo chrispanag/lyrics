@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import { keys } from "@/api/hooks";
 import { BackButton } from "@/components/BackButton";
 import type { Song, SongInput } from "@/lib/types";
 import { API, apiError, list, makeGenre, makeRecording, makeSong, makeUser } from "@/test/handlers";
+import { deferred } from "@/test/deferred";
 import { testQueryClient } from "@/test/providers";
 import { renderWithProviders } from "@/test/render";
 import { CurrentAddress, TestRoutes } from "@/test/routes";
@@ -75,6 +76,50 @@ function captureSave(song?: Song) {
 }
 
 describe("SongEditorPage", () => {
+  it("locks the draft during a save and restores it on conflict without changing the saved revision", async () => {
+    const [held, release] = deferred();
+    const original = makeSong({
+      updated_at: "2026-03-01T22:13:52.478713Z",
+      lyrics: "Original",
+      language: "de",
+    });
+    let sent: unknown;
+    server.use(
+      http.get(`${API}/api/v1/songs/song-1`, () => HttpResponse.json(original)),
+      http.patch(`${API}/api/v1/songs/song-1`, async ({ request }) => {
+        sent = await request.json();
+        await held;
+        return apiError(409, "conflict", "Song changed.");
+      }),
+    );
+    const { queryClient } = renderEditor({ route: "/songs/song-1/edit" });
+    const lyrics = await screen.findByDisplayValue("Original");
+    expect(screen.getByLabelText("Language")).toHaveValue("de");
+    await userEvent.type(lyrics, " draft");
+    await act(async () => {
+      queryClient.setQueryData(keys.song("song-1"), {
+        ...original,
+        lyrics: "Replacement",
+        updated_at: "2026-03-03T22:13:52Z",
+      });
+    });
+    await save();
+    await waitFor(() =>
+      expect(sent).toMatchObject({
+        expected_updated_at: original.updated_at,
+        lyrics: "Original draft",
+        language: "de",
+      }),
+    );
+    expect(lyrics).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.type(lyrics, " more");
+    release();
+    expect(await screen.findByText(/song changed while you were editing/)).toBeInTheDocument();
+    expect(lyrics).toBeEnabled();
+    expect(lyrics).toHaveValue("Original draft");
+  });
+
   // Pins the trail, not just the address: a duplicate entry keeps the address right.
   it("returns a saved edit to the page it was opened from, list and all", async () => {
     server.use(savesTheSong);
@@ -359,6 +404,7 @@ describe("SongEditorPage", () => {
 
     const body = await sent();
     expect(body).toEqual({
+      expected_updated_at: makeSong().updated_at,
       title: "Θάλασσα Πλατιά",
       alt_title: "Thalassa Platia",
       lyrics: "Στης θάλασσας τα βάθη\nη αγάπη μου κοιμάται",
@@ -462,6 +508,34 @@ describe("SongEditorPage", () => {
     ]);
   });
 
+  it("refreshes deleted genre choices and lets the contributor remove just the missing ones", async () => {
+    const kept = makeGenre({ id: "keep", name: "Keep" });
+    const removed = makeGenre({ id: "gone", name: "Gone" });
+    let attempts = 0;
+    let retry: unknown;
+    server.use(
+      http.get(`${API}/api/v1/genres`, () =>
+        HttpResponse.json(list(attempts === 0 ? [kept, removed] : [kept])),
+      ),
+      http.post(`${API}/api/v1/songs`, async ({ request }) => {
+        if (++attempts === 1)
+          return apiError(422, "validation_failed", "Cannot save.", {
+            genre_ids: "A genre was deleted.",
+          });
+        retry = await request.json();
+        return HttpResponse.json(makeSong(), { status: 201 });
+      }),
+    );
+    renderEditor({ route: "/songs/new" });
+    await userEvent.type(screen.getByLabelText("Title"), "Draft");
+    await userEvent.click(await screen.findByRole("button", { name: "Keep" }));
+    await userEvent.click(screen.getByRole("button", { name: "Gone" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add song" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove unavailable genres" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add song" }));
+    await waitFor(() => expect(retry).toMatchObject({ title: "Draft", genre_ids: ["keep"] }));
+    expect(retry).not.toHaveProperty("expected_updated_at");
+  });
   it("toggles genres on and off", async () => {
     server.use(
       http.get(`${API}/api/v1/genres`, () =>
@@ -575,6 +649,8 @@ describe("SongEditorPage", () => {
     expect(await screen.findByText("The song could not be saved.")).toBeInTheDocument();
     expect(screen.getByText("Only one recording may be the first.")).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toHaveAccessibleDescription("Title is required.");
+    expect(screen.getByLabelText("Title")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Title")).toHaveFocus();
     expect(screen.getByLabelText("Language")).toHaveAccessibleDescription(
       "Language is not supported.",
     );

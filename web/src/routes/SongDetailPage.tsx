@@ -319,7 +319,7 @@ function SongArticle() {
         {/* Needs only the id, so Add to list works while the song is loading. */}
         {user && id && (
           <AddToListSheet
-            songId={id}
+            songId={song?.id ?? id}
             open={listSheetOpen}
             onClose={() => setListSheetOpen(false)}
           />
@@ -641,7 +641,7 @@ function AddToListSheet({
                   onClick={() => toggle.mutate({ listId: list.id, present })}
                   // Pending lasts until membership is refetched, so a second
                   // press cannot act on the stale `present` and re-add.
-                  disabled={toggle.isPending}
+                  disabled={toggle.isPending || membership.isFetching}
                   aria-pressed={present}
                   className="flex w-full items-center justify-between gap-3 rounded-control px-3 py-3 text-left transition-colors hover:bg-subtle"
                 >

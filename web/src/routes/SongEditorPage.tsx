@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { Plus, Trash } from "lucide-react";
 
-import { errorDetails, errorMessage } from "@/api/client";
+import { ApiError, errorDetails, errorMessage } from "@/api/client";
 import { useCreateSong, useGenres, useSong, useUpdateSong } from "@/api/hooks";
 import { useAuth } from "@/auth/useAuth";
 import { cardChrome } from "@/components/cardStyles";
@@ -119,14 +119,53 @@ const sentAt = (keys: string[] | undefined, key: string): number | undefined => 
   return index === -1 ? undefined : index;
 };
 
+/** Keep the submitted snapshot unchanged until the save fails or navigation completes. */
+function SongForm({
+  saving,
+  error,
+  onSubmit,
+  children,
+}: {
+  saving: boolean;
+  error: string;
+  onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
+  children: ReactNode;
+}) {
+  const form = useRef<HTMLFormElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!error || saving) return;
+    const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (invalid ?? summary.current)?.focus();
+  }, [error, saving]);
+  return (
+    <form ref={form} onSubmit={onSubmit} noValidate>
+      <fieldset disabled={saving} className="min-w-0 space-y-5">
+        <legend className="sr-only">Song details</legend>
+        {error && (
+          <div ref={summary} tabIndex={-1}>
+            <ErrorMessage>{error}</ErrorMessage>
+          </div>
+        )}
+        {children}
+      </fieldset>
+    </form>
+  );
+}
+
 export function SongEditorPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
-  const { data: existing, isLoading: loadingSong, isError: songFailed } = useSong(id);
-  const { data: genres } = useGenres();
+  const { data: existing, isLoading: loadingSong } = useSong(id);
+  const {
+    data: genres,
+    refetch: refetchGenres,
+    isFetching: loadingGenres,
+    isError: genresFailed,
+  } = useGenres();
   const createSong = useCreateSong();
   const updateSong = useUpdateSong(id ?? "");
 
@@ -146,10 +185,10 @@ export function SongEditorPage() {
 
   // Populate once per song, not per refetch: react-query returns a fresh object
   // each time, which would overwrite unsaved edits. Everything hydrated goes here.
-  const hydratedFor = useRef<string | null>(null);
+  const hydratedFor = useRef<{ id: string; updatedAt: string } | null>(null);
   useEffect(() => {
-    if (!existing || hydratedFor.current === existing.id) return;
-    hydratedFor.current = existing.id;
+    if (!existing || hydratedFor.current?.id === existing.id) return;
+    hydratedFor.current = { id: existing.id, updatedAt: existing.updated_at };
     setTitle(existing.title);
     setAltTitle(existing.alt_title ?? "");
     // Present on a single song; the type also covers listings that omit it.
@@ -203,7 +242,7 @@ export function SongEditorPage() {
 
   // A failed load must not fall through to the form: every save sends the whole
   // song, so saving an empty form would blank it.
-  if (isEdit && (songFailed || !existing)) {
+  if (isEdit && !existing) {
     return (
       <Page width="form">
         <PageTitle name="Edit song" />
@@ -284,8 +323,12 @@ export function SongEditorPage() {
     return fieldErrors[at] ?? fieldErrors[`${at}.name`];
   };
 
+  const saving =
+    createSong.isPending || updateSong.isPending || createSong.isSuccess || updateSong.isSuccess;
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const baseline = hydratedFor.current;
+    if (saving || (isEdit && (!baseline || baseline.id !== existing?.id))) return;
     setError("");
     setFieldErrors({});
 
@@ -333,30 +376,39 @@ export function SongEditorPage() {
     };
 
     try {
-      const saved = isEdit
-        ? await updateSong.mutateAsync(payload)
-        : await createSong.mutateAsync(payload);
+      const saved =
+        isEdit && baseline
+          ? await updateSong.mutateAsync({ ...payload, expected_updated_at: baseline.updatedAt })
+          : await createSong.mutateAsync(payload);
       setDirty(false);
       // A new song lands the reader on it rather than popping back.
       if (isEdit) leaveEditor();
       else router.replace(songHref(saved));
     } catch (caught) {
-      setError(errorMessage(caught, "The song could not be saved."));
+      setError(
+        isEdit && caught instanceof ApiError && caught.status === 409
+          ? "This song changed while you were editing. Your draft is still here. Copy your changes before reloading the latest version."
+          : errorMessage(caught, "The song could not be saved."),
+      );
       setSentRows(rows);
-      setFieldErrors(errorDetails(caught));
+      const details = errorDetails(caught);
+      setFieldErrors(details);
+      if (details.genre_ids) void refetchGenres();
     }
   };
 
-  const saving = createSong.isPending || updateSong.isPending;
-
+  // A deleted genre has no chip to unselect. Offer removal only after
+  // a successful refresh so a network error cannot clear valid choices.
+  const availableIds =
+    fieldErrors.genre_ids && genres && !loadingGenres && !genresFailed
+      ? genreIds.filter((id) => genres.data.some((genre) => genre.id === id))
+      : genreIds;
   return (
     <Page width="form">
       <PageTitle name={heading} />
       <PageHeader title={heading} className="mb-6" />
 
-      <form onSubmit={onSubmit} className="space-y-5" noValidate>
-        {error && <ErrorMessage>{error}</ErrorMessage>}
-
+      <SongForm onSubmit={onSubmit} saving={saving} error={error}>
         <Field label="Title" htmlFor="title" error={fieldErrors.title}>
           <Input
             id="title"
@@ -385,6 +437,9 @@ export function SongEditorPage() {
             value={language}
             onChange={(event) => track(setLanguage)(event.target.value)}
           >
+            {existing && !Object.hasOwn(LANGUAGE_LABELS, existing.language) && (
+              <option value={existing.language}>{existing.language}</option>
+            )}
             {Object.entries(LANGUAGE_LABELS).map(([code, label]) => (
               <option key={code} value={code}>
                 {label}
@@ -404,7 +459,7 @@ export function SongEditorPage() {
               <div key={credit.key} className="space-y-1.5">
                 <div className="flex gap-2">
                   <div className="flex-1">
-                    <Described by={error.name ? errorId : undefined}>
+                    <Described invalid={Boolean(error.name)} by={error.name ? errorId : undefined}>
                       <PersonAutocomplete
                         label={`Name for credit ${index + 1}`}
                         value={credit}
@@ -421,7 +476,7 @@ export function SongEditorPage() {
                       />
                     </Described>
                   </div>
-                  <Described by={error.role ? errorId : undefined}>
+                  <Described invalid={Boolean(error.role)} by={error.role ? errorId : undefined}>
                     <Select
                       aria-label={`Role for credit ${index + 1}`}
                       value={credit.role}
@@ -498,6 +553,27 @@ export function SongEditorPage() {
             )}
           </div>
           {fieldErrors.genre_ids && <ErrorMessage>{fieldErrors.genre_ids}</ErrorMessage>}
+          {availableIds.length < genreIds.length && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => track(setGenreIds)(availableIds)}
+            >
+              Remove unavailable genres
+            </Button>
+          )}
+          {genresFailed && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={loadingGenres}
+              onClick={() => void refetchGenres()}
+            >
+              Retry loading genres
+            </Button>
+          )}
         </fieldset>
 
         <fieldset className="space-y-3">
@@ -571,7 +647,7 @@ export function SongEditorPage() {
                       <div key={performer.key} className="space-y-1.5">
                         <div className="flex gap-2">
                           <div className="flex-1">
-                            <Described by={error ? errorId : undefined}>
+                            <Described invalid={Boolean(error)} by={error ? errorId : undefined}>
                               <PersonAutocomplete
                                 label={`Name of performer ${performerIndex + 1} on recording ${index + 1}`}
                                 value={performer}
@@ -734,7 +810,7 @@ export function SongEditorPage() {
             {isEdit ? "Save changes" : "Add song"}
           </Button>
         </div>
-      </form>
+      </SongForm>
     </Page>
   );
 }

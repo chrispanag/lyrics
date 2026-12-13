@@ -117,8 +117,7 @@ export const queries = {
 export function useSongs(filters: SongFilters, enabled = true) {
   return useQuery({
     ...queries.songs(filters),
-    // Keeps the previous results on screen while the next query loads.
-    placeholderData: keepPreviousData,
+    // Quick search opens the first result on Enter. Never carry a stale match.
     enabled,
   });
 }
@@ -150,15 +149,15 @@ function loadedSongs(data: InfiniteData<ListResponse<Song>, number>) {
 }
 
 /**
- * The songs in their order, each kept at its first appearance. Offsets shift
- * when a song is added mid-scroll, which repeats one across two pages, and a
+ * Rows in their order, each kept at its first appearance. Offsets shift
+ * when a row is added mid-scroll, which repeats one across two pages, and a
  * key seen twice is a React error.
  */
-function uniqueById(songs: Song[]): Song[] {
+function uniqueById<T extends { id: string }>(rows: T[]): T[] {
   const seen = new Set<string>();
-  return songs.filter((song) => {
-    if (seen.has(song.id)) return false;
-    seen.add(song.id);
+  return rows.filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
     return true;
   });
 }
@@ -325,11 +324,13 @@ export function useCreateSong() {
 export function useUpdateSong(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: SongInput) =>
+    mutationFn: (input: SongInput & { expected_updated_at: string }) =>
       apiFetch<Song>(`/api/v1/songs/${id}`, { method: "PATCH", body: input }),
     onSuccess: (song) => {
-      // Only under the ref the URL held; nothing reads the other address's key.
+      // Also refresh the other address when it was previously visited.
       queryClient.setQueryData(keys.song(id), song);
+      queryClient.setQueriesData({ queryKey: keys.song(song.id) }, song);
+      queryClient.setQueriesData({ queryKey: keys.song(song.slug) }, song);
       return invalidateSongs(queryClient);
     },
   });
@@ -339,8 +340,11 @@ export function useDeleteSong() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/api/v1/songs/${id}`, { method: "DELETE" }),
-    // Known gap: `["lists"]` item counts go stale on delete.
-    onSuccess: () => invalidateSongs(queryClient),
+    onSuccess: () =>
+      Promise.all([
+        invalidateSongs(queryClient),
+        queryClient.invalidateQueries({ queryKey: keys.lists() }),
+      ]),
   });
 }
 
@@ -381,6 +385,19 @@ export function useUpdateList(id: string) {
   });
 }
 
+/** Large lists send only the move. Keep the permutation locally for optimistic rendering. */
+export type ListOrder = string[] | { ids: string[]; movedId: string };
+
+export function listOrder(ids: string[], movedId: string): ListOrder {
+  return ids.length > 2000 ? { ids, movedId } : ids;
+}
+
+function reorderBody(order: ListOrder) {
+  if (Array.isArray(order)) return { song_ids: order };
+  const index = order.ids.indexOf(order.movedId);
+  return { song_id: order.movedId, before_id: order.ids[index + 1] ?? null };
+}
+
 /**
  * Saves a new order for a list's songs, optimistically; a failure rolls back
  * and refetches. The response is not written to the cache: an older reply
@@ -390,15 +407,17 @@ export function useReorderList(id: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: ["reorder", id],
     // Serializes one list's saves so two drags cannot race at the server.
     // onMutate still runs immediately.
     scope: { id: `reorder-${id}` },
-    mutationFn: (songIds: string[]) =>
+    mutationFn: (order: ListOrder) =>
       apiFetch<SongList>(`/api/v1/lists/${id}/reorder`, {
         method: "POST",
-        body: { song_ids: songIds },
+        body: reorderBody(order),
       }),
-    onMutate: async (songIds) => {
+    onMutate: async (order) => {
+      const songIds = Array.isArray(order) ? order : order.ids;
       // An in-flight read would otherwise land after this write and undo it.
       await queryClient.cancelQueries({ queryKey: keys.list(id) });
 
@@ -414,10 +433,12 @@ export function useReorderList(id: string) {
       }
       return { previous };
     },
-    onError: (_error, _songIds, context) => {
-      // A later drag may have superseded the snapshot; the refetch settles it.
-      if (context?.previous) queryClient.setQueryData(keys.list(id), context.previous);
-      void queryClient.invalidateQueries({ queryKey: keys.list(id) });
+    onSettled: (_data, error, _order, context) => {
+      // onSettled includes this save in the count. Only the last queued save
+      // may undo an optimistic move or read the authoritative order.
+      if (queryClient.isMutating({ mutationKey: ["reorder", id] }) !== 1) return;
+      if (error && context?.previous) queryClient.setQueryData(keys.list(id), context.previous);
+      return queryClient.invalidateQueries({ queryKey: keys.list(id) });
     },
   });
 }
@@ -442,9 +463,16 @@ function invalidateMembership(
   songId: string,
 ): Promise<unknown> {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: keys.songLists(songId) }),
-    // The song's `popularity` (`list_adds`, `list_users`), read under Stats.
-    queryClient.invalidateQueries({ queryKey: keys.song(songId) }),
+    // A row sends the UUID. The open song and its sheet may use a slug,
+    // especially while the full song is loading.
+    queryClient.invalidateQueries({ queryKey: ["song-lists"] }),
+    queryClient.invalidateQueries({
+      queryKey: ["song"],
+      predicate: ({ queryKey }) => {
+        const song = queryClient.getQueryData<Song>(queryKey);
+        return queryKey[1] === songId || (!!song && songMatchesRef(song, songId));
+      },
+    }),
     queryClient.invalidateQueries({ queryKey: keys.lists() }),
     queryClient.invalidateQueries({ queryKey: keys.list(listId) }),
   ]);
@@ -476,12 +504,21 @@ export function useRemoveSongFromList(listId: string) {
 }
 
 export function useUsers(query: string, role: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: keys.users(query, role),
-    queryFn: () =>
-      apiFetch<ListResponse<User>>(`/api/v1/admin/users${toQuery({ q: query, role, limit: 50 })}`),
-    // Keeps rows on screen between debounced keystrokes.
-    placeholderData: (previous) => previous,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      apiFetch<ListResponse<User>>(
+        `/api/v1/admin/users${toQuery({ q: query, role, limit: 50, offset: pageParam })}`,
+      ),
+    getNextPageParam: (last) => {
+      const next = last.meta.offset + last.data.length;
+      return last.data.length > 0 && next < last.meta.total ? next : undefined;
+    },
+    select: (data) => ({
+      users: uniqueById(data.pages.flatMap((page) => page.data)),
+      total: data.pages.at(-1)?.meta.total ?? 0,
+    }),
   });
 }
 

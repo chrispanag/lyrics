@@ -24,6 +24,7 @@ import { songStack } from "./cardStyles";
 import { SongRow } from "./SongRow";
 import { cn } from "@/lib/cn";
 import { verticalWithinList } from "@/lib/dragBounds";
+import { listOrder, type ListOrder } from "@/api/hooks";
 import type { Song } from "@/lib/types";
 
 /**
@@ -48,7 +49,7 @@ export const SortableSongList = memo(function SortableSongList({
   songs: Song[];
   /** The list being shown, which its rows carry into the songs they open. */
   listId: string;
-  onReorder: (songIds: string[]) => void;
+  onReorder: (order: ListOrder) => void;
   onRemove: (songId: string) => void;
   /** The song whose removal is in flight, if any. */
   pendingRemoval?: string | undefined;
@@ -71,7 +72,7 @@ export const SortableSongList = memo(function SortableSongList({
     // A refetch mid-drag can remove a row; arrayMove would read -1 as "last".
     if (from < 0 || to < 0) return;
 
-    onReorder(arrayMove(ids, from, to));
+    onReorder(listOrder(arrayMove(ids, from, to), String(active.id)));
   };
 
   return (

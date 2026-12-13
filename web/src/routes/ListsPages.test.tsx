@@ -1,10 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, delay, http } from "msw";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { ListDetailPage, ListsPage } from "./ListsPages";
-import { keys } from "@/api/hooks";
+import { deferred } from "@/test/deferred";
+import { keys, listOrder, useReorderList } from "@/api/hooks";
 import { API, apiError, list, listById, makeList, makeSong, makeUser } from "@/test/handlers";
 import { stubRowRects } from "@/test/rects";
 import { renderWithProviders } from "@/test/render";
@@ -380,53 +381,103 @@ describe("ListDetailPage sharing", () => {
     await waitFor(() => expect(posted).toEqual(["song-2", "song-1"]));
   });
 
-  // A stale first response landing after the second must not undo the move.
-  it("keeps the newest order when an earlier save answers last", async () => {
-    const user = userEvent.setup();
-    const songs = [
-      makeSong({ id: "song-1", title: "First" }),
-      makeSong({ id: "song-2", title: "Second" }),
-      makeSong({ id: "song-3", title: "Third" }),
-    ];
-    const owned = makeList({ id: "list-1", owner_id: "user-1", item_count: 3, songs });
-    serveLists(owned);
+  it.each([200, 500])(
+    "keeps the latest drag when the first queued save returns %i",
+    async (status) => {
+      const user = userEvent.setup();
+      const songs = [
+        makeSong({ id: "song-1", title: "First" }),
+        makeSong({ id: "song-2", title: "Second" }),
+        makeSong({ id: "song-3", title: "Third" }),
+      ];
+      const owned = makeList({ id: "list-1", owner_id: "user-1", item_count: 3, songs });
+      serveLists(owned);
 
-    let saves = 0;
-    server.use(
-      http.post(`${API}/api/v1/lists/:id/reorder`, async () => {
-        saves += 1;
-        // The first save is the slow one, so its stale answer arrives last.
-        await delay(saves === 1 ? 120 : 0);
-        return HttpResponse.json({ ...owned, songs });
-      }),
-    );
+      const [first, releaseFirst] = deferred();
+      const [second, releaseSecond] = deferred();
+      const savedOrders: string[][] = [];
+      server.use(
+        http.post(`${API}/api/v1/lists/:id/reorder`, async ({ request }) => {
+          const { song_ids } = (await request.json()) as { song_ids: string[] };
+          savedOrders.push(song_ids);
+          if (savedOrders.length === 1) {
+            await first;
+            if (status === 500) return apiError(500, "internal", "Save failed.");
+          } else {
+            await second;
+          }
+          owned.songs = song_ids.map((id) => songs.find((s) => s.id === id)!);
+          return HttpResponse.json({ ...owned, songs });
+        }),
+      );
 
-    const { container } = renderDetail("/lists/list-1", { user: makeUser({ id: "user-1" }) });
-    await findHandle("First");
+      const { container, queryClient } = renderDetail("/lists/list-1", {
+        user: makeUser({ id: "user-1" }),
+      });
+      await findHandle("First");
 
-    const drag = async (title: string) => {
-      // Re-measured before each drag: a real browser reads live layout, while
-      // these rects are pinned to nodes that the previous drag moved.
-      stubRowRects(container);
-      screen.getByRole("button", { name: `Reorder ${title}` }).focus();
-      await user.keyboard("{ }");
-      await user.keyboard("{ArrowDown}");
-      await user.keyboard("{ }");
-    };
+      const drag = async (title: string) => {
+        // Re-measured before each drag: a real browser reads live layout, while
+        // these rects are pinned to nodes that the previous drag moved.
+        stubRowRects(container);
+        screen.getByRole("button", { name: `Reorder ${title}` }).focus();
+        await user.keyboard("{ }");
+        await user.keyboard("{ArrowDown}");
+        await user.keyboard("{ }");
+      };
 
-    await drag("First"); // → Second, First, Third
-    await drag("First"); // → Second, Third, First
+      await drag("First"); // → Second, First, Third
+      await drag("First"); // → Second, Third, First
 
-    await waitFor(() => expect(saves).toBe(2));
-    // The slow first response, carrying the original order, must not resurface.
-    await waitFor(() =>
-      expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
-        expect.stringContaining("Second"),
-        expect.stringContaining("Third"),
-        expect.stringContaining("First"),
-      ]),
-    );
-  });
+      releaseFirst();
+      await waitFor(() =>
+        expect(savedOrders).toEqual([
+          ["song-2", "song-1", "song-3"],
+          ["song-2", "song-3", "song-1"],
+        ]),
+      );
+      // The first response cannot undo the second optimistic update.
+      expect(screen.getAllByRole("listitem")[2]).toHaveTextContent("First");
+      releaseSecond();
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+      await waitFor(() =>
+        expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+          expect.stringContaining("Second"),
+          expect.stringContaining("Third"),
+          expect.stringContaining("First"),
+        ]),
+      );
+    },
+  );
+
+  it.each([
+    [1000, "1001"],
+    [2000, null],
+  ] as const)(
+    "sends only the move when dropping at index %i in a large list",
+    async (index, before) => {
+      const ids = Array.from({ length: 2001 }, (_, i) => String(i));
+      const movedId = ids[index]!;
+      const posted: unknown[] = [];
+      server.use(
+        http.post(`${API}/api/v1/lists/list-1/reorder`, async ({ request }) => {
+          posted.push(await request.json());
+          return HttpResponse.json(makeList());
+        }),
+      );
+      function Drop() {
+        const { mutate } = useReorderList("list-1");
+        return (
+          <button type="button" onClick={() => mutate(listOrder(ids, movedId))}>
+            Drop
+          </button>
+        );
+      }
+      renderWithProviders(<Drop />);
+      await userEvent.click(screen.getByText("Drop"));
+      await waitFor(() => expect(posted).toEqual([{ song_id: movedId, before_id: before }]));
+    },
+  );
 
   it("does not offer reordering or removal to someone reading a shared list", async () => {
     serveLists(

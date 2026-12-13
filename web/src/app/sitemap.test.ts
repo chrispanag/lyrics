@@ -3,7 +3,8 @@ import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CreditedPerson, Genre, PublicList } from "@/lib/types";
-import { API, list, makeGenre, makePerson, makeSong, makeUnaddressedSong } from "@/test/handlers";
+import { API, list, makeGenre, makePerson } from "@/test/handlers";
+import { hanging, shortenReadBudget } from "@/test/readBudget";
 import { server } from "@/test/server";
 
 import { generateMetadata } from "./(shell)/(reader)/page";
@@ -22,20 +23,14 @@ const personId = (index: number) => `00000000-0000-4000-8000-${String(index).pad
  * is the zero-based request from which every request fails. Asserts the limit
  * on every request: a wrong one passes until a collection outgrows a page.
  */
-function walkOf<T>(
-  path: string,
-  total: number,
-  row: (index: number) => T,
-  failFrom: number,
-  sort: string | null = null,
-) {
+function walkOf<T>(path: string, total: number, row: (index: number) => T, failFrom: number) {
   let asked = 0;
   return http.get(`${API}${path}`, ({ request }) => {
     if (asked++ >= failFrom) return HttpResponse.error();
 
     const query = new URL(request.url).searchParams;
     expect(query.get("limit")).toBe("100");
-    expect(query.get("sort")).toBe(sort);
+    expect(query.has("sort")).toBe(false);
 
     const offset = Number(query.get("offset"));
     const rows = Array.from({ length: Math.min(100, total - offset) }, (_, index) =>
@@ -47,11 +42,10 @@ function walkOf<T>(
 
 function catalogOf(total: number, failFrom = Infinity) {
   return walkOf(
-    "/api/v1/songs",
+    "/api/v1/song-addresses",
     total,
-    (index) => makeSong({ slug: `song-${index}`, updated_at: "2024-05-05T00:00:00Z" }),
+    (index) => ({ slug: `song-${index}`, updated_at: "2024-05-05T00:00:00Z" }),
     failFrom,
-    "oldest",
   );
 }
 
@@ -144,8 +138,42 @@ describe("sitemap", () => {
     expect(new Set(entries.map((entry) => entry.url)).size).toBe(551);
   });
 
+  it("bounds concurrent address reads and keeps the pages in order", async () => {
+    let active = 0;
+    let peak = 0;
+    server.use(
+      http.get(`${API}/api/v1/song-addresses`, async ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get("offset"));
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, offset === 100 ? 10 : 0));
+        active--;
+        return HttpResponse.json(
+          list(
+            Array.from({ length: 100 }, (_, i) => ({
+              slug: `song-${offset + i}`,
+              updated_at: "2024-05-05T00:00:00Z",
+            })),
+            { limit: 100, offset, total: 600 },
+          ),
+        );
+      }),
+    );
+    const entries = await sitemap();
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(entries.slice(1).map((entry) => entry.url)).toEqual(
+      Array.from({ length: 600 }, (_, i) => `${ORIGIN}/songs/song-${i}`),
+    );
+  });
+
+  it("falls back when a page hangs", async () => {
+    shortenReadBudget();
+    server.use(hanging(`${API}/api/v1/song-addresses`));
+    await expectStaticRoutesOnly();
+  });
+
   it("answers with the static routes alone when the API cannot be reached", async () => {
-    server.use(http.get(`${API}/api/v1/songs`, () => HttpResponse.error()));
+    server.use(http.get(`${API}/api/v1/song-addresses`, () => HttpResponse.error()));
 
     await expectStaticRoutesOnly();
   });
@@ -184,9 +212,7 @@ describe("sitemap", () => {
   it("refuses a catalog whose songs carry no address", async () => {
     // An API older than migration 000010 omits the field; `songHref` would
     // build `/songs/undefined` for every song.
-    server.use(
-      http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list([makeUnaddressedSong()]))),
-    );
+    server.use(http.get(`${API}/api/v1/song-addresses`, () => HttpResponse.json(list([{}]))));
 
     await expectStaticRoutesOnly();
   });

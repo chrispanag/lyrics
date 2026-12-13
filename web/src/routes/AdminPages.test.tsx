@@ -127,6 +127,30 @@ describe("AdminUsersPage", () => {
     });
   });
 
+  it("loads the remaining users and starts a new role filter at offset zero", async () => {
+    const asked: number[] = [];
+    server.use(
+      http.get(`${API}/api/v1/admin/users`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const offset = Number(params.get("offset"));
+        asked.push(offset);
+        const rows = params.has("role")
+          ? []
+          : [makeUser({ id: String(offset), email: `user${offset}@example.com` })];
+        return HttpResponse.json(list(rows, { offset, total: rows.length ? 2 : 0, limit: 1 }));
+      }),
+    );
+    renderWithProviders(<AdminUsersPage />, { user: admin });
+    expect(await screen.findByText("1 of 2 users")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Load more users" }));
+    expect(await screen.findByText("user1@example.com")).toBeVisible();
+    expect(screen.getByText("user0@example.com")).toBeVisible();
+    expect(screen.queryByText("Load more users")).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("Filter by role"), "contributor");
+    await screen.findByText("No users matched.");
+    expect(asked).toEqual([0, 1, 0]);
+  });
+
   it("changes an account's role", async () => {
     serveUsers(makeUser({ id: "user-2", email: "named@example.com", role: "user" }));
     let sent: { id: string; role: string } | null = null;

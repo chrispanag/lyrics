@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import { apiFetch, toQuery } from "@/api/client";
+import { apiFetch, guestRead, toQuery } from "@/api/client";
 import { genrePageHref, personPageHref } from "@/lib/browse";
 import { isUuid, listHref, songHref } from "@/lib/listContext";
 import { SITE_ORIGIN } from "@/lib/site";
@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
 // The API clamps `limit` to 100 (httpx.Pagination).
 const PAGE = 100;
 
+type SongAddress = Pick<Song, "slug" | "updated_at">;
 type Entry = MetadataRoute.Sitemap[number];
 
 /**
@@ -30,9 +31,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const [genres, people, songs, lists] = await Promise.all([
       genreEntries(),
-      walk<CreditedPerson>("/api/v1/credited-people", {}, personEntry),
-      walk<Song>("/api/v1/songs", { sort: "oldest" }, songEntry),
-      walk<PublicList>("/api/v1/public-lists", {}, listEntry),
+      walk<CreditedPerson>("/api/v1/credited-people", personEntry),
+      walk<SongAddress>("/api/v1/song-addresses", songEntry),
+      walk<PublicList>("/api/v1/public-lists", listEntry),
     ]);
     return [home, ...genres, ...people, ...songs, ...lists];
   } catch (caught) {
@@ -42,31 +43,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 }
 
 /**
- * Every row of a paginated collection, as sitemap entries. Each collection
- * walks a total order in which new rows append (`sort=oldest` for songs, the
- * only order `/credited-people` and `/public-lists` have), so pages cannot
- * shift and the first answer's `meta.total` fixes every offset up front.
+ * Each collection is ordered oldest first. Walk two pages at a time per
+ * collection so one crawl leaves capacity in the API's ten-connection pool.
+ * Keep the first count fixed and preserve page order even on a slow read.
  */
-async function walk<T>(
-  path: string,
-  query: Record<string, string>,
-  entry: (row: T) => Entry,
-): Promise<Entry[]> {
+async function walk<T>(path: string, entry: (row: T) => Entry): Promise<Entry[]> {
   const page = (offset: number) =>
-    apiFetch<ListResponse<T>>(`${path}${toQuery({ ...query, limit: PAGE, offset })}`, {
-      anonymous: true,
-    });
+    apiFetch<ListResponse<T>>(`${path}${toQuery({ limit: PAGE, offset })}`, guestRead());
 
   const first = await page(0);
-  const rest = await Promise.all(offsetsAfterFirst(first.meta.total).map(page));
-  return [first, ...rest].flatMap(({ data }) => data.map(entry));
-}
-
-/** `[PAGE, 2 * PAGE, …]`, stopping before `total`. Empty for a collection of one page. */
-function offsetsAfterFirst(total: number): number[] {
-  const offsets: number[] = [];
-  for (let offset = PAGE; offset < total; offset += PAGE) offsets.push(offset);
-  return offsets;
+  const entries = first.data.map(entry);
+  const total = first.meta.total;
+  for (let offset = PAGE; offset < total; offset += 2 * PAGE) {
+    const batch = [page(offset)];
+    if (offset + PAGE < total) batch.push(page(offset + PAGE));
+    for (const { data } of await Promise.all(batch)) entries.push(...data.map(entry));
+  }
+  return entries;
 }
 
 /**
@@ -76,7 +69,7 @@ function offsetsAfterFirst(total: number): number[] {
  * date derived from the songs would claim the page older than it is.
  */
 async function genreEntries(): Promise<Entry[]> {
-  const { data } = await apiFetch<ListResponse<Genre>>("/api/v1/genres", { anonymous: true });
+  const { data } = await apiFetch<ListResponse<Genre>>("/api/v1/genres", guestRead());
   return data.flatMap((genre) => {
     // Thrown, not dropped, as a song with no slug is.
     if (!genre.slug) throw new Error(`genre ${genre.id} has no slug`);
@@ -93,13 +86,8 @@ function personEntry(person: CreditedPerson): Entry {
   return { url: `${SITE_ORIGIN}${personPageHref(person.id)}` };
 }
 
-/**
- * A row with no `slug` (an API older than migration 000010) throws rather than
- * being filtered, so the walk fails whole instead of publishing
- * `/songs/undefined` or a shorter sitemap.
- */
-function songEntry(song: Song): Entry {
-  if (!song.slug) throw new Error(`song ${song.id} has no slug`);
+function songEntry(song: SongAddress): Entry {
+  if (!song.slug || !song.updated_at) throw new Error("Incomplete song address");
   return { url: `${SITE_ORIGIN}${songHref(song)}`, lastModified: song.updated_at };
 }
 
