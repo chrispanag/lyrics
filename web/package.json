@@ -27,9 +27,9 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@prelude.so/js-sdk": "^0.14.0",
-    "@tanstack/react-query": "^5.62.0",
-    "lucide-react": "^1.73.0",
-    "next": "^16.4.6",
+    "@tanstack/react-query": "^5.108.7",
+    "lucide-react": "^1.91.0",
+    "next": "^16.5.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
