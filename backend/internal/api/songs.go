@@ -1,10 +1,14 @@
 package api
 
 import (
+	"cmp"
+	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -60,13 +64,14 @@ type songRequest struct {
 // an absent one means "leave it alone". Decoding songRequest instead would
 // silently blank every omitted field.
 type songPatchRequest struct {
-	Title    *string          `json:"title"`
-	AltTitle optionalString   `json:"alt_title"`
-	Lyrics   *string          `json:"lyrics"`
-	Language *string          `json:"language"`
-	Notes    optionalString   `json:"notes"`
-	Credits  *[]creditRequest `json:"credits"`
-	GenreIDs *[]uuid.UUID     `json:"genre_ids"`
+	ExpectedUpdatedAt *time.Time       `json:"expected_updated_at"`
+	Title             *string          `json:"title"`
+	AltTitle          optionalString   `json:"alt_title"`
+	Lyrics            *string          `json:"lyrics"`
+	Language          *string          `json:"language"`
+	Notes             optionalString   `json:"notes"`
+	Credits           *[]creditRequest `json:"credits"`
+	GenreIDs          *[]uuid.UUID     `json:"genre_ids"`
 	// nil is an absent key; an explicit `[]` removes them all.
 	Recordings *[]recordingRequest `json:"recordings"`
 }
@@ -79,14 +84,11 @@ type songPatchRequest struct {
 // than a song emptied of its lyrics.
 func (p songPatchRequest) merge(existing *store.Song) songRequest {
 	req := songRequest{
-		Title:      existing.Title,
-		AltTitle:   existing.AltTitle,
-		Lyrics:     *existing.Lyrics,
-		Language:   existing.Language,
-		Notes:      existing.Notes,
-		Credits:    creditRequestsFor(existing.Credits),
-		GenreIDs:   genreIDsFor(existing.Genres),
-		Recordings: recordingRequestsFor(existing.Recordings),
+		Title:    existing.Title,
+		AltTitle: existing.AltTitle,
+		Lyrics:   *existing.Lyrics,
+		Language: existing.Language,
+		Notes:    existing.Notes,
 	}
 
 	if p.Title != nil {
@@ -117,52 +119,9 @@ func (p songPatchRequest) merge(existing *store.Song) songRequest {
 	return req
 }
 
-// creditRequestsFor restates stored credits in request form, by person ID so
-// the round trip cannot re-upsert or rename anyone.
-func creditRequestsFor(credits []store.Credit) []creditRequest {
-	out := make([]creditRequest, len(credits))
-	for i, c := range credits {
-		personID := c.PersonID
-		out[i] = creditRequest{PersonID: &personID, Role: string(c.Role), Position: c.Position}
-	}
-	return out
-}
-
-// recordingRequestsFor restates stored recordings in request form, performers
-// by person ID. The YouTube link must stay verbatim: toInput exempts a stored
-// unparseable link by exact string match.
-func recordingRequestsFor(recordings []store.Recording) []recordingRequest {
-	out := make([]recordingRequest, len(recordings))
-	for i, r := range recordings {
-		performers := make([]recordingPerformerRequest, len(r.Performers))
-		for j, p := range r.Performers {
-			personID := p.PersonID
-			performers[j] = recordingPerformerRequest{PersonID: &personID, Position: p.Position}
-		}
-		out[i] = recordingRequest{
-			Label:       r.Label,
-			YouTubeURL:  r.YouTubeURL,
-			ReleaseYear: r.ReleaseYear,
-			Notes:       r.Notes,
-			IsFirst:     r.IsFirst,
-			Position:    r.Position,
-			Performers:  performers,
-		}
-	}
-	return out
-}
-
-func genreIDsFor(genres []store.Genre) []uuid.UUID {
-	out := make([]uuid.UUID, len(genres))
-	for i, g := range genres {
-		out[i] = g.ID
-	}
-	return out
-}
-
 // storedRecordingLinks indexes the song's recordings by their stored YouTube
 // link, trimmed; a create gets an empty map and so never exempts anything.
-// Keyed on the URL because recording ids do not survive a write.
+// Keyed on the URL because recording ids do not survive replacement.
 func storedRecordingLinks(existing *store.Song) map[string]recordingLink {
 	stored := map[string]recordingLink{}
 	if existing == nil {
@@ -181,10 +140,9 @@ func storedRecordingLinks(existing *store.Song) map[string]recordingLink {
 	return stored
 }
 
-// toInput validates the payload and resolves credits and performers into store
-// rows, creating people named inline. `existing` (nil on create) is consulted
-// only for the stored-link exemption.
-func (s *Server) toInput(r *http.Request, req songRequest, existing *store.Song) (store.SongInput, error) {
+// toInput validates the whole payload before the store resolves inline names.
+// existing is only consulted for the stored-link exemption.
+func toInput(req songRequest, existing *store.Song) (store.SongInput, error) {
 	problems := validationErrors{}
 
 	title := strings.TrimSpace(req.Title)
@@ -248,27 +206,15 @@ func (s *Server) toInput(r *http.Request, req songRequest, existing *store.Song)
 		return store.SongInput{}, httpx.Validation("The song could not be saved.").WithDetails(problems)
 	}
 
-	// Only after validation: inline people are committed outside the song's
-	// transaction, so a rejected request would leave them behind.
-	credits, creditProblems := s.resolveCredits(r, req.Credits)
-	if !creditProblems.empty() {
-		return store.SongInput{}, httpx.Validation("The song could not be saved.").WithDetails(creditProblems)
-	}
-
-	recordings, recordingProblems := s.resolveRecordings(r, req.Recordings, links)
-	if !recordingProblems.empty() {
-		return store.SongInput{}, httpx.Validation("The song could not be saved.").WithDetails(recordingProblems)
-	}
-
 	return store.SongInput{
 		Title:      title,
 		AltTitle:   trimmedPtr(req.AltTitle),
 		Lyrics:     req.Lyrics,
 		Language:   language,
 		Notes:      notes,
-		Credits:    credits,
+		Credits:    creditInputs(req.Credits),
 		GenreIDs:   req.GenreIDs,
-		Recordings: recordings,
+		Recordings: recordingInputs(req.Recordings, links),
 	}, nil
 }
 
@@ -376,65 +322,39 @@ func checkRecordings(requested []recordingRequest, problems validationErrors) {
 	}
 }
 
-// resolvePerson names a person by id, or creates one from a typed name. The
-// error is left to the caller to key, since the field path differs between a
-// credit and a recording's performer.
-func (s *Server) resolvePerson(r *http.Request, personID *uuid.UUID, name string) (uuid.UUID, error) {
-	if personID != nil {
-		return *personID, nil
+// personRef preserves an id in preference to any accompanying display name.
+func personRef(id *uuid.UUID, name string) (uuid.UUID, string) {
+	if id != nil {
+		return *id, ""
 	}
-	person, err := s.store.UpsertPerson(r.Context(), strings.TrimSpace(name))
-	if err != nil {
-		return uuid.Nil, err
-	}
-	return person.ID, nil
+	return uuid.Nil, strings.TrimSpace(name)
 }
 
-// resolveCredits turns checked credits into store rows, creating the people
-// named inline as it goes. It assumes checkCredits has already passed, so the
-// only failure it can report is the upsert itself.
-func (s *Server) resolveCredits(r *http.Request, requested []creditRequest) ([]store.Credit, validationErrors) {
-	problems := validationErrors{}
-	credits := make([]store.Credit, 0, len(requested))
-
+// Preserve nil (omitted) versus [] (clear) on both collections.
+func creditInputs(requested []creditRequest) []store.Credit {
+	if requested == nil {
+		return nil
+	}
+	credits := make([]store.Credit, len(requested))
 	for i, c := range requested {
+		id, name := personRef(c.PersonID, c.Name)
 		role, _ := c.creditRole()
-
-		personID, err := s.resolvePerson(r, c.PersonID, c.Name)
-		if err != nil {
-			problems.add(creditField(i)+".name", "Could not be saved.")
-			continue
-		}
-		credits = append(credits, store.Credit{PersonID: personID, Role: role, Position: c.Position})
+		credits[i] = store.Credit{PersonID: id, Name: name, Role: role, Position: c.Position}
 	}
-	return credits, problems
+	return credits
 }
 
-// resolveRecordings turns checked recordings into store rows, pairing each with
-// the link canonicalized for it in toInput and creating any performer named
-// inline. Like resolveCredits, it runs only after the whole payload passed.
-func (s *Server) resolveRecordings(
-	r *http.Request,
-	requested []recordingRequest,
-	links []recordingLink,
-) ([]store.RecordingInput, validationErrors) {
-	problems := validationErrors{}
+func recordingInputs(requested []recordingRequest, links []recordingLink) []store.RecordingInput {
+	if requested == nil {
+		return nil
+	}
 	recordings := make([]store.RecordingInput, 0, len(requested))
-
 	for i, rec := range requested {
-		performers := make([]store.RecordingPerformer, 0, len(rec.Performers))
+		performers := make([]store.RecordingPerformer, len(rec.Performers))
 		for j, p := range rec.Performers {
-			personID, err := s.resolvePerson(r, p.PersonID, p.Name)
-			if err != nil {
-				problems.add(performerField(i, j)+".name", "Could not be saved.")
-				continue
-			}
-			performers = append(performers, store.RecordingPerformer{
-				PersonID: personID,
-				Position: p.Position,
-			})
+			id, name := personRef(p.PersonID, p.Name)
+			performers[j] = store.RecordingPerformer{PersonID: id, Name: name, Position: p.Position}
 		}
-
 		recordings = append(recordings, store.RecordingInput{
 			Label:          trimmedPtr(rec.Label),
 			YouTubeURL:     links[i].url,
@@ -446,7 +366,28 @@ func (s *Server) resolveRecordings(
 			Performers:     performers,
 		})
 	}
-	return recordings, problems
+	// Tied positions (including omitted positions) would otherwise leave
+	// the first video to a freshly generated UUID. Resolve ties in input order.
+	slices.SortStableFunc(recordings, func(a, b store.RecordingInput) int { return cmp.Compare(a.Position, b.Position) })
+	for i := 1; i < len(recordings); i++ {
+		if recordings[i].Position == recordings[i-1].Position {
+			for j := range recordings {
+				recordings[j].Position = j
+			}
+			break
+		}
+	}
+	return recordings
+}
+
+func (s *Server) handleSongAddresses(w http.ResponseWriter, r *http.Request) error {
+	limit, offset := httpx.Pagination(r.URL.Query())
+	songs, total, err := s.store.SongAddresses(r.Context(), limit, offset)
+	if err != nil {
+		return storeError(err, "Songs")
+	}
+	httpx.JSON(w, http.StatusOK, httpx.NewListResponse(songs, total, limit, offset))
+	return nil
 }
 
 func (s *Server) handleListSongs(w http.ResponseWriter, r *http.Request) error {
@@ -546,7 +487,7 @@ func (s *Server) handleCreateSong(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 
-	input, err := s.toInput(r, req, nil)
+	input, err := toInput(req, nil)
 	if err != nil {
 		return err
 	}
@@ -554,42 +495,69 @@ func (s *Server) handleCreateSong(w http.ResponseWriter, r *http.Request) error 
 	user := auth.MustFromContext(r.Context())
 	song, err := s.store.CreateSong(r.Context(), input, user.ID)
 	if err != nil {
-		return storeError(err, "Song")
+		return songWriteError(err)
 	}
 
 	httpx.JSON(w, http.StatusCreated, song)
 	return nil
 }
 
+func songWriteError(err error) error {
+	if errors.Is(err, store.ErrUnknownGenre) {
+		return httpx.Validation("The song could not be saved.").WithDetails(validationErrors{
+			"genre_ids": "A selected genre no longer exists. Refresh the genre choices and try again.",
+		})
+	}
+	return storeError(err, "Song")
+}
+
 func (s *Server) handleUpdateSong(w http.ResponseWriter, r *http.Request) error {
-	// The whole song: the patch is overlaid on it. The write goes by
-	// existing.ID, since the address may be a slug.
-	existing, err := s.songRef(r, "id")
-	if err != nil {
-		return err
-	}
-
 	user := auth.MustFromContext(r.Context())
-	if !auth.CanEditSong(user, existing.CreatedBy) {
-		return httpx.Forbidden("You can only edit songs you added.")
+	// Resolve the original song only once. If a deletion frees its slug, no
+	// retry should update a new song that has since claimed the address.
+	id, err := s.songID(r, "id")
+	if err != nil {
+		return err
 	}
-
 	var patch songPatchRequest
-	if err := httpx.DecodeJSON(w, r, &patch); err != nil {
-		return err
+	// A legacy client can omit the version. If a concurrent update wins,
+	// reapply only the submitted fields to its result, with a bounded retry.
+	// Editor snapshots are never silently rebased.
+	const attempts = 3
+	for attempt := range attempts {
+		existing, err := s.store.GetSong(r.Context(), id)
+		if err != nil {
+			return storeError(err, "Song")
+		}
+		if !auth.CanEditSong(user, existing.CreatedBy) {
+			return httpx.Forbidden("You can only edit songs you added.")
+		}
+		if attempt == 0 {
+			if err := httpx.DecodeJSON(w, r, &patch); err != nil {
+				return err
+			}
+		}
+		if patch.ExpectedUpdatedAt != nil && !patch.ExpectedUpdatedAt.Equal(existing.UpdatedAt) {
+			break
+		}
+		input, err := toInput(patch.merge(existing), existing)
+		if err != nil {
+			return err
+		}
+		song, err := s.store.PatchSong(r.Context(), existing.ID, input, user.ID, existing.UpdatedAt)
+		if errors.Is(err, store.ErrSongChanged) {
+			if patch.ExpectedUpdatedAt != nil {
+				break
+			}
+			continue
+		}
+		if err != nil {
+			return songWriteError(err)
+		}
+		httpx.JSON(w, http.StatusOK, song)
+		return nil
 	}
-	input, err := s.toInput(r, patch.merge(existing), existing)
-	if err != nil {
-		return err
-	}
-
-	song, err := s.store.UpdateSong(r.Context(), existing.ID, input, user.ID)
-	if err != nil {
-		return storeError(err, "Song")
-	}
-
-	httpx.JSON(w, http.StatusOK, song)
-	return nil
+	return httpx.Conflict("This song changed while you were editing. Keep your draft and compare it with the latest version before saving.")
 }
 
 func (s *Server) handleDeleteSong(w http.ResponseWriter, r *http.Request) error {

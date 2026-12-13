@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -615,9 +617,28 @@ type RecordingInput struct {
 	Notes          *string
 	IsFirst        bool
 	Position       int
-	// Performers name people by id; Name is ignored.
+	// Performers can name people inline or by id.
 	Performers []RecordingPerformer
 }
+
+// SongAddresses walks the same order as sort=oldest without fetching relations.
+func (s *Store) SongAddresses(ctx context.Context, limit, offset int) ([]SongAddress, int, error) {
+	total, err := s.count(ctx, "count song addresses", "SELECT count(*) FROM songs")
+	if err != nil || total == 0 {
+		return nil, total, err
+	}
+	songs, err := queryAll(ctx, s, "song addresses",
+		"SELECT slug, updated_at FROM songs ORDER BY created_at, id LIMIT $1 OFFSET $2",
+		func(row pgx.Row, a *SongAddress) error { return row.Scan(&a.Slug, &a.UpdatedAt) }, limit, offset)
+	return songs, total, err
+}
+
+var (
+	// ErrSongChanged means another write won after the PATCH snapshot was read.
+	ErrSongChanged = errors.New("song has changed")
+	// ErrUnknownGenre indicates a stale genre choice in a song form.
+	ErrUnknownGenre = errors.New("unknown genre")
+)
 
 // CreateSong inserts a song together with its relations, atomically.
 func (s *Store) CreateSong(ctx context.Context, in SongInput, actor uuid.UUID) (*Song, error) {
@@ -634,7 +655,7 @@ func (s *Store) CreateSong(ctx context.Context, in SongInput, actor uuid.UUID) (
 		if err != nil {
 			return fmt.Errorf("insert song: %w", translateErr(err))
 		}
-		return replaceRelations(ctx, tx, id, in)
+		return replaceRelations(ctx, tx, id, in, false)
 	})
 	if err != nil {
 		return nil, err
@@ -644,19 +665,32 @@ func (s *Store) CreateSong(ctx context.Context, in SongInput, actor uuid.UUID) (
 
 // UpdateSong replaces a song's fields and relations.
 func (s *Store) UpdateSong(ctx context.Context, id uuid.UUID, in SongInput, actor uuid.UUID) (*Song, error) {
+	return s.updateSong(ctx, id, in, actor, nil)
+}
+
+// PatchSong replaces the merged fields and only the supplied relations.
+// The version predicate is checked by the UPDATE, including after a lock wait.
+func (s *Store) PatchSong(ctx context.Context, id uuid.UUID, in SongInput, actor uuid.UUID, version time.Time) (*Song, error) {
+	return s.updateSong(ctx, id, in, actor, &version)
+}
+
+func (s *Store) updateSong(ctx context.Context, id uuid.UUID, in SongInput, actor uuid.UUID, version *time.Time) (*Song, error) {
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			UPDATE songs SET title = $2, alt_title = $3, lyrics = $4, language = $5,
 			                 notes = $6, updated_by = $7
-			WHERE id = $1`,
-			id, in.Title, in.AltTitle, in.Lyrics, in.Language, in.Notes, actorRef(actor))
+			WHERE id = $1 AND ($8::timestamptz IS NULL OR updated_at = $8)`,
+			id, in.Title, in.AltTitle, in.Lyrics, in.Language, in.Notes, actorRef(actor), version)
 		if err != nil {
 			return fmt.Errorf("update song: %w", translateErr(err))
 		}
 		if tag.RowsAffected() == 0 {
+			if version != nil {
+				return ErrSongChanged
+			}
 			return ErrNotFound
 		}
-		return replaceRelations(ctx, tx, id, in)
+		return replaceRelations(ctx, tx, id, in, version != nil)
 	})
 	if err != nil {
 		return nil, err
@@ -664,13 +698,37 @@ func (s *Store) UpdateSong(ctx context.Context, id uuid.UUID, in SongInput, acto
 	return s.GetSong(ctx, id)
 }
 
-// replaceRelations rewrites a song's credits, genres and recordings wholesale,
-// so recording ids do not survive a write.
-func replaceRelations(ctx context.Context, tx pgx.Tx, songID uuid.UUID, in SongInput) error {
+// A nil slice on PATCH leaves that relation alone. An empty slice clears it.
+// In particular, preserve recording identities on a title-only PATCH.
+func replaceRelations(ctx context.Context, tx pgx.Tx, songID uuid.UUID, in SongInput, partial bool) error {
+	people, err := inlinePeople(ctx, tx, in)
+	if err != nil {
+		return err
+	}
+	if !partial || in.Credits != nil {
+		if err := replaceCredits(ctx, tx, songID, in.Credits, people); err != nil {
+			return err
+		}
+	}
+	if !partial || in.GenreIDs != nil {
+		if err := replaceGenres(ctx, tx, songID, in.GenreIDs); err != nil {
+			return err
+		}
+	}
+	if !partial || in.Recordings != nil {
+		return replaceRecordings(ctx, tx, songID, in.Recordings, people)
+	}
+	return nil
+}
+
+func replaceCredits(ctx context.Context, tx pgx.Tx, songID uuid.UUID, credits []Credit, people map[string]uuid.UUID) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM song_credits WHERE song_id = $1`, songID); err != nil {
 		return fmt.Errorf("clear credits: %w", translateErr(err))
 	}
-	for _, c := range in.Credits {
+	for _, c := range credits {
+		if c.PersonID == uuid.Nil {
+			c.PersonID = people[c.Name]
+		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO song_credits (song_id, person_id, role, position)
 			VALUES ($1, $2, $3, $4)
@@ -681,23 +739,34 @@ func replaceRelations(ctx context.Context, tx pgx.Tx, songID uuid.UUID, in SongI
 		}
 	}
 
+	return nil
+}
+
+func replaceGenres(ctx context.Context, tx pgx.Tx, songID uuid.UUID, ids []uuid.UUID) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM song_genres WHERE song_id = $1`, songID); err != nil {
 		return fmt.Errorf("clear genres: %w", translateErr(err))
 	}
-	for _, gid := range in.GenreIDs {
+	for _, gid := range ids {
 		_, err := tx.Exec(ctx, `
 			INSERT INTO song_genres (song_id, genre_id) VALUES ($1, $2)
 			ON CONFLICT DO NOTHING`, songID, gid)
 		if err != nil {
+			if isPGCode(err, pgForeignKeyViolation) {
+				return ErrUnknownGenre
+			}
 			return fmt.Errorf("insert genre: %w", translateErr(err))
 		}
 	}
 
+	return nil
+}
+
+func replaceRecordings(ctx context.Context, tx pgx.Tx, songID uuid.UUID, recordings []RecordingInput, people map[string]uuid.UUID) error {
 	// The performers cascade from the recordings, so one delete covers both.
 	if _, err := tx.Exec(ctx, `DELETE FROM recordings WHERE song_id = $1`, songID); err != nil {
 		return fmt.Errorf("clear recordings: %w", translateErr(err))
 	}
-	for _, r := range in.Recordings {
+	for _, r := range recordings {
 		var recordingID uuid.UUID
 		err := tx.QueryRow(ctx, `
 			INSERT INTO recordings (song_id, label, youtube_url, youtube_video_id,
@@ -712,6 +781,9 @@ func replaceRelations(ctx context.Context, tx pgx.Tx, songID uuid.UUID, in SongI
 			return fmt.Errorf("insert recording: %w", translateErr(err))
 		}
 		for _, p := range r.Performers {
+			if p.PersonID == uuid.Nil {
+				p.PersonID = people[p.Name]
+			}
 			// ON CONFLICT: a payload may name the same person twice.
 			_, err := tx.Exec(ctx, `
 				INSERT INTO recording_credits (recording_id, person_id, position)

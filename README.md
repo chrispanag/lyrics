@@ -491,6 +491,19 @@ naming them at the top level is a 400 rather than a silently ignored field.
 Credits are authorship only — `composer` and `lyricist` — since performing
 belongs to a recording.
 
+When editing, send the original `updated_at` timestamp unchanged as
+`expected_updated_at` in `PATCH /songs/{id}`. The API returns 409 if the song
+has changed. Keep the draft and reconcile it with a fresh read before retrying.
+Older clients may omit the timestamp. A PATCH leaves omitted collections
+untouched, while `[]` clears them. Recordings with tied positions follow their
+input order. New names in credits and performances commit with the song.
+A missing genre returns 422 with a `genre_ids` field error.
+
+`POST /lists/{id}/reorder` accepts either an ordered `song_ids` array of up to
+2,000 UUIDs or a single move such as `{"song_id":"<uuid>","before_id":"<uuid>"}`.
+A null or omitted `before_id` moves the song to the end. Use single moves
+for longer lists. Each song named must belong to that list.
+
 Every song carries a `popularity` object: `anonymous_clicks`,
 `authenticated_clicks`, `list_adds`, `list_users` and `score`. A click is an
 opening of the song page, recorded by `POST /songs/{id}/clicks` with
@@ -516,6 +529,7 @@ GET    /songs            ?q=&person=&performer=&composer=&lyricist=&genre_slug=
                           sort: relevance | title | newest | oldest | popularity
                           (?artist= is kept as an alias of ?performer=; both
                            at once is a 400)
+GET    /song-addresses   ?limit=&offset= slug and updated_at only, oldest first
 GET    /songs/{id}                       by slug or by uuid
 POST   /songs/{id}/clicks                record one opening; guest or signed in
 GET    /people           ?q=&role=

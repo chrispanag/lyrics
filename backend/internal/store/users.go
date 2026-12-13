@@ -226,7 +226,7 @@ func (s *Store) ListUsers(ctx context.Context, f UserFilter) ([]User, int, error
 	}
 
 	query := fmt.Sprintf(
-		"SELECT %s FROM users WHERE %s ORDER BY created_at DESC LIMIT %s OFFSET %s",
+		"SELECT %s FROM users WHERE %s ORDER BY created_at DESC, id ASC LIMIT %s OFFSET %s",
 		userColumns, where, a.next(f.Limit), a.next(f.Offset))
 
 	users, err := queryAll(ctx, s, "users", query, scanUser, a.values...)
