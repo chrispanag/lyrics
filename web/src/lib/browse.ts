@@ -21,7 +21,7 @@ export const FILTER_KEYS = [
 ] as const satisfies readonly (keyof SongFilters)[];
 
 /** The filters a catalog address carries, in the order `catalogView` reads them. */
-const CATALOG_KEYS = ["q", ...FILTER_KEYS, "sort"] as const;
+const CATALOG_KEYS = ["q", ...FILTER_KEYS, "sort", "page"] as const;
 
 /**
  * Those filters as a query string. A song opened from the list keeps them, so
@@ -64,6 +64,19 @@ export function genrePageHref(slug: string): string {
 /** How many songs each step of the infinite list fetches. */
 const PAGE_SIZE = 20;
 
+/** Page numbers are one-based. Never send an imprecise offset to the API. */
+export function catalogPageNumber(params: SearchReader): number | null {
+  const raw = params.get("page");
+  if (raw === null) return 1;
+  const page = Number(raw);
+  return /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(page * PAGE_SIZE) ? page : null;
+}
+
+/** Add a page to a catalog, genre or person address without a page parameter. */
+export function catalogPageHref(base: string, page: number): string {
+  return page === 1 ? base : `${base}${base.includes("?") ? "&" : "?"}page=${page}`;
+}
+
 const SORTS = ["relevance", "title", "newest", "oldest", "popularity"] as const;
 
 /** What reading the address needs: the seam's search params and `URLSearchParams` both fit. */
@@ -80,6 +93,7 @@ export type CatalogSubject = "search" | "person" | "genre" | "mixed" | "catalog"
 
 /** What the catalog shows at an address, and the request that fetches it. */
 export interface CatalogView {
+  page: number;
   subject: CatalogSubject;
   query: string;
   genreSlug: string;
@@ -93,6 +107,9 @@ export interface CatalogView {
 
 /** The catalog view an address asks for. */
 export function catalogView(params: SearchReader): CatalogView {
+  // The catalog route rejects invalid pages. On song routes the side pane
+  // can fall back to page one without losing the song.
+  const page = catalogPageNumber(params) ?? 1;
   const query = params.get("q") ?? "";
   const genreSlug = params.get("genre_slug") ?? "";
   const language = params.get("language") ?? "";
@@ -111,6 +128,7 @@ export function catalogView(params: SearchReader): CatalogView {
   const activeSort = requested ?? (query ? "relevance" : "newest");
 
   return {
+    page,
     subject: query
       ? "search"
       : personId && genreSlug
@@ -132,6 +150,7 @@ export function catalogView(params: SearchReader): CatalogView {
       language: language || undefined,
       sort: activeSort,
       limit: PAGE_SIZE,
+      ...(page > 1 ? { offset: (page - 1) * PAGE_SIZE } : {}),
     },
   };
 }

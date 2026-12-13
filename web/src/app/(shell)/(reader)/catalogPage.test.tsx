@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keys } from "@/api/hooks";
 import { SongsPane } from "@/routes/SongsPane";
 import { catalogGenres, catalogSongs } from "@/test/catalog";
-import { API, apiError, list, makePerson, notFound } from "@/test/handlers";
+import { API, apiError, list, makePerson, makeSong, notFound } from "@/test/handlers";
 import { server } from "@/test/server";
 import { hanging, shortenReadBudget } from "@/test/readBudget";
 import { handover, structuredData } from "@/test/serverTree";
@@ -188,12 +188,46 @@ describe("what the catalog tells a crawler", () => {
     expect(metadata.openGraph?.description).toMatch(/song lyrics catalog/);
   });
 
-  // The catalog no longer pages, so an old `?page=` link is the page itself.
-  it("folds an old page link into the page it now shows", async () => {
-    const metadata = await generateMetadata(props({ page: "2" }));
+  it.each([
+    [{}, "/"],
+    [{ genre_slug: "rempetiko" }, "/?genre_slug=rempetiko"],
+    [{ person: PERSON.id }, `/?person=${PERSON.id}`],
+  ] as const)("links through server-rendered pages of %s", async (filter, base) => {
+    const songs = Array.from({ length: 41 }, (_, i) =>
+      makeSong({ id: String(i), slug: `nth-${i}`, title: `Title ${i}` }),
+    );
+    server.use(
+      http.get(`${API}/api/v1/songs`, ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get("offset"));
+        return HttpResponse.json(list(songs.slice(offset, offset + 20), { total: 41, offset }));
+      }),
+    );
+    const address = base === "/" ? "/?page=" : `${base}&page=`;
+    const href = address.replace("&", "&amp;");
+    const first = await html(filter);
+    expect(first).toContain(`href="${href}2"`);
+    expect(first).not.toContain("Previous page");
+    const second = await html({ ...filter, page: "2" });
+    expect(second).toContain("/songs/nth-20");
+    expect(second).not.toContain("/songs/nth-19");
+    expect(second).toContain(`href="${base}" rel="prev"`);
+    expect(second).toContain(`href="${href}3" rel="next"`);
+    const metadata = await generateMetadata(props({ ...filter, page: "2" }));
+    expect(metadata.alternates?.canonical).toBe(`${address}2`);
+    const last = await html({ ...filter, page: "3" });
+    expect(last).toContain("/songs/nth-40");
+    expect(last).not.toContain("Next page");
+    await expect(CatalogPage(props({ ...filter, page: "4" }))).rejects.toThrow(/404/);
+  });
 
-    expect(metadata).not.toHaveProperty("robots");
-    expect(metadata.alternates?.canonical).toBe("/");
+  it("redirects the first page without dropping filters", async () => {
+    await expect(CatalogPage(props({ genre_slug: "laiko", page: "1" }))).rejects.toMatchObject({
+      digest: expect.stringContaining("/?genre_slug=laiko;308"),
+    });
+  });
+
+  it.each(["0", "-2", "2.5", "1e10", "999999999999999999"])("rejects page %s", async (page) => {
+    await expect(CatalogPage(props({ page }))).rejects.toThrow(/404/);
   });
 
   it("makes a person's songs a page of their own, whatever the order", async () => {
