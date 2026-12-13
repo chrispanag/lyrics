@@ -4,15 +4,15 @@ import type { ApiErrorBody } from "@/lib/types";
 // modes, vitest's "test" included, fall back to :8080. An explicit
 // NEXT_PUBLIC_API_BASE_URL wins, even "" (`make mobile`), hence `??`.
 //
-// Server: "" is not a URL, so Node reads API_ORIGIN, a run-time platform value
-// that is never NEXT_PUBLIC_. It must not fall back through
-// NEXT_PUBLIC_API_BASE_URL, which `make mobile` empties. See CLAUDE.md, "What
-// the server says while the app is still client-only".
+// Server: App Platform routes http://api to the API service over its LAN.
+// Existing apps can receive a code deploy without the spec's API_ORIGIN.
+// Compose sets its own port. The browser's relative base cannot serve Node.
 const LOCAL_API = "http://localhost:8080";
 
 const API_BASE =
   typeof window === "undefined"
-    ? (process.env.API_ORIGIN ?? LOCAL_API)
+    ? process.env.API_ORIGIN?.trim().replace(/\/+$/, "") ||
+      (process.env.NODE_ENV === "production" ? "http://api" : LOCAL_API)
     : (process.env.NEXT_PUBLIC_API_BASE_URL ??
       (process.env.NODE_ENV !== "production" ? LOCAL_API : ""));
 
