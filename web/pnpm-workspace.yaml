@@ -2,3 +2,8 @@ allowBuilds:
   browser-tabs-lock: false
   esbuild: false
   msw: false
+
+# Storybook uses react-docgen (see .storybook/main.ts). The unused TypeScript
+# parser pulls in vulnerable glob and minimatch releases.
+overrides:
+  "@storybook/react-vite>@joshwooding/vite-plugin-react-docgen-typescript": "-"
