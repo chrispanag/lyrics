@@ -13,7 +13,13 @@ import { CATALOG_SEARCH_ATTRIBUTE, SearchField } from "@/components/SearchField"
 import { SearchHeader } from "@/components/SearchHeader";
 import { SongCard } from "@/components/SongCard";
 import { songStack, songStackBleed } from "@/components/cardStyles";
-import { pageSubtitle, pageTitle, sectionLabel, titleFace } from "@/components/textStyles";
+import {
+  linkClasses,
+  pageSubtitle,
+  pageTitle,
+  sectionLabel,
+  titleFace,
+} from "@/components/textStyles";
 import { BrandMark } from "@/components/Wordmark";
 import { SITE_NAME } from "@/lib/site";
 import { cn } from "@/lib/cn";
@@ -30,7 +36,15 @@ import {
 } from "@/components/ui";
 import { useDebounced } from "@/lib/useDebounced";
 import { LANGUAGE_LABELS, hasRole } from "@/lib/types";
-import { catalogName, catalogQuery, catalogView, FILTER_KEYS, viewGenre } from "@/lib/browse";
+import {
+  browseHref,
+  catalogName,
+  catalogPageHref,
+  catalogQuery,
+  catalogView,
+  FILTER_KEYS,
+  viewGenre,
+} from "@/lib/browse";
 import { useCatalogPaneShown } from "@/lib/catalogPane";
 import { songCount } from "@/lib/format";
 import { useSearchParams, useSetSearchParams } from "@/lib/navigation";
@@ -99,6 +113,7 @@ export function BrowsePage() {
     // biome-ignore lint/nursery/useReactCompiler: syncing the debounced input out to the URL is what this effect is for.
     setParams(
       (next) => {
+        next.delete("page");
         if (debounced) next.set("q", debounced);
         else next.delete("q");
       },
@@ -126,12 +141,14 @@ export function BrowsePage() {
   // The sort is not a filter, so only the sheet's "Clear all" takes it too.
   const clearFilters = ({ sort = false } = {}) =>
     setParams((next) => {
+      next.delete("page");
       for (const key of FILTER_KEYS) next.delete(key);
       if (sort) next.delete("sort");
     });
 
   const setParam = (key: string, value: string | null) => {
     setParams((next) => {
+      next.delete("page");
       if (value) next.set(key, value);
       else next.delete(key);
     });
@@ -149,13 +166,19 @@ export function BrowsePage() {
   // Named by the query or the landing filter, since each is a history entry
   // and a bookmark; `generateMetadata`'s `og:title` is the same name.
   const named = catalogName(view, { person: activePerson, genre: activeGenre });
-  const name = named ?? "Browse";
+  const name = view.page === 1 ? (named ?? "Browse") : `${named ?? "Browse"} – Page ${view.page}`;
   // A person's or a genre's page is a place of its own, linked to and indexed,
   // so its name is shown; a search is named by its box, the catalog by nothing.
   const landing = view.subject === "person" || view.subject === "genre" ? named : undefined;
   const empty = !isPending && data !== undefined && songs.length === 0;
   // The filters each card's link keeps, so the list beside the song is this one.
   const cardSearch = catalogQuery(params);
+  // Only link through the default ordering of unfiltered or single-subject
+  // catalogs. Search, alternate sorts and combined filters still scroll.
+  const pageBase =
+    activeSort === "newest" && !language && !query && view.subject !== "mixed"
+      ? browseHref({ person: personId, genre_slug: genreSlug })
+      : undefined;
 
   return (
     <ReaderPane
@@ -267,6 +290,16 @@ export function BrowsePage() {
         />
       )}
 
+      {pageBase && view.page > 1 && (
+        <a
+          href={catalogPageHref(pageBase, view.page - 1)}
+          rel="prev"
+          className={linkClasses("quiet", "inline-block py-3 text-sm")}
+        >
+          Previous page
+        </a>
+      )}
+
       <div className={cn(songStackBleed, songStack)}>
         {songs.map((song) => (
           <SongCard key={song.id} song={song} search={cardSearch} />
@@ -300,6 +333,16 @@ export function BrowsePage() {
             append to the stale pages it was replacing. */}
       {hasNextPage && !isFetching && !isFetchNextPageError && (
         <InfiniteScrollTrigger onLoadMore={() => fetchNextPage()} />
+      )}
+
+      {pageBase && data && hasNextPage && (
+        <a
+          href={catalogPageHref(pageBase, view.page + data.pageCount)}
+          rel="next"
+          className={linkClasses("quiet", "inline-block py-3 text-sm")}
+        >
+          Next page
+        </a>
       )}
 
       {/* Gated so the sheet body is not built on every keystroke while closed. */}

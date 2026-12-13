@@ -1,3 +1,4 @@
+import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { HydrationBoundary, QueryClient, dehydrate } from "@tanstack/react-query";
 import { cache } from "react";
@@ -7,6 +8,8 @@ import { queries } from "@/api/hooks";
 import {
   type CatalogView,
   catalogName,
+  catalogPageHref,
+  catalogPageNumber,
   catalogView,
   genrePageHref,
   personPageHref,
@@ -57,7 +60,13 @@ const requestClient = cache(
 );
 
 async function viewOf(searchParams: Promise<NextSearchParams>): Promise<CatalogView> {
-  return catalogView(searchFrom(await searchParams));
+  const params = searchFrom(await searchParams);
+  if (catalogPageNumber(params) === null || params.getAll("page").length > 1) notFound();
+  if (params.get("page") === "1") {
+    params.delete("page");
+    permanentRedirect(params.size ? `/?${params}` : "/");
+  }
+  return catalogView(params);
 }
 
 /**
@@ -175,7 +184,8 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const view = await viewOf(searchParams);
   const named = await namedOf(view);
   const description = descriptionOf(view, named);
-  const canonical = canonicalOf(view, named);
+  const base = canonicalOf(view, named);
+  const canonical = base && catalogPageHref(base, view.page);
 
   return {
     // Absent, the layout's site description stands.
@@ -194,10 +204,13 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function CatalogPage({ searchParams }: Props) {
   const view = await viewOf(searchParams);
   const client = requestClient();
-  await Promise.all([
-    client.prefetchInfiniteQuery(queries.songPages(view.filters, guestRead())),
-    readNamed(client, view.personId),
-  ]);
+  const songs = queries.songPages(view.filters, guestRead());
+  await Promise.all([client.prefetchInfiniteQuery(songs), readNamed(client, view.personId)]);
+
+  // An empty page beyond the first is missing. A failed read still gets the
+  // usual client retry, never a 404 for a temporary outage.
+  const first = client.getQueryData(songs.queryKey)?.pages[0];
+  if (view.page > 1 && first?.data.length === 0) notFound();
 
   return (
     <>

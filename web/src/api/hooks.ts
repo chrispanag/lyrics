@@ -56,8 +56,8 @@ export const queries = {
         apiFetch<ListResponse<Song>>(`/api/v1/songs${toQuery({ ...filters })}`, request),
     }),
   /**
-   * The catalog, a page at a time from `offset` 0, for infinite scrolling.
-   * `filters` carries the page size; the offset is each page's own.
+   * The catalog, starting at the page in the URL, for infinite scrolling.
+   * `filters` carries the page size and starting offset so each URL has its own cache entry.
    */
   songPages: (filters: SongFilters, request?: RequestOptions) =>
     infiniteQueryOptions({
@@ -67,7 +67,7 @@ export const queries = {
           `/api/v1/songs${toQuery({ ...filters, offset: pageParam })}`,
           request,
         ),
-      initialPageParam: 0,
+      initialPageParam: filters.offset ?? 0,
       // An empty page ends the list even short of `total`, so a catalog that
       // shrank under the reader cannot ask for the same offset forever.
       getNextPageParam: (last) => {
@@ -143,6 +143,7 @@ export function useSongPages(filters: SongFilters, enabled = true) {
  */
 function loadedSongs(data: InfiniteData<ListResponse<Song>, number>) {
   return {
+    pageCount: data.pages.length,
     songs: uniqueById(data.pages.flatMap((page) => page.data)),
     total: data.pages.at(-1)?.meta.total ?? 0,
   };

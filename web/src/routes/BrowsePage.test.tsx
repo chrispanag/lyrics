@@ -433,6 +433,25 @@ function serveCatalogOf(total: number, { failAt }: { failAt?: number } = {}) {
 }
 
 describe("BrowsePage infinite scrolling", () => {
+  it("continues scrolling from a numbered page, resetting to page one on a search", async () => {
+    const offsets = serveCatalogOf(65);
+    const user = userEvent.setup();
+    renderWithProviders(<BrowsePage />, { route: "/?page=2" });
+
+    await screen.findByText("Song 21");
+    expect(screen.queryByText("Song 1")).not.toBeInTheDocument();
+    expect(screen.getByText("Previous page")).toHaveAttribute("href", "/");
+    expect(screen.getByText("Next page")).toHaveAttribute("href", "/?page=3");
+    act(() => intersectAll());
+    await screen.findByText("Song 60");
+    expect(screen.getByText("Next page")).toHaveAttribute("href", "/?page=4");
+
+    await user.type(screen.getByRole("searchbox", { name: /search songs/i }), "hello");
+    await screen.findByText("Song 1");
+    expect(offsets).toEqual(["20", "40", "0"]);
+    expect(screen.queryByText("Next page")).not.toBeInTheDocument();
+  });
+
   it("loads the next songs as the end of the list comes into view, until there are none", async () => {
     const offsets = serveCatalogOf(25);
 
