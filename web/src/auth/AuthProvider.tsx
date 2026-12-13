@@ -254,9 +254,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * none or the retry fails (an expired challenge can never be retried).
    */
   const resendCode = useCallback(async (scope: string, open: () => Promise<void>) => {
-    if (challenges.current[scope]) {
+    const challengeId = challenges.current[scope];
+    if (challengeId) {
       try {
-        await (await sessionClient()).retryOTP();
+        // Without an ID Prelude retries whichever flow started last.
+        await (await sessionClient()).retryOTP({ challengeId });
         return;
       } catch (caught) {
         // Logged: a Prelude outage looks identical from here.
