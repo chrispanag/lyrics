@@ -12,6 +12,23 @@ const hasPreludeCredentials = Boolean(
 );
 
 test.describe("browsing as a guest", () => {
+  test("the sitemap lists songs and UUID links redirect before hydration", async ({ request }) => {
+    const sitemap = await request.get("/sitemap.xml");
+    expect(sitemap.status()).toBe(200);
+    const songUrl = (await sitemap.text()).match(/<loc>([^<]+\/songs\/[^<]+)<\/loc>/)?.[1];
+    if (!songUrl) throw new Error("No songs in the sitemap");
+
+    // Keep requests on the test host even when the sitemap uses the public domain.
+    const path = new URL(songUrl).pathname;
+    const song = await request.get(`/api/v1${path}`);
+    expect(song.status()).toBe(200);
+    const { id } = await song.json();
+    const redirect = await request.get(`/songs/${id}?q=a&q=b`, { maxRedirects: 0 });
+    expect(redirect.status()).toBe(308);
+    const target = new URL(redirect.headers().location ?? "", redirect.url());
+    expect(target.href).toBe(new URL(`${path}?q=a&q=b`, redirect.url()).href);
+  });
+
   test("can search the catalog and open a song", async ({ page }) => {
     await page.goto("/");
 

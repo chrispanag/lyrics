@@ -130,13 +130,11 @@ services:
       failure_threshold: 3
 
     envs:
-      # Where the Node process reaches the API for server-render fetches.
-      # RUN_TIME and not NEXT_PUBLIC_, so it is never inlined into the bundle.
-      # A platform value, not filled by scripts/deploy-do.sh; see CLAUDE.md,
-      # "Environment". ${APP_URL} round-trips through the public ingress.
+      # Server renders use the API service's default internal HTTP route.
+      # Keep in sync with the production default in web/src/api/client.ts.
       - key: API_ORIGIN
         scope: RUN_TIME
-        value: ${APP_URL}
+        value: http://api
 
       # Leave NEXT_PUBLIC_API_BASE_URL unset: Next inlines it at build time, and
       # unset means the bundle calls its own origin.
