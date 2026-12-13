@@ -45,7 +45,7 @@ const bar = () => screen.getByRole("navigation", { name: "Navigation" });
  */
 const lit = (navigation: HTMLElement) => {
   const links = within(navigation).queryAllByRole("link", { current: "page" });
-  const names = ["Browse", "Lists", "Profile", "Admin"].filter((name) =>
+  const names = ["Browse", "Catalog", "Lists", "Profile", "Admin"].filter((name) =>
     links.includes(within(navigation).queryByRole("link", { name }) as HTMLElement),
   );
   // Every lit link is one of the entries.
@@ -79,16 +79,17 @@ describe("Layout navigation", () => {
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/",
       "/",
+      "/catalog",
       "/lists",
       "/admin",
       "/profile",
     ]);
     expect(links[0]).toHaveAccessibleName("Songfolio");
     // Named once each, though a touch screen's caption repeats the name on screen.
-    for (const [index, name] of ["Browse", "Lists", "Admin"].entries()) {
+    for (const [index, name] of ["Browse", "Catalog", "Lists", "Admin"].entries()) {
       expect(links[index + 1]).toHaveAccessibleName(name);
     }
-    expect(links[4]).toHaveAccessibleName(/^Christos/);
+    expect(links[5]).toHaveAccessibleName(/^Christos/);
   });
 
   it("offers no control to put the rail away", () => {
@@ -108,7 +109,7 @@ describe("Layout navigation", () => {
     // name, so each is named once.
     const caption = (name: string | RegExp) =>
       within(rail()).getByRole("link", { name }).querySelector(".pointer-coarse\\:block");
-    for (const name of ["Browse", "Lists", "Admin"]) {
+    for (const name of ["Browse", "Catalog", "Lists", "Admin"]) {
       expect(caption(name)).toHaveClass("hidden", "pointer-coarse:block");
       expect(caption(name)).toHaveAttribute("aria-hidden", "true");
       expect(caption(name)).toHaveTextContent(name);
@@ -135,6 +136,8 @@ describe("Layout navigation", () => {
   // its `?list=` names, or else the catalog.
   it.each([
     { route: "/", entry: "Browse" },
+    { route: "/catalog", entry: "Catalog" },
+    { route: "/people", entry: "Catalog" },
     { route: "/songs/thalassa-platia", entry: "Browse" },
     { route: "/lists", entry: "Lists" },
     { route: "/lists/list-1", entry: "Lists" },
@@ -213,22 +216,27 @@ describe("Bottom bar", () => {
   /** Tucked is an attribute on <html>; index.css draws it. */
   const tucked = () => document.documentElement.hasAttribute(CHROME_TUCKED_ATTRIBUTE);
 
-  it("offers a reader Browse, Lists and their Profile, and Search", () => {
+  it("offers a reader Browse, Catalog, Lists and their Profile, and Search", () => {
     renderWithProviders(<Layout />, { user: makeUser({ display_name: "Christos" }) });
 
     // By name: the Profile tab holds the reader's initials too, hidden from it.
-    for (const [index, name] of ["Browse", "Lists", "Profile"].entries()) {
+    for (const [index, name] of ["Browse", "Catalog", "Lists", "Profile"].entries()) {
       expect(tabs()[index]).toBe(within(bar()).getByRole("link", { name }));
     }
-    expect(tabs().map((tab) => tab.getAttribute("href"))).toEqual(["/", "/lists", "/profile"]);
+    expect(tabs().map((tab) => tab.getAttribute("href"))).toEqual([
+      "/",
+      "/catalog",
+      "/lists",
+      "/profile",
+    ]);
     expect(searchButton()).toBeInTheDocument();
   });
 
   // The theme switch lives on Profile, and so does the way in.
-  it("offers a guest Browse and Profile, and no Lists", () => {
+  it("offers a guest Browse, Catalog and Profile, and no Lists", () => {
     renderWithProviders(<Layout />, { user: null });
 
-    expect(tabs().map((tab) => tab.textContent)).toEqual(["Browse", "Profile"]);
+    expect(tabs().map((tab) => tab.textContent)).toEqual(["Browse", "Catalog", "Profile"]);
   });
 
   // A phone reaches the console from Profile (ProfilePage's spec holds the

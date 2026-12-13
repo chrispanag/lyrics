@@ -3,30 +3,50 @@ import { HttpResponse, http } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { CatalogDirectoryLinks } from "@/components/CatalogDirectoryLinks";
+import CatalogIndex from "../catalog/page";
 import { API, list, makeGenre, makePerson } from "@/test/handlers";
 import { server } from "@/test/server";
 
-import PeoplePage, { metadata } from "./page";
+import PeoplePage, { generateMetadata } from "./page";
 
 const peopleApi = `${API}/api/v1/people`;
 
 describe("catalog directories in the server HTML", () => {
-  it("links to the directory and every populated genre without needing the filter sheet", () => {
+  it("links to the directory and every populated genre without needing the filter sheet", async () => {
     const genres = [
       makeGenre({ song_count: 7 }),
       makeGenre({ id: "2", name: "Pop", slug: "pop", song_count: 1 }),
       makeGenre({ id: "3", name: "Empty", slug: "empty" }),
     ];
-    const html = renderToStaticMarkup(<CatalogDirectoryLinks genres={genres} />);
-    expect(html).toContain(`href="${metadata.alternates.canonical}"`);
-    expect(html).toContain('href="/?genre_slug=rempetiko">Ρεμπέτικο');
-    expect(html).toContain('href="/?genre_slug=pop">Pop');
-    expect(html).not.toContain("empty");
-    expect(renderToStaticMarkup(<CatalogDirectoryLinks genres={undefined} />)).toContain(
-      'href="/people"',
-    );
+    server.use(http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list(genres))));
+    const html = renderToStaticMarkup(await CatalogIndex());
+    for (const href of [
+      "/people",
+      "/people?role=performer",
+      "/people?role=composer",
+      "/people?role=lyricist",
+    ]) {
+      expect(html).toContain(`href="${href}"`);
+    }
+    expect(html).toContain('href="/?genre_slug=rempetiko"');
+    expect(html).toContain('href="/?genre_slug=pop"');
+    expect(html).not.toContain("genre_slug=empty");
   });
+
+  it.each(["performer", "composer", "lyricist"])(
+    "filters the %s directory on the server",
+    async (role) => {
+      const props = { searchParams: Promise.resolve({ role }) };
+      server.use(
+        http.get(peopleApi, ({ request }) => {
+          expect(new URL(request.url).searchParams.get("role")).toBe(role);
+          return HttpResponse.json(list([makePerson({ name: "Alice", song_count: 1 })]));
+        }),
+      );
+      expect((await generateMetadata(props)).alternates.canonical).toBe(`/people?role=${role}`);
+      expect(renderToStaticMarkup(await PeoplePage(props))).toContain("Alice");
+    },
+  );
 
   it("combines all API pages into one alphabetical index with counts and canonical links", async () => {
     const people = [
@@ -44,9 +64,9 @@ describe("catalog directories in the server HTML", () => {
       }),
     );
 
-    const html = renderToStaticMarkup(await PeoplePage());
+    const html = renderToStaticMarkup(await PeoplePage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain("Artists and writers — Songfolio");
-    expect(html).toContain('href="/"');
+    expect(html).toContain('href="/catalog"');
     expect(html).toContain('href="#letter-Α"');
     expect(html).toContain('href="#letter-A"');
     expect(html).not.toContain('href="#letter-Ά"');
@@ -59,9 +79,11 @@ describe("catalog directories in the server HTML", () => {
 
   it("distinguishes an empty catalog from a failed read", async () => {
     server.use(http.get(peopleApi, () => HttpResponse.json(list([]))));
-    expect(renderToStaticMarkup(await PeoplePage())).toContain("No songs have credits yet.");
+    expect(renderToStaticMarkup(await PeoplePage({ searchParams: Promise.resolve({}) }))).toContain(
+      "No songs have credits yet.",
+    );
 
     server.use(http.get(peopleApi, () => HttpResponse.error()));
-    await expect(PeoplePage()).rejects.toThrow();
+    await expect(PeoplePage({ searchParams: Promise.resolve({}) })).rejects.toThrow();
   });
 });

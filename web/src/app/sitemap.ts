@@ -35,6 +35,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ]);
     return [
       home,
+      { url: `${SITE_ORIGIN}/catalog` },
       ...(people.length ? [{ url: `${SITE_ORIGIN}/people` }] : []),
       ...genres,
       ...people.map(personEntry),
