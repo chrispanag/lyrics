@@ -139,7 +139,7 @@ jobs:
 
       # Installs the pnpm version web/package.json pins in `packageManager`.
       # It has to come before setup-node, whose pnpm cache needs it on PATH.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json
 

@@ -222,9 +222,7 @@ export function AdminUsersPage() {
 
 /** Which sheet is up and its subject; one value, so two cannot be open. */
 type GenreSheet =
-  | { kind: "create" }
-  | { kind: "rename"; genre: Genre }
-  | { kind: "delete"; genre: Genre };
+  { kind: "create" } | { kind: "rename"; genre: Genre } | { kind: "delete"; genre: Genre };
 
 /**
  * The name form's wording per use. Only one is ever mounted (`Sheet` renders
