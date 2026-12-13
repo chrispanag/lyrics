@@ -7,6 +7,7 @@ import { errorMessage } from "@/api/client";
 import { useGenres, usePerson, useSongPages } from "@/api/hooks";
 import { useAuth } from "@/auth/useAuth";
 import { ButtonLink } from "@/components/ButtonLink";
+import { CatalogDirectoryLinks } from "@/components/CatalogDirectoryLinks";
 import { InfiniteScrollTrigger } from "@/components/InfiniteScrollTrigger";
 import { PaneHeading, ReaderPane } from "@/components/ReaderSplit";
 import { CATALOG_SEARCH_ATTRIBUTE, SearchField } from "@/components/SearchField";
@@ -222,6 +223,11 @@ export function BrowsePage() {
       {/* Hidden on a search and the catalog: there the search box is the
           pane's visible heading in all but name. */}
       <PaneHeading className={landing ? `${pageTitle} mb-1` : "sr-only"}>{name}</PaneHeading>
+      {view.subject === "catalog" && !language && !params.has("page") && (
+        <div className="mb-3">
+          <CatalogDirectoryLinks genres={genres?.data} />
+        </div>
+      )}
       <div className="mb-4 flex items-center justify-between gap-3">
         {/* Still announced when empty, but not drawn above the empty state,
             which says the same. */}

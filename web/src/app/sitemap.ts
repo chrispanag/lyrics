@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
-import { apiFetch, guestRead, toQuery } from "@/api/client";
+import { apiFetch, guestRead } from "@/api/client";
+import { guestPages } from "@/api/guestPages";
 import { genrePageHref, personPageHref } from "@/lib/browse";
 import { isUuid, listHref, songHref } from "@/lib/listContext";
 import { SITE_ORIGIN } from "@/lib/site";
@@ -11,9 +12,6 @@ import type { CreditedPerson, Genre, ListResponse, PublicList, Song } from "@/li
 // Without this the sitemap is evaluated at build time, with no API, and ships
 // empty until the next deploy.
 export const dynamic = "force-dynamic";
-
-// The API clamps `limit` to 100 (httpx.Pagination).
-const PAGE = 100;
 
 type SongAddress = Pick<Song, "slug" | "updated_at">;
 type Entry = MetadataRoute.Sitemap[number];
@@ -31,35 +29,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const [genres, people, songs, lists] = await Promise.all([
       genreEntries(),
-      walk<CreditedPerson>("/api/v1/credited-people", personEntry),
-      walk<SongAddress>("/api/v1/song-addresses", songEntry),
-      walk<PublicList>("/api/v1/public-lists", listEntry),
+      guestPages<CreditedPerson>("/api/v1/credited-people"),
+      guestPages<SongAddress>("/api/v1/song-addresses"),
+      guestPages<PublicList>("/api/v1/public-lists"),
     ]);
-    return [home, ...genres, ...people, ...songs, ...lists];
+    return [
+      home,
+      ...(people.length ? [{ url: `${SITE_ORIGIN}/people` }] : []),
+      ...genres,
+      ...people.map(personEntry),
+      ...songs.map(songEntry),
+      ...lists.map(listEntry),
+    ];
   } catch (caught) {
     console.error("sitemap: could not enumerate the catalog", caught);
     return [home];
   }
-}
-
-/**
- * Each collection is ordered oldest first. Walk two pages at a time per
- * collection so one crawl leaves capacity in the API's ten-connection pool.
- * Keep the first count fixed and preserve page order even on a slow read.
- */
-async function walk<T>(path: string, entry: (row: T) => Entry): Promise<Entry[]> {
-  const page = (offset: number) =>
-    apiFetch<ListResponse<T>>(`${path}${toQuery({ limit: PAGE, offset })}`, guestRead());
-
-  const first = await page(0);
-  const entries = first.data.map(entry);
-  const total = first.meta.total;
-  for (let offset = PAGE; offset < total; offset += 2 * PAGE) {
-    const batch = [page(offset)];
-    if (offset + PAGE < total) batch.push(page(offset + PAGE));
-    for (const { data } of await Promise.all(batch)) entries.push(...data.map(entry));
-  }
-  return entries;
 }
 
 /**
