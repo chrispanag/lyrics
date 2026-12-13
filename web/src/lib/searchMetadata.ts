@@ -1,0 +1,87 @@
+import { type CatalogView, catalogName } from "./browse";
+import { groupCredits, songByline, songPerformers } from "./credits";
+import { SITE_NAME } from "./site";
+import type { Genre, Person, Song } from "./types";
+
+/** Shared by the document's PageTitle and the server's Open Graph tags. */
+export function catalogPreview(
+  view: CatalogView,
+  named: { person?: Person | undefined; genre?: Genre | undefined },
+) {
+  const { person, genre } = named;
+  const { page, subject, language } = view;
+  const greek = (title: string, description: string) => ({
+    title: page === 1 ? title : `${title} – Σελίδα ${page}`,
+    description: page === 1 ? description : `Σελίδα ${page}. ${description}`,
+    locale: "el_GR",
+  });
+
+  // Search and combined filters stay in the language of the controls.
+  if (!language) {
+    if (subject === "catalog") {
+      return greek(
+        "Στίχοι ελληνικών τραγουδιών",
+        "Βρείτε στίχους ελληνικών τραγουδιών με βάση τον τίτλο, τον καλλιτέχνη ή μια φράση. Ανακαλύψτε τραγούδια ανά μουσικό είδος.",
+      );
+    }
+    if (subject === "person" && person) {
+      return greek(
+        `${person.name} – Τραγούδια και στίχοι`,
+        `${person.name} – ${greekSongCount(person.song_count)}. Διαβάστε τους στίχους και δείτε τους συνθέτες, τους στιχουργούς και τους ερμηνευτές.`,
+      );
+    }
+    if (subject === "genre" && genre) {
+      return greek(
+        `${genre.name} – Στίχοι τραγουδιών`,
+        `${genre.name} – ${greekSongCount(genre.song_count)}. Αναζητήστε στίχους, δημιουργούς και ερμηνευτές σε αυτή την κατηγορία.`,
+      );
+    }
+  }
+
+  const title = catalogName(view, named);
+  if (!title) return undefined;
+  return {
+    title: page === 1 ? title : `${title} – Page ${page}`,
+    locale: undefined,
+    description:
+      subject === "search"
+        ? `Songs matching “${view.query}” in the ${SITE_NAME} catalog.`
+        : undefined,
+  };
+}
+
+function greekSongCount(count = 0) {
+  return count === 1 ? "1 τραγούδι" : `${count} τραγούδια`;
+}
+
+/** Keep the title short. For songs without a performer, use a credited writer. */
+export function songPreviewTitle(song: Song) {
+  if (song.language !== "el") return song.title;
+  const name = songPerformers(song)[0]?.name ?? groupCredits(song.credits)[0]?.[1][0]?.name;
+  const title = name ? `${song.title} – ${name}` : song.title;
+  return song.lyrics?.trim() ? `${title} | Στίχοι` : title;
+}
+
+export function songPreviewDescription(song: Song) {
+  if (song.language !== "el") {
+    const byline = songByline(song);
+    return byline ? `Lyrics to “${song.title}” — ${byline}.` : `Lyrics to “${song.title}”.`;
+  }
+
+  const year = song.release_year ? ` (${song.release_year})` : "";
+  const lead = song.lyrics?.trim() ? "Στίχοι για το τραγούδι" : "Πληροφορίες για το τραγούδι";
+  // One line per person, even when the performer also wrote the song.
+  const credits = new Map<string, string[]>();
+  function add(name: string, role: string) {
+    const labels = credits.get(name) ?? [];
+    labels.push(role);
+    credits.set(name, labels);
+  }
+  for (const { name } of songPerformers(song)) add(name, "ερμηνεία");
+  const roles = { composer: "μουσική", lyricist: "στίχοι" };
+  for (const [role, people] of groupCredits(song.credits)) {
+    for (const { name } of people) add(name, roles[role]);
+  }
+  const names = Array.from(credits, ([name, labels]) => `${name} (${labels.join(", ")})`);
+  return `${lead} «${song.title}»${year}.${names.length ? ` ${names.join(" · ")}.` : ""}`;
+}

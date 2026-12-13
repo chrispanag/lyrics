@@ -160,13 +160,7 @@ export function viewGenre(view: CatalogView, genres: Genre[] | undefined): Genre
   return view.genreSlug ? genres?.find((genre) => genre.slug === view.genreSlug) : undefined;
 }
 
-/**
- * The view's name: the tab, the hidden heading and `og:title` all read it, so
- * the server's document and an in-app visit name the view alike. Undefined for
- * a view with no name of its own — the catalog, a combination, or a filter
- * whose record has not resolved (rather than naming it by its id) — and each
- * caller says what it calls that.
- */
+/** The English interface heading, once the filter's name has resolved. */
 export function catalogName(
   view: CatalogView,
   named: { person?: Person | undefined; genre?: Genre | undefined },

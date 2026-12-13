@@ -10,7 +10,7 @@ import { cache } from "react";
 
 import { apiFetch, guestRead, isNotFound } from "@/api/client";
 import { keys } from "@/api/hooks";
-import { songByline } from "@/lib/credits";
+import { songPreviewDescription, songPreviewTitle } from "@/lib/searchMetadata";
 import { songJsonLd } from "@/lib/jsonLd";
 import { songCanonicalHref, songHref, songRefIsId } from "@/lib/listContext";
 import { OG_BASE, SITE_ORIGIN } from "@/lib/site";
@@ -95,10 +95,7 @@ export async function generateMetadata({
   // No song: the layout's description and card stand.
   if (!song) return {};
 
-  const byline = songByline(song);
-  const description = byline
-    ? `Lyrics to “${song.title}” — ${byline}.`
-    : `Lyrics to “${song.title}”.`;
+  const description = songPreviewDescription(song);
   // Canonical is the slug, even when reached through the id.
   const path = songHref(song);
 
@@ -113,7 +110,8 @@ export async function generateMetadata({
       ...OG_BASE,
       type: "music.song",
       url: path,
-      title: song.title,
+      title: songPreviewTitle(song),
+      ...(song.language === "el" ? { locale: "el_GR" } : {}),
       description,
     },
   };

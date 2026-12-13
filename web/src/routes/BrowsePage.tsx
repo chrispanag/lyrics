@@ -21,6 +21,7 @@ import {
   titleFace,
 } from "@/components/textStyles";
 import { BrandMark } from "@/components/Wordmark";
+import { catalogPreview } from "@/lib/searchMetadata";
 import { SITE_NAME } from "@/lib/site";
 import { cn } from "@/lib/cn";
 import {
@@ -163,9 +164,9 @@ export function BrowsePage() {
   const total = data?.total ?? 0;
   const songs = data?.songs ?? [];
 
-  // Named by the query or the landing filter, since each is a history entry
-  // and a bookmark; `generateMetadata`'s `og:title` is the same name.
-  const named = catalogName(view, { person: activePerson, genre: activeGenre });
+  // Keep the on-screen heading in the language of the controls.
+  const records = { person: activePerson, genre: activeGenre };
+  const named = catalogName(view, records);
   const name = view.page === 1 ? (named ?? "Browse") : `${named ?? "Browse"} – Page ${view.page}`;
   // A person's or a genre's page is a place of its own, linked to and indexed,
   // so its name is shown; a search is named by its box, the catalog by nothing.
@@ -182,7 +183,7 @@ export function BrowsePage() {
 
   return (
     <ReaderPane
-      title={name}
+      title={catalogPreview(view, records)?.title ?? name}
       // The catalog's, searched or not: a filter, or a person's or genre's
       // page, opens on what was asked for. Not keyed on the search, which
       // reaches the address as the reader types: the field would jump under

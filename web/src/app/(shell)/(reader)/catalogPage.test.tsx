@@ -100,7 +100,7 @@ describe("the catalog's server render", () => {
   it("sends a person's songs, linked, under a title naming them", async () => {
     const page = await html({ person: PERSON.id });
 
-    expect(page).toContain(`<title>Songs by ${PERSON.name} — Songfolio</title>`);
+    expect(page).toContain(`<title>${PERSON.name} – Τραγούδια και στίχοι — Songfolio</title>`);
     for (const song of catalogSongs) {
       expect(page).toContain(song.title);
       // The person's filter stays on the song, so the list beside it is still theirs.
@@ -114,7 +114,7 @@ describe("the catalog's server render", () => {
 
   it("names a genre's view by the genre", async () => {
     expect(await html({ genre_slug: "rempetiko" })).toContain(
-      "<title>Ρεμπέτικο songs — Songfolio</title>",
+      "<title>Ρεμπέτικο – Στίχοι τραγουδιών — Songfolio</title>",
     );
   });
 
@@ -181,11 +181,16 @@ describe("what the catalog tells a crawler", () => {
     // A route's openGraph replaces the layout's, so these must be restated.
     expect(metadata.openGraph).toMatchObject({
       siteName: "Songfolio",
-      title: "Songfolio",
+      title: "Στίχοι ελληνικών τραγουδιών",
+      locale: "el_GR",
       url: "/",
     });
     expect(metadata.openGraph?.images).toBeDefined();
-    expect(metadata.openGraph?.description).toMatch(/song lyrics catalog/);
+    expect(metadata.description).toMatch(/στίχους ελληνικών τραγουδιών/);
+    expect(metadata.openGraph?.description).toBe(metadata.description);
+    const home = await html({});
+    expect(home.match(/<title>/g)).toHaveLength(1);
+    expect(home).toContain("<title>Στίχοι ελληνικών τραγουδιών — Songfolio</title>");
   });
 
   it.each([
@@ -214,6 +219,9 @@ describe("what the catalog tells a crawler", () => {
     expect(second).toContain(`href="${href}3" rel="next"`);
     const metadata = await generateMetadata(props({ ...filter, page: "2" }));
     expect(metadata.alternates?.canonical).toBe(`${address}2`);
+    expect(metadata.openGraph?.title).toMatch(/– Σελίδα 2$/);
+    expect(second).toContain(`<title>${metadata.openGraph?.title} — Songfolio</title>`);
+    expect(metadata.description).toMatch(/^Σελίδα 2\./);
     const last = await html({ ...filter, page: "3" });
     expect(last).toContain("/songs/nth-40");
     expect(last).not.toContain("Next page");
@@ -236,13 +244,19 @@ describe("what the catalog tells a crawler", () => {
     expect(metadata).not.toHaveProperty("robots");
     // The sort is folded in: the same songs, reordered, are the same page.
     expect(metadata.alternates?.canonical).toBe(`/?person=${PERSON.id}`);
-    expect(metadata.description).toBe(
-      `Lyrics to 12 songs by ${PERSON.name}, written or performed.`,
-    );
+    expect(metadata.description).toContain(`${PERSON.name} – 12 τραγούδια`);
     expect(metadata.openGraph).toMatchObject({
-      title: `Songs by ${PERSON.name}`,
+      title: `${PERSON.name} – Τραγούδια και στίχοι`,
       url: `/?person=${PERSON.id}`,
     });
+  });
+
+  it("uses the singular for one song", async () => {
+    server.use(
+      http.get(`${API}/api/v1/people/:id`, () => HttpResponse.json({ ...PERSON, song_count: 1 })),
+    );
+    const metadata = await generateMetadata(props({ person: PERSON.id }));
+    expect(metadata.description).toContain("1 τραγούδι.");
   });
 
   it("makes a genre's songs a page of their own", async () => {
@@ -250,7 +264,7 @@ describe("what the catalog tells a crawler", () => {
 
     expect(metadata).not.toHaveProperty("robots");
     expect(metadata.alternates?.canonical).toBe("/?genre_slug=laiko");
-    expect(metadata.openGraph?.title).toBe("Λαϊκό songs");
+    expect(metadata.openGraph?.title).toBe("Λαϊκό – Στίχοι τραγουδιών");
   });
 
   it.each([
