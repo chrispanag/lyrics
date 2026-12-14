@@ -130,7 +130,7 @@ function canonicalOf(view: CatalogView, named: Named): string | undefined {
       // Unread for an outage, the address's own spelling is normalized instead.
       return named.personUnknown
         ? undefined
-        : personPageHref(named.person?.id ?? canonicalUuid(view.personId));
+        : personPageHref(named.person?.id ?? canonicalUuid(view.personId), named.person?.slug);
     case "genre":
       return named.genreUnknown ? undefined : genrePageHref(view.genreSlug);
     default:
@@ -182,6 +182,14 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function CatalogPage({ searchParams }: Props) {
   const view = await viewOf(searchParams);
   const client = requestClient();
+  // Redirect bookmarked artist listings, but keep the interactive catalog
+  // for searches, additional filters and explicit sort choices.
+  if (view.subject === "person" && !view.language && !(await searchParams).sort) {
+    const { person } = await readNamed(client, view.personId);
+    if (person?.slug && person.song_count) {
+      permanentRedirect(catalogPageHref(personPageHref(person.id, person.slug), view.page));
+    }
+  }
   const songs = queries.songPages(view.filters, guestRead());
   await Promise.all([client.prefetchInfiniteQuery(songs), readNamed(client, view.personId)]);
 

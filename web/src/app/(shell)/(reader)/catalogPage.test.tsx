@@ -228,6 +228,21 @@ describe("what the catalog tells a crawler", () => {
     await expect(CatalogPage(props({ ...filter, page: "4" }))).rejects.toThrow(/404/);
   });
 
+  it("redirects old artist links and keeps additional filters available", async () => {
+    server.use(
+      http.get(`${API}/api/v1/people/:id`, () =>
+        HttpResponse.json({ ...PERSON, slug: "mikis-theodorakis", song_count: 28 }),
+      ),
+    );
+    await expect(CatalogPage(props({ person: PERSON.id, page: "2" }))).rejects.toMatchObject({
+      digest: expect.stringContaining("/artists/mikis-theodorakis?page=2;308"),
+    });
+    expect(
+      (await generateMetadata(props({ person: PERSON.id, sort: "title" }))).alternates?.canonical,
+    ).toBe("/artists/mikis-theodorakis");
+    await expect(CatalogPage(props({ person: PERSON.id, language: "el" }))).resolves.toBeDefined();
+  });
+
   it("redirects the first page without dropping filters", async () => {
     await expect(CatalogPage(props({ genre_slug: "laiko", page: "1" }))).rejects.toMatchObject({
       digest: expect.stringContaining("/?genre_slug=laiko;308"),

@@ -75,6 +75,7 @@ export interface User {
 }
 
 export interface Person {
+  slug?: string;
   id: string;
   name: string;
   song_count?: number;
@@ -92,6 +93,7 @@ export interface Genre {
 }
 
 export interface Credit {
+  person_slug?: string;
   person_id: string;
   name: string;
   role: CreditRole;
@@ -100,6 +102,7 @@ export interface Credit {
 
 /** A performer on a recording. No role: everyone here performed it. */
 export interface RecordingPerformer {
+  person_slug?: string;
   person_id: string;
   name: string;
   position: number;
@@ -197,6 +200,7 @@ export interface PublicList {
 
 /** A row of `GET /credited-people`: a person on at least one song, for the sitemap. */
 export interface CreditedPerson {
+  slug?: string;
   id: string;
 }
 

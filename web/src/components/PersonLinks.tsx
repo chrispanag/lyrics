@@ -2,7 +2,7 @@ import { personPageHref } from "@/lib/browse";
 import { Link } from "@/lib/navigation";
 
 /**
- * A comma-separated run of people, each linked to the catalog filtered by them.
+ * A comma-separated run of people, each linked to their artist page.
  *
  * Shared so the destination is built in one place: a link with the wrong
  * parameter still answers, with the unfiltered catalog.
@@ -13,7 +13,7 @@ export function PersonLinks({
   people,
   onNavigate,
 }: {
-  people: { person_id: string; name: string }[];
+  people: { person_id: string; person_slug?: string; name: string }[];
   onNavigate?: (() => void) | undefined;
 }) {
   return (
@@ -22,7 +22,7 @@ export function PersonLinks({
         <span key={person.person_id}>
           {index > 0 && ", "}
           <Link
-            href={personPageHref(person.person_id)}
+            href={personPageHref(person.person_id, person.person_slug)}
             // Lets a modal close itself, since the navigation happens beneath it.
             onClick={onNavigate}
             className="hover:text-fg-accent hover:underline"

@@ -86,7 +86,7 @@ export default async function PeoplePage(props: Props) {
               <li key={person.id}>
                 <a
                   className="flex items-baseline justify-between gap-3 py-3 hover:text-fg-accent hover:underline"
-                  href={personPageHref(person.id)}
+                  href={personPageHref(person.id, person.slug)}
                 >
                   <span className="min-w-0 break-words">{person.name}</span>
                   <span className="shrink-0 text-sm text-fg-muted">

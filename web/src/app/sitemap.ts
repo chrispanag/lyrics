@@ -69,7 +69,7 @@ async function genreEntries(): Promise<Entry[]> {
 /** A person's page, under the address their catalog page names as canonical. */
 function personEntry(person: CreditedPerson): Entry {
   if (!isUuid(person.id)) throw new Error(`credited person has no usable id: ${person.id}`);
-  return { url: `${SITE_ORIGIN}${personPageHref(person.id)}` };
+  return { url: `${SITE_ORIGIN}${personPageHref(person.id, person.slug)}` };
 }
 
 function songEntry(song: SongAddress): Entry {
