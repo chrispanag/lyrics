@@ -8,6 +8,7 @@ import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme";
 import "@/styles/index.css";
 
 import { Providers } from "./Providers";
+import { STARTUP_BOOT_SCRIPT } from "./startup";
 
 /*
  * Every route renders per request. The shell reads the search string through
@@ -72,11 +73,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {/* Must run before anything with a background color paints, the
             lyrics at their default size, or a signed-in reader's Sign in.
-            Three scripts' worth of source in one tag; each has its own try. */}
+            Each boot script has its own try so storage failures stay isolated. */}
         <script
           // biome-ignore lint/security/noDangerouslySetInnerHtml: constants written here, with no input in them.
           dangerouslySetInnerHTML={{
-            __html: THEME_BOOT_SCRIPT + FONT_SIZE_BOOT_SCRIPT + SESSION_BOOT_SCRIPT,
+            __html:
+              THEME_BOOT_SCRIPT + FONT_SIZE_BOOT_SCRIPT + SESSION_BOOT_SCRIPT + STARTUP_BOOT_SCRIPT,
           }}
         />
         <Providers>{children}</Providers>
