@@ -1,3 +1,4 @@
+import { dehydrate, hydrate } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -146,6 +147,47 @@ function swipe(
 }
 
 describe("SongDetailPage popularity", () => {
+  it.each([41, 43])(
+    "keeps hydrated lyrics and the latest tally when a slow prefetch returns %i views",
+    async (views) => {
+      const queryClient = testQueryClient();
+      const key = keys.song("song-1");
+      const [held, release] = deferred();
+      const popularity = makePopularity({ anonymous_clicks: 42 });
+      server.use(
+        http.get(`${API}/api/v1/songs/:id`, async () => {
+          await held;
+          return HttpResponse.json(
+            makeSong({
+              lyrics: "Updated lyrics",
+              popularity: makePopularity({ anonymous_clicks: views }),
+            }),
+          );
+        }),
+        http.post(`${API}/api/v1/songs/:id/clicks`, () => HttpResponse.json(popularity)),
+      );
+
+      const { lyrics: _lyrics, ...card } = makeSong();
+      queryClient.setQueryData(keys.songs({}), { data: [card] });
+      renderDetail({ queryClient });
+      // The route delivers its server copy while the browser is still fetching.
+      const route = testQueryClient();
+      route.setQueryData(key, makeSong({ lyrics: "Server lyrics" }), { updatedAt: 1 });
+      act(() => hydrate(queryClient, dehydrate(route)));
+      expect(await screen.findByText("Server lyrics")).toBeVisible();
+      await waitFor(() =>
+        expect(queryClient.getQueryData<Song>(key)?.popularity).toEqual(popularity),
+      );
+      expect(screen.getByText("Server lyrics")).toBeVisible();
+
+      release();
+      expect(await screen.findByText("Updated lyrics")).toBeVisible();
+      expect(queryClient.getQueryData<Song>(key)?.popularity.anonymous_clicks).toBe(
+        Math.max(42, views),
+      );
+    },
+  );
+
   it("records one click and leaves the tally off the page", async () => {
     const bodies: unknown[] = [];
     server.use(

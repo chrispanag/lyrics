@@ -32,12 +32,30 @@ export function useRecordSongClick(songRef: string | undefined, enabled: boolean
         // The response is the tally including this opening. Fold it into the
         // song already on screen; a 204 (no tally) leaves that song as it was.
         if (!popularity) return;
-        // A refetch already in flight read the tally before this opening and
-        // would land over it; the song is on screen, so nothing is lost.
-        await queryClient.cancelQueries({ queryKey: keys.song(songRef) });
-        queryClient.setQueryData<Song>(keys.song(songRef), (song) =>
-          song ? { ...song, popularity } : song,
-        );
+        const queryKey = keys.song(songRef);
+        const query = queryClient.getQueryCache().find<Song>({ queryKey });
+        const pending = query?.state.fetchStatus === "fetching" && query.promise;
+        const updateTally = () =>
+          queryClient.setQueryData<Song>(queryKey, (song) => {
+            if (!song) return;
+            // A slow read may already include this view or even later ones.
+            const current = song.popularity;
+            if (
+              current.anonymous_clicks >= popularity.anonymous_clicks &&
+              current.authenticated_clicks >= popularity.authenticated_clicks
+            )
+              return;
+            return { ...song, popularity };
+          });
+        updateTally();
+
+        // A card prefetch can start before hydration. Cancelling it would
+        // restore the empty prefetch state and discard the server's lyrics.
+        // Let it finish, then include this click in the refreshed song too.
+        if (pending) {
+          await pending;
+          if (queryClient.getQueryCache().find({ queryKey }) === query) updateTally();
+        }
       })
       .catch(() => {
         // See the comment above.
