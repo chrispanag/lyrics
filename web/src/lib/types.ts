@@ -75,6 +75,7 @@ export interface User {
 }
 
 export interface Person {
+  role_song_count?: number;
   slug?: string;
   id: string;
   name: string;

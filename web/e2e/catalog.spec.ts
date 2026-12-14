@@ -124,3 +124,26 @@ test("release archives connect catalog, year and lyrics without JavaScript", asy
   await page.locator('a[href="/songs/thalassa-platia"]').click();
   await expect(page.locator('a[href="/years/1971"]')).toBeVisible();
 });
+
+test("role directories link the catalog to artists without JavaScript", async ({
+  page,
+  request,
+}) => {
+  for (const role of ["performer", "composer", "lyricist"]) {
+    const href = `/${role}s`;
+    const legacy = await request.get(`/people?role=${role}`, { maxRedirects: 0 });
+    expect(legacy.status()).toBe(308);
+    expect(new URL(legacy.headers().location ?? "", legacy.url()).pathname).toBe(href);
+    await page.goto("/catalog");
+    await page.locator(`a[href="${href}"]`).click();
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      `https://songfolio.live${href}`,
+    );
+    await expect(
+      page.getByRole("navigation", { name: "People directories" }).locator('[aria-current="page"]'),
+    ).toHaveAttribute("href", href);
+    await page.locator('a[href^="/artists/"]').first().click();
+    await page.waitForURL("/artists/*");
+  }
+});

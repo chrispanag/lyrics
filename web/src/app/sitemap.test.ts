@@ -115,6 +115,9 @@ describe("sitemap", () => {
       { url: `${ORIGIN}/` },
       { url: `${ORIGIN}/catalog` },
       { url: `${ORIGIN}/people` },
+      { url: `${ORIGIN}/performers` },
+      { url: `${ORIGIN}/composers` },
+      { url: `${ORIGIN}/lyricists` },
       { url: `${ORIGIN}/genres/rempetiko` },
       { url: `${ORIGIN}/artists/artist-0` },
       { url: `${ORIGIN}/songs/song-0`, lastModified: "2024-05-05T00:00:00Z" },
@@ -164,9 +167,9 @@ describe("sitemap", () => {
     const entries = await sitemap();
 
     // Every person, song and list, in order, and each one once.
-    expect(entries).toHaveLength(553);
-    expect(entries[152]).toEqual({ url: `${ORIGIN}/artists/artist-149` });
-    expect(entries[402]).toEqual({
+    expect(entries).toHaveLength(556);
+    expect(entries[155]).toEqual({ url: `${ORIGIN}/artists/artist-149` });
+    expect(entries[405]).toEqual({
       url: `${ORIGIN}/songs/song-249`,
       lastModified: "2024-05-05T00:00:00Z",
     });
@@ -174,7 +177,7 @@ describe("sitemap", () => {
       url: `${ORIGIN}/lists/list-149`,
       lastModified: "2024-06-06T00:00:00Z",
     });
-    expect(new Set(entries.map((entry) => entry.url)).size).toBe(553);
+    expect(new Set(entries.map((entry) => entry.url)).size).toBe(556);
   });
 
   it("bounds concurrent address reads and keeps the pages in order", async () => {

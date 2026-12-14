@@ -38,7 +38,17 @@ const video = {
 };
 const schemas = {
   ReleaseYear: object({ year: integer, song_count: integer }, ["year", "song_count"]),
-  Person: object({ ...named, slug: text }, ["id", "name"]),
+  Person: object(
+    {
+      ...named,
+      slug: text,
+      role_song_count: {
+        ...integer,
+        description: "Distinct songs in the requested role on role-filtered listings.",
+      },
+    },
+    ["id", "name"],
+  ),
   GenreArtist: object({ id: uuid, name: text, slug: text, song_count: integer }, [
     "id",
     "name",
