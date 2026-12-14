@@ -131,30 +131,13 @@ describe("BrowsePage", () => {
     expect(heading).not.toHaveClass("sr-only");
   });
 
-  // Below the split the plain catalog opens on the site's name, which scrolls
-  // away above the search. Decorative: the tab and the pane's h1 name it.
-  it("opens the plain catalog on its title page, above the search", async () => {
-    recordRequests();
-
-    renderWithProviders(<BrowsePage />, { route: "/" });
-
-    const name = await screen.findByText("Songfolio");
-    const masthead = name.closest("[aria-hidden]");
-    expect(masthead).toHaveTextContent("Songs and their lyrics, in Greek and English");
-    // Before the search in the page, and gone once the panes split.
-    expect(masthead?.closest(".pt-safe")).toHaveClass("@3xl/app:hidden");
-    expect(masthead?.compareDocumentPosition(screen.getByRole("searchbox")) ?? 0).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-  });
-
   // While the title page shows, it is marked, so the search header under it
   // draws its status-bar room clear (index.css); once the line where the
   // header rests scrolls off, the header has stuck, and the mark goes.
   it("marks the title page while it shows above the search", async () => {
     recordRequests();
 
-    renderWithProviders(<BrowsePage />, { route: "/" });
+    renderWithProviders(<BrowsePage />, { route: "/?q=love" });
     const masthead = (await screen.findByText("Songfolio")).closest(".pt-safe");
 
     act(() => intersectAll(1));
@@ -182,10 +165,10 @@ describe("BrowsePage", () => {
     const user = userEvent.setup();
     recordRequests();
 
-    renderWithProviders(<BrowsePage />, { route: "/" });
+    renderWithProviders(<BrowsePage />, { route: "/?q=t" });
     await screen.findByText("Songfolio");
 
-    await user.type(screen.getByRole("searchbox"), "thalassa");
+    await user.type(screen.getByRole("searchbox"), "halassa");
     await screen.findByRole("heading", { level: 1, name: "Search: thalassa" });
 
     expect(screen.getByText("Songfolio")).toBeInTheDocument();

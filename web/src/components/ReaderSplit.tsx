@@ -92,7 +92,10 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
   }, []);
 
   return (
-    <div ref={frame} className={FRAME}>
+    <div
+      ref={frame}
+      className={cn(FRAME, pathname === "/" && "@max-3xl/app:flex @max-3xl/app:flex-col")}
+    >
       <section
         aria-label="Songs"
         className={cn(
@@ -111,7 +114,8 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
           // the lyrics can scroll under the tools.
           SHEET,
           "@3xl/app:min-w-0 @3xl/app:flex-1",
-          !onSong && "@max-3xl/app:hidden",
+          // On phones the homepage introduction sits above the search.
+          pathname === "/" ? "@max-3xl/app:order-first" : !onSong && "@max-3xl/app:hidden",
         )}
       >
         {children}
