@@ -33,6 +33,7 @@ import {
 } from "@/components/ui";
 import { CREDIT_DISPLAY_LABELS, groupCredits, songPerformers } from "@/lib/credits";
 import { cn } from "@/lib/cn";
+import { alternativeTitle } from "@/lib/alternativeTitle";
 import { songPreviewTitle } from "@/lib/searchMetadata";
 import { songRefHref } from "@/lib/listContext";
 import { canEditSong, hasRole, type Recording, type Song } from "@/lib/types";
@@ -415,10 +416,11 @@ const SONG_COLUMN = cn("p-4", "@2xl/song:mx-auto @2xl/song:max-w-168");
  * one printed piece.
  */
 function SongTitle({ song }: { song: Song }) {
+  const alias = alternativeTitle(song);
   return (
     <header lang={song.language}>
       <h1 className={cn(titleFace, "text-4xl")}>{song.title}</h1>
-      {song.alt_title && <p className={cn(subtitleFace, "text-xl")}>{song.alt_title}</p>}
+      {alias && <p className={cn(subtitleFace, "text-xl")}>{alias}</p>}
     </header>
   );
 }
