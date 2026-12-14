@@ -96,6 +96,7 @@ export function currentEntry(
   { phone }: { phone: boolean },
 ): NavItem | undefined {
   const offered = offeredEntries(user, { phone });
+  if (pathMatches(pathname, "/genres")) return offered.find((item) => item.to === "/catalog");
   if (pathname === "/people" || pathMatches(pathname, "/artists"))
     return offered.find((item) => item.to === "/catalog");
   const section = songSection(pathname, searchParams);

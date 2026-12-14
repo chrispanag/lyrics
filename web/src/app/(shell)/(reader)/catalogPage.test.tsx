@@ -51,7 +51,9 @@ afterEach(() => vi.restoreAllMocks());
 beforeEach(() =>
   server.use(
     http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list(catalogSongs))),
-    http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list(catalogGenres))),
+    http.get(`${API}/api/v1/genres`, () =>
+      HttpResponse.json(list(catalogGenres.map((g) => ({ ...g, song_count: 41 })))),
+    ),
     http.get(`${API}/api/v1/people/:id`, ({ params }) =>
       params.id === PERSON.id ? HttpResponse.json(PERSON) : notFound("Person not found."),
     ),
@@ -113,7 +115,7 @@ describe("the catalog's server render", () => {
   });
 
   it("names a genre's view by the genre", async () => {
-    expect(await html({ genre_slug: "rempetiko" })).toContain(
+    expect(await html({ genre_slug: "rempetiko", sort: "title" })).toContain(
       "<title>Ρεμπέτικο – Στίχοι τραγουδιών — Songfolio</title>",
     );
   });
@@ -195,7 +197,6 @@ describe("what the catalog tells a crawler", () => {
 
   it.each([
     [{}, "/"],
-    [{ genre_slug: "rempetiko" }, "/?genre_slug=rempetiko"],
     [{ person: PERSON.id }, `/?person=${PERSON.id}`],
   ] as const)("links through server-rendered pages of %s", async (filter, base) => {
     const songs = Array.from({ length: 41 }, (_, i) =>
@@ -278,7 +279,10 @@ describe("what the catalog tells a crawler", () => {
     const metadata = await generateMetadata(props({ genre_slug: "laiko" }));
 
     expect(metadata).not.toHaveProperty("robots");
-    expect(metadata.alternates?.canonical).toBe("/?genre_slug=laiko");
+    expect(metadata.alternates?.canonical).toBe("/genres/laiko");
+    await expect(CatalogPage(props({ genre_slug: "laiko", page: "2" }))).rejects.toMatchObject({
+      digest: expect.stringContaining("/genres/laiko?page=2;308"),
+    });
     expect(metadata.openGraph?.title).toBe("Λαϊκό – Στίχοι τραγουδιών");
   });
 

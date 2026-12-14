@@ -132,7 +132,9 @@ function canonicalOf(view: CatalogView, named: Named): string | undefined {
         ? undefined
         : personPageHref(named.person?.id ?? canonicalUuid(view.personId), named.person?.slug);
     case "genre":
-      return named.genreUnknown ? undefined : genrePageHref(view.genreSlug);
+      return named.genreUnknown || (named.genre && !named.genre.song_count)
+        ? undefined
+        : genrePageHref(view.genreSlug);
     default:
       return undefined;
   }
@@ -189,6 +191,10 @@ export default async function CatalogPage({ searchParams }: Props) {
     if (person?.slug && person.song_count) {
       permanentRedirect(catalogPageHref(personPageHref(person.id, person.slug), view.page));
     }
+  }
+  if (view.subject === "genre" && !view.language && !(await searchParams).sort) {
+    const { genre } = await namedOf(view);
+    if (genre?.song_count) permanentRedirect(catalogPageHref(genrePageHref(genre.slug), view.page));
   }
   const songs = queries.songPages(view.filters, guestRead());
   await Promise.all([client.prefetchInfiniteQuery(songs), readNamed(client, view.personId)]);

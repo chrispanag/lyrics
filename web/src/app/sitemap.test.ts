@@ -8,7 +8,7 @@ import { hanging, shortenReadBudget } from "@/test/readBudget";
 import { server } from "@/test/server";
 
 import { generateMetadata as artistMetadata } from "./(shell)/(plain)/artists/[slug]/page";
-import { generateMetadata } from "./(shell)/(reader)/page";
+import { generateMetadata as genreMetadata } from "./(shell)/(plain)/genres/[slug]/page";
 import sitemap from "./sitemap";
 
 // The node environment exercises `api/client.ts`'s server branch, which jsdom
@@ -90,7 +90,7 @@ describe("sitemap", () => {
       { url: `${ORIGIN}/` },
       { url: `${ORIGIN}/catalog` },
       { url: `${ORIGIN}/people` },
-      { url: `${ORIGIN}/?genre_slug=rempetiko` },
+      { url: `${ORIGIN}/genres/rempetiko` },
       { url: `${ORIGIN}/artists/artist-0` },
       { url: `${ORIGIN}/songs/song-0`, lastModified: "2024-05-05T00:00:00Z" },
       { url: `${ORIGIN}/lists/list-0`, lastModified: "2024-06-06T00:00:00Z" },
@@ -112,7 +112,7 @@ describe("sitemap", () => {
 
     const landing = (await sitemap()).filter(({ url }) => {
       const parsed = new URL(url);
-      return parsed.search || parsed.pathname.startsWith("/artists/");
+      return parsed.pathname.startsWith("/genres/") || parsed.pathname.startsWith("/artists/");
     });
     expect(landing).toHaveLength(4);
 
@@ -124,7 +124,10 @@ describe("sitemap", () => {
             params: Promise.resolve({ slug: parsed.pathname.slice("/artists/".length) }),
             searchParams,
           })
-        : await generateMetadata({ searchParams });
+        : await genreMetadata({
+            params: Promise.resolve({ slug: parsed.pathname.slice("/genres/".length) }),
+            searchParams,
+          });
       expect(`${ORIGIN}${metadata.alternates?.canonical}`).toBe(url);
       expect(metadata).not.toHaveProperty("robots", expect.anything());
     }
@@ -228,7 +231,6 @@ describe("sitemap", () => {
     await expectStaticRoutesOnly();
   });
 
-  // `genrePageHref("")` is the catalog's own `/`, listed a second time.
   it("refuses a genre with no slug", async () => {
     server.use(catalogOf(1), genresOf([{ ...rempetiko, slug: "" }]));
 
