@@ -66,9 +66,9 @@ let client: Promise<PrldSessionClient> | undefined;
 
 const loadSdk = () => import("@prelude.so/js-sdk/session");
 
-// Started at import, not at the first query, so the download overlaps
-// hydration. Only the module: the client is still built on first use.
-if (typeof window !== "undefined") {
+// Overlap session restoration with hydration. Guests who only browse never
+// need the SDK or its embedded WASM core.
+if (typeof window !== "undefined" && mayHaveSession()) {
   loadSdk().catch(() => {});
 }
 
@@ -78,12 +78,7 @@ if (typeof window !== "undefined") {
  * server, where it refuses by name rather than leaving the SDK to fail at
  * some later call.
  *
- * The SDK is a dynamic import: it inlines its WASM core as base64, about
- * 330 kB that would otherwise sit in the first chunk of every page. Every
- * page still prefetches it beside hydration rather than ahead of it: a
- * returning reader's first query asks for a token, and a guest's sign-in needs
- * it. A failed chunk load or construction is not kept, so the next call tries
- * again.
+ * A failed chunk load or construction is not kept, so the next call tries again.
  */
 export function sessionClient(): Promise<PrldSessionClient> {
   if (typeof window === "undefined") {

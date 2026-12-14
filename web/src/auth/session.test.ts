@@ -176,4 +176,23 @@ describe("auth/session", () => {
     markSession(true);
     expect(localStorage.getItem(HINT)).not.toBeNull();
   });
+
+  it("loads the SDK for a new guest only when authentication starts", async () => {
+    localStorage.removeItem(HINT);
+    vi.resetModules();
+    const load = vi.fn(() => ({ PrldSessionClient: class {} }));
+    vi.doMock("@prelude.so/js-sdk/session", load);
+    try {
+      const { getAccessToken, sessionClient } = await import("./session");
+      await getAccessToken();
+      await vi.dynamicImportSettled();
+      expect(load).not.toHaveBeenCalled();
+
+      await sessionClient();
+      expect(load).toHaveBeenCalledOnce();
+    } finally {
+      vi.doUnmock("@prelude.so/js-sdk/session");
+      vi.resetModules();
+    }
+  });
 });
