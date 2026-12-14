@@ -12,28 +12,21 @@ export function catalogPreview(
 ) {
   const { person, genre } = named;
   const { page, subject, language } = view;
-  const greek = (title: string, description: string) => ({
-    title: page === 1 ? title : `${title} – Σελίδα ${page}`,
-    description: page === 1 ? description : `Σελίδα ${page}. ${description}`,
-    locale: "el_GR",
-  });
-
   // Search and combined filters stay in the language of the controls.
   if (!language) {
     if (subject === "catalog") {
       return greek(
+        page,
         HOME_TITLE,
         "Βρείτε στίχους ελληνικών τραγουδιών με βάση τον τίτλο, τον καλλιτέχνη ή μια φράση. Ανακαλύψτε τραγούδια ανά μουσικό είδος.",
       );
     }
     if (subject === "person" && person) {
-      return greek(
-        `${person.name} – Τραγούδια και στίχοι`,
-        `${person.name} – ${greekSongCount(person.song_count)}. Διαβάστε τους στίχους και δείτε τους συνθέτες, τους στιχουργούς και τους ερμηνευτές.`,
-      );
+      return artistPreview(person, page);
     }
     if (subject === "genre" && genre) {
       return greek(
+        page,
         `${genre.name} – Στίχοι τραγουδιών`,
         `${genre.name} – ${greekSongCount(genre.song_count)}. Αναζητήστε στίχους, δημιουργούς και ερμηνευτές σε αυτή την κατηγορία.`,
       );
@@ -86,4 +79,20 @@ export function songPreviewDescription(song: Song) {
   }
   const names = Array.from(credits, ([name, labels]) => `${name} (${labels.join(", ")})`);
   return `${lead} «${song.title}»${year}.${names.length ? ` ${names.join(" · ")}.` : ""}`;
+}
+
+function greek(page: number, title: string, description: string) {
+  return {
+    title: page === 1 ? title : `${title} – Σελίδα ${page}`,
+    description: page === 1 ? description : `Σελίδα ${page}. ${description}`,
+    locale: "el_GR",
+  };
+}
+
+export function artistPreview(person: Person, page: number) {
+  return greek(
+    page,
+    `${person.name} – Τραγούδια και στίχοι`,
+    `${person.name} – ${greekSongCount(person.song_count)}. Διαβάστε τους στίχους και δείτε τους συνθέτες, τους στιχουργούς και τους ερμηνευτές.`,
+  );
 }

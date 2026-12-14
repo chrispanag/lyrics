@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/christos/lyrics/backend/internal/httpx"
 	"github.com/christos/lyrics/backend/internal/store"
 )
@@ -83,9 +85,9 @@ func (s *Server) handleListPeople(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-// handleCreditedPeople enumerates the id of every person on at least one song,
+// handleCreditedPeople enumerates the id and slug of every person on at least one song,
 // for the sitemap's catalog pages. Guest-readable, paginated, oldest first.
-// Its own route rather than a mode of /people because the walk wants ids
+// Its own route rather than a mode of /people because the walk wants addresses
 // alone, without the per-row song count every /people row computes.
 func (s *Server) handleCreditedPeople(w http.ResponseWriter, r *http.Request) error {
 	limit, offset := httpx.Pagination(r.URL.Query())
@@ -95,6 +97,15 @@ func (s *Server) handleCreditedPeople(w http.ResponseWriter, r *http.Request) er
 		return storeError(err, "People")
 	}
 	httpx.JSON(w, http.StatusOK, httpx.NewListResponse(people, total, limit, offset))
+	return nil
+}
+
+func (s *Server) handlePersonBySlug(w http.ResponseWriter, r *http.Request) error {
+	person, err := s.store.GetPersonBySlug(r.Context(), chi.URLParam(r, "slug"))
+	if err != nil {
+		return storeError(err, "Person")
+	}
+	httpx.JSON(w, http.StatusOK, person)
 	return nil
 }
 

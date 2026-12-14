@@ -52,7 +52,8 @@ export function browseHref(filters: Pick<SongFilters, "q" | "person" | "genre_sl
  * canonical and the sitemap both build it here, so the two cannot name one
  * page in two spellings.
  */
-export function personPageHref(personId: string): string {
+export function personPageHref(personId: string, slug?: string): string {
+  if (slug) return `/artists/${encodeURIComponent(slug)}`;
   return browseHref({ person: personId });
 }
 
@@ -62,7 +63,7 @@ export function genrePageHref(slug: string): string {
 }
 
 /** How many songs each step of the infinite list fetches. */
-const PAGE_SIZE = 20;
+export const PAGE_SIZE = 20;
 
 /** Page numbers are one-based. Never send an imprecise offset to the API. */
 export function catalogPageNumber(params: SearchReader): number | null {
@@ -117,8 +118,7 @@ export function catalogView(params: SearchReader): CatalogView {
   const query = params.get("q") ?? "";
   const genreSlug = params.get("genre_slug") ?? "";
   const language = params.get("language") ?? "";
-  // Song pages link every credit to `/?person=<id>`; unread, an artist link
-  // silently lands on the unfiltered catalog.
+  // Legacy links and combined filters carry the person ID.
   const personId = params.get("person") ?? "";
 
   // Validated rather than cast: the API rejects an unknown sort. Relevance

@@ -82,6 +82,7 @@ func (s *Server) Routes() http.Handler {
 			// an anonymous one. A bad token is still a 401, not a guest click.
 			r.Post("/songs/{id}/clicks", httpx.Handler(s.handleRecordSongClick))
 			r.Get("/people", httpx.Handler(s.handleListPeople))
+			r.Get("/people/by-slug/{slug}", httpx.Handler(s.handlePersonBySlug))
 			r.Get("/people/{id}", httpx.Handler(s.handleGetPerson))
 			r.Get("/credited-people", httpx.Handler(s.handleCreditedPeople))
 			r.Get("/genres", httpx.Handler(s.handleListGenres))

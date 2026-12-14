@@ -383,7 +383,7 @@ func (s *Store) attachRelations(ctx context.Context, songs []Song) error {
 	}
 
 	creditRows, err := s.pool.Query(ctx, `
-		SELECT sc.song_id, sc.person_id, p.name, sc.role, sc.position
+		SELECT sc.song_id, sc.person_id, p.slug, p.name, sc.role, sc.position
 		FROM song_credits sc
 		JOIN people p ON p.id = sc.person_id
 		WHERE sc.song_id = ANY($1)
@@ -396,7 +396,7 @@ func (s *Store) attachRelations(ctx context.Context, songs []Song) error {
 	for creditRows.Next() {
 		var songID uuid.UUID
 		var c Credit
-		if err := creditRows.Scan(&songID, &c.PersonID, &c.Name, &c.Role, &c.Position); err != nil {
+		if err := creditRows.Scan(&songID, &c.PersonID, &c.PersonSlug, &c.Name, &c.Role, &c.Position); err != nil {
 			return fmt.Errorf("scan credit: %w", err)
 		}
 		if song := index[songID]; song != nil {
@@ -522,7 +522,7 @@ func (s *Store) attachRecordings(
 	}
 
 	performerRows, err := s.pool.Query(ctx, `
-		SELECT rc.recording_id, rc.person_id, p.name, rc.position
+		SELECT rc.recording_id, rc.person_id, p.slug, p.name, rc.position
 		FROM recording_credits rc
 		JOIN people p ON p.id = rc.person_id
 		WHERE rc.recording_id = ANY($1)
@@ -535,7 +535,7 @@ func (s *Store) attachRecordings(
 	for performerRows.Next() {
 		var recordingID uuid.UUID
 		var p RecordingPerformer
-		if err := performerRows.Scan(&recordingID, &p.PersonID, &p.Name, &p.Position); err != nil {
+		if err := performerRows.Scan(&recordingID, &p.PersonID, &p.PersonSlug, &p.Name, &p.Position); err != nil {
 			return fmt.Errorf("scan performer: %w", err)
 		}
 		if recording := byRecording[recordingID]; recording != nil {

@@ -33,7 +33,21 @@ test("catalog links reach the songs, genres and credited people without JavaScri
   expect(await links("/?genre_slug=")).toEqual(expected("/?genre_slug="));
   await page.locator('a[href="/people"]').click();
   await page.waitForURL("/people");
-  expect(await links("/?person=")).toEqual(expected("/?person="));
+  const artists = await links("/artists/");
+  expect(artists.length).toBeGreaterThan(0);
+  expect(artists).toEqual(expected("/artists/"));
+  await page.getByRole("link", { name: /Μίκης Θεοδωράκης/ }).click();
+  await page.waitForURL("/artists/*");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Μίκης Θεοδωράκης");
+  const song = page.getByRole("link", { name: /Θάλασσα Πλατιά/ });
+  await expect(song).toContainText("Composer");
+  await song.click();
+  await page.waitForURL("/songs/*");
+  await expect(page.getByRole("link", { name: "Μίκης Θεοδωράκης", exact: true })).toHaveAttribute(
+    "href",
+    /^\/artists\//,
+  );
+  await page.goto("/people");
   await page.getByRole("link", { name: "Back to catalog" }).click();
   await page.waitForURL("/catalog");
   await page.goto("/");

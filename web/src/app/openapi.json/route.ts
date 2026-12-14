@@ -29,7 +29,7 @@ const page = (name: string) =>
     ["data", "meta"],
   );
 const named = { id: uuid, name: text, song_count: integer, ...timestamps };
-const performer = { person_id: uuid, name: text, position: integer };
+const performer = { person_id: uuid, person_slug: text, name: text, position: integer };
 const video = {
   youtube_url: nullableText,
   youtube_video_id: nullableText,
@@ -37,7 +37,7 @@ const video = {
   notes: nullableText,
 };
 const schemas = {
-  Person: object(named, ["id", "name"]),
+  Person: object({ ...named, slug: text }, ["id", "name"]),
   Genre: object({ ...named, slug: text }, ["id", "name", "slug"]),
   Recording: object(
     {
@@ -176,6 +176,9 @@ const paths = {
       enum: ["composer", "lyricist", "performer"],
     }),
     ...pagination,
+  ]),
+  "/people/by-slug/{slug}": read("getArtist", "Look up a person by artist slug.", ref("Person"), [
+    { ...id, name: "slug", schema: text, description: "Artist slug." },
   ]),
   "/people/{id}": read("getPerson", "Look up one person by UUID.", ref("Person"), [id]),
   "/genres": read("listGenres", "List all genres and their catalog slugs.", page("Genre")),

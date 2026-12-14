@@ -89,6 +89,7 @@ type Avatar struct {
 
 // Person is anyone credited on a song.
 type Person struct {
+	Slug      string    `json:"slug"`
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
 	SongCount int       `json:"song_count,omitempty"`
@@ -109,18 +110,20 @@ type Genre struct {
 // Credit links a person to a song in a specific capacity. On write,
 // Name supplies an inline person when PersonID is absent.
 type Credit struct {
-	PersonID uuid.UUID  `json:"person_id"`
-	Name     string     `json:"name"`
-	Role     CreditRole `json:"role"`
-	Position int        `json:"position"`
+	PersonSlug string     `json:"person_slug,omitempty"`
+	PersonID   uuid.UUID  `json:"person_id"`
+	Name       string     `json:"name"`
+	Role       CreditRole `json:"role"`
+	Position   int        `json:"position"`
 }
 
 // RecordingPerformer links a person to a recording; there is no role. Name is
 // used like Credit.Name.
 type RecordingPerformer struct {
-	PersonID uuid.UUID `json:"person_id"`
-	Name     string    `json:"name"`
-	Position int       `json:"position"`
+	PersonSlug string    `json:"person_slug,omitempty"`
+	PersonID   uuid.UUID `json:"person_id"`
+	Name       string    `json:"name"`
+	Position   int       `json:"position"`
 }
 
 // Recording is one performance of a song (an εκτέλεση). A song's recordings
@@ -214,11 +217,10 @@ type PublicList struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// CreditedPerson is what anyone may enumerate about a person on at least one
-// song: the id their catalog page is addressed by, and nothing else (no date:
-// web/src/app/sitemap.ts says why).
+// CreditedPerson identifies an artist page for the sitemap.
 type CreditedPerson struct {
-	ID uuid.UUID `json:"id"`
+	Slug string    `json:"slug"`
+	ID   uuid.UUID `json:"id"`
 }
 
 // SongAddress is the projection needed by the sitemap.

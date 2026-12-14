@@ -22,7 +22,7 @@ type PersonFilter struct {
 
 // personColumns is the projection shared by every person read. The song count
 // unions credits and performances, so each song counts once.
-const personColumns = `p.id, p.name, p.created_at, p.updated_at,
+const personColumns = `p.id, p.slug, p.name, p.created_at, p.updated_at,
 	(SELECT count(*) FROM (
 		SELECT sc.song_id FROM song_credits sc WHERE sc.person_id = p.id
 		UNION
@@ -33,7 +33,7 @@ const personColumns = `p.id, p.name, p.created_at, p.updated_at,
 
 // scanPerson reads the personColumns projection in order.
 func scanPerson(row pgx.Row, p *Person) error {
-	return row.Scan(&p.ID, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.SongCount)
+	return row.Scan(&p.ID, &p.Slug, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.SongCount)
 }
 
 // ListPeople returns people matching the filter, with the number of songs each
@@ -104,12 +104,12 @@ func (s *Store) CreditedPeople(ctx context.Context, limit, offset int) ([]Credit
 		return nil, total, err
 	}
 	people, err := queryAll(ctx, s, "credited people", `
-		SELECT p.id
+		SELECT p.id, p.slug
 		FROM people p
 		WHERE `+personOnASong+`
 		ORDER BY p.created_at ASC, p.id ASC
 		LIMIT $1 OFFSET $2`, func(row pgx.Row, p *CreditedPerson) error {
-		return row.Scan(&p.ID)
+		return row.Scan(&p.ID, &p.Slug)
 	}, limit, offset)
 	return people, total, err
 }
@@ -119,6 +119,16 @@ func (s *Store) GetPerson(ctx context.Context, id uuid.UUID) (*Person, error) {
 	var p Person
 	query := "SELECT " + personColumns + " FROM people p WHERE p.id = $1"
 	if err := scanPerson(s.pool.QueryRow(ctx, query, id), &p); err != nil {
+		return nil, translateErr(err)
+	}
+	return &p, nil
+}
+
+// GetPersonBySlug resolves the permanent public artist address.
+func (s *Store) GetPersonBySlug(ctx context.Context, slug string) (*Person, error) {
+	var p Person
+	query := "SELECT " + personColumns + " FROM people p WHERE p.slug = $1"
+	if err := scanPerson(s.pool.QueryRow(ctx, query, slug), &p); err != nil {
 		return nil, translateErr(err)
 	}
 	return &p, nil

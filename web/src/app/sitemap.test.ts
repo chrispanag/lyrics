@@ -7,6 +7,7 @@ import { API, list, makeGenre, makePerson } from "@/test/handlers";
 import { hanging, shortenReadBudget } from "@/test/readBudget";
 import { server } from "@/test/server";
 
+import { generateMetadata as artistMetadata } from "./(shell)/(plain)/artists/[slug]/page";
 import { generateMetadata } from "./(shell)/(reader)/page";
 import sitemap from "./sitemap";
 
@@ -62,7 +63,7 @@ function creditedPeopleOf(total: number, failFrom = Infinity) {
   return walkOf<CreditedPerson>(
     "/api/v1/credited-people",
     total,
-    (index) => ({ id: personId(index) }),
+    (index) => ({ id: personId(index), slug: `artist-${index}` }),
     failFrom,
   );
 }
@@ -90,7 +91,7 @@ describe("sitemap", () => {
       { url: `${ORIGIN}/catalog` },
       { url: `${ORIGIN}/people` },
       { url: `${ORIGIN}/?genre_slug=rempetiko` },
-      { url: `${ORIGIN}/?person=${personId(0)}` },
+      { url: `${ORIGIN}/artists/artist-0` },
       { url: `${ORIGIN}/songs/song-0`, lastModified: "2024-05-05T00:00:00Z" },
       { url: `${ORIGIN}/lists/list-0`, lastModified: "2024-06-06T00:00:00Z" },
     ]);
@@ -104,20 +105,28 @@ describe("sitemap", () => {
       catalogOf(0),
       creditedPeopleOf(2),
       genresOf([rempetiko, laiko]),
-      http.get(`${API}/api/v1/people/:id`, ({ params }) =>
-        HttpResponse.json(makePerson({ id: String(params.id), song_count: 3 })),
+      http.get(`${API}/api/v1/people/by-slug/:slug`, ({ params }) =>
+        HttpResponse.json(makePerson({ slug: String(params.slug), song_count: 3 })),
       ),
     );
 
-    const landing = (await sitemap()).filter(({ url }) => new URL(url).search);
+    const landing = (await sitemap()).filter(({ url }) => {
+      const parsed = new URL(url);
+      return parsed.search || parsed.pathname.startsWith("/artists/");
+    });
     expect(landing).toHaveLength(4);
 
     for (const { url } of landing) {
-      const metadata = await generateMetadata({
-        searchParams: Promise.resolve(Object.fromEntries(new URL(url).searchParams)),
-      });
+      const parsed = new URL(url);
+      const searchParams = Promise.resolve(Object.fromEntries(parsed.searchParams));
+      const metadata = parsed.pathname.startsWith("/artists/")
+        ? await artistMetadata({
+            params: Promise.resolve({ slug: parsed.pathname.slice("/artists/".length) }),
+            searchParams,
+          })
+        : await generateMetadata({ searchParams });
       expect(`${ORIGIN}${metadata.alternates?.canonical}`).toBe(url);
-      expect(metadata.robots).toBeUndefined();
+      expect(metadata).not.toHaveProperty("robots", expect.anything());
     }
   });
 
@@ -128,7 +137,7 @@ describe("sitemap", () => {
 
     // Every person, song and list, in order, and each one once.
     expect(entries).toHaveLength(553);
-    expect(entries[152]).toEqual({ url: `${ORIGIN}/?person=${personId(149)}` });
+    expect(entries[152]).toEqual({ url: `${ORIGIN}/artists/artist-149` });
     expect(entries[402]).toEqual({
       url: `${ORIGIN}/songs/song-249`,
       lastModified: "2024-05-05T00:00:00Z",

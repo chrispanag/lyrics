@@ -99,8 +99,7 @@ func TestCreditedPeopleAreThoseOnASong(t *testing.T) {
 	}
 }
 
-// Each entry is the id a person's page is addressed by, and nothing else.
-func TestCreditedPeopleCarryOnlyAnID(t *testing.T) {
+func TestCreditedPeopleCarryOnlyAddressFields(t *testing.T) {
 	h := newHarness(t)
 	h.creditSong("Written", h.seedPerson("Writes Songs"), nil)
 
@@ -110,8 +109,8 @@ func TestCreditedPeopleCarryOnlyAnID(t *testing.T) {
 	if len(raw.Data) != 1 {
 		t.Fatalf("data = %d entries, want 1", len(raw.Data))
 	}
-	if got := slices.Sorted(maps.Keys(raw.Data[0])); !slices.Equal(got, []string{"id"}) {
-		t.Errorf("fields = %v, want [id]", got)
+	if got := slices.Sorted(maps.Keys(raw.Data[0])); !slices.Equal(got, []string{"id", "slug"}) {
+		t.Errorf("fields = %v, want [id slug]", got)
 	}
 }
 
@@ -164,3 +163,27 @@ func TestCreditedPeopleWalkInAStableOrder(t *testing.T) {
 }
 
 func compareUUID(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) }
+
+func TestArtistPageAddresses(t *testing.T) {
+	h := newHarness(t)
+	p := h.seedPerson("Μάρκος Βαμβακάρης")
+	other := h.seedPerson("Markos Vamvakaris")
+	if p.Slug != "markos-vamvakaris" || other.Slug != p.Slug+"-2" {
+		t.Fatalf("unexpected slugs: %q, %q", p.Slug, other.Slug)
+	}
+	id := h.creditSong("Song", p, other)
+	song := decode[store.Song](t, h.do("GET", "/api/v1/songs/"+id.String(), "", nil))
+	if song.Credits[0].PersonSlug != p.Slug || song.Recordings[0].Performers[0].PersonSlug != other.Slug {
+		t.Fatal("missing artist links")
+	}
+	if _, err := h.store.UpdatePerson(t.Context(), p.ID, "Updated"); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[store.Person](t, h.do("GET", "/api/v1/people/by-slug/"+p.Slug, "", nil))
+	if got.ID != p.ID || got.Name != "Updated" || got.SongCount != 1 {
+		t.Fatalf("artist after rename: %+v", got)
+	}
+	if resp := h.do("GET", "/api/v1/people/by-slug/missing", "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing artist returned %d", resp.StatusCode)
+	}
+}
