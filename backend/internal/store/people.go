@@ -33,7 +33,18 @@ const personColumns = `p.id, p.slug, p.name, p.created_at, p.updated_at,
 
 // scanPerson reads the personColumns projection in order.
 func scanPerson(row pgx.Row, p *Person) error {
-	return row.Scan(&p.ID, &p.Slug, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.SongCount)
+	return row.Scan(personFields(p)...)
+}
+
+func personFields(p *Person) []any {
+	return []any{&p.ID, &p.Slug, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.SongCount}
+}
+
+// Keep long biographies out of autocomplete and people listings.
+const profileColumns = personColumns + `, p.bio, p.nicknames, p.birth_date, p.death_date, p.photo_updated_at`
+
+func scanProfile(row pgx.Row, p *Person) error {
+	return row.Scan(append(personFields(p), &p.Bio, &p.Nicknames, &p.BirthDate, &p.DeathDate, &p.PhotoUpdatedAt)...)
 }
 
 // ListPeople returns people matching the filter, with the number of songs each
@@ -125,8 +136,8 @@ func (s *Store) CreditedPeople(ctx context.Context, limit, offset int) ([]Credit
 // GetPerson loads one person.
 func (s *Store) GetPerson(ctx context.Context, id uuid.UUID) (*Person, error) {
 	var p Person
-	query := "SELECT " + personColumns + " FROM people p WHERE p.id = $1"
-	if err := scanPerson(s.pool.QueryRow(ctx, query, id), &p); err != nil {
+	query := "SELECT " + profileColumns + " FROM people p WHERE p.id = $1"
+	if err := scanProfile(s.pool.QueryRow(ctx, query, id), &p); err != nil {
 		return nil, translateErr(err)
 	}
 	return &p, nil
@@ -135,8 +146,8 @@ func (s *Store) GetPerson(ctx context.Context, id uuid.UUID) (*Person, error) {
 // GetPersonBySlug resolves the permanent public artist address.
 func (s *Store) GetPersonBySlug(ctx context.Context, slug string) (*Person, error) {
 	var p Person
-	query := "SELECT " + personColumns + " FROM people p WHERE p.slug = $1"
-	if err := scanPerson(s.pool.QueryRow(ctx, query, slug), &p); err != nil {
+	query := "SELECT " + profileColumns + " FROM people p WHERE p.slug = $1"
+	if err := scanProfile(s.pool.QueryRow(ctx, query, slug), &p); err != nil {
 		return nil, translateErr(err)
 	}
 	return &p, nil
@@ -232,4 +243,35 @@ func inlinePeople(ctx context.Context, tx pgx.Tx, in SongInput) (map[string]uuid
 		ids[name] = id
 	}
 	return ids, rows.Err()
+}
+
+// UpdateArtistProfile commits the text and optional photo together. A nil photo
+// keeps the existing one, an empty slice clears it.
+func (s *Store) UpdateArtistProfile(ctx context.Context, id uuid.UUID, profile ArtistProfile, photo []byte) (*Person, error) {
+	var p Person
+	row := s.pool.QueryRow(ctx, `
+		UPDATE people AS p
+		SET bio = $2, nicknames = COALESCE($3, '{}'::text[]), birth_date = $4, death_date = $5,
+		    photo = CASE WHEN $6::bytea IS NULL THEN photo ELSE NULLIF($6, ''::bytea) END,
+		    photo_updated_at = CASE
+		        WHEN $6::bytea IS NULL THEN photo_updated_at
+		        WHEN length($6) = 0 THEN NULL
+		        ELSE now()
+		    END
+		WHERE p.id = $1
+		RETURNING `+profileColumns, id, profile.Bio, profile.Nicknames, profile.BirthDate, profile.DeathDate, photo)
+	if err := scanProfile(row, &p); err != nil {
+		return nil, translateErr(err)
+	}
+	return &p, nil
+}
+
+// ArtistPhoto returns the normalized JPEG and its cache version.
+func (s *Store) ArtistPhoto(ctx context.Context, id uuid.UUID) (*Avatar, error) {
+	a := Avatar{ContentType: "image/jpeg"}
+	err := s.pool.QueryRow(ctx, `SELECT photo,photo_updated_at FROM people WHERE id=$1 AND photo IS NOT NULL`, id).Scan(&a.Image, &a.UpdatedAt)
+	if err != nil {
+		return nil, translateErr(err)
+	}
+	return &a, nil
 }

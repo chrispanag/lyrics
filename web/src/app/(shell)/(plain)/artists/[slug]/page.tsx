@@ -3,6 +3,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
 import { apiFetch, guestRead, isNotFound, toQuery } from "@/api/client";
+import { CatalogEditor } from "@/components/CatalogEditor";
+import { artistPhoto, displayDate } from "@/lib/artist";
 import { Page } from "@/components/Page";
 import { PageTitle } from "@/components/PageTitle";
 import { linkClasses, titleFace } from "@/components/textStyles";
@@ -93,24 +95,49 @@ export default async function ArtistPage(props: Props) {
         Artists and writers
       </a>
       <header className="my-8 flex items-center gap-5 sm:my-11 sm:gap-7">
-        <div
-          aria-hidden
-          className="grid size-20 shrink-0 place-items-center rounded-full bg-accent-subtle text-fg-accent-subtle sm:size-28"
-        >
-          <span
-            className={cn(
-              titleFace,
-              "grid size-[86%] place-items-center rounded-full border border-current/20 text-2xl sm:text-4xl",
-            )}
+        {person.photo_updated_at ? (
+          <img
+            alt=""
+            src={artistPhoto(person)}
+            className="size-20 shrink-0 rounded-full object-cover sm:size-28"
+          />
+        ) : (
+          <div
+            aria-hidden
+            className="grid size-20 shrink-0 place-items-center rounded-full bg-accent-subtle text-fg-accent-subtle sm:size-28"
           >
-            {initials}
-          </span>
-        </div>
-        <div className="min-w-0">
+            <span
+              className={cn(
+                titleFace,
+                "grid size-[86%] place-items-center rounded-full border border-current/20 text-2xl sm:text-4xl",
+              )}
+            >
+              {initials}
+            </span>
+          </div>
+        )}
+        <div className="min-w-0 break-words">
           <h1 className={cn(titleFace, "text-3xl sm:text-5xl")}>{person.name}</h1>
+          {person.nicknames?.length ? (
+            <p className="mt-2">Also known as {person.nicknames.join(" · ")}</p>
+          ) : null}
+          {(person.birth_date || person.death_date) && (
+            <p className="mt-2 text-sm text-fg-muted">
+              {[
+                person.birth_date && `Born ${displayDate(person.birth_date)}`,
+                person.death_date && `Died ${displayDate(person.death_date)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
           <p className="mt-2 text-fg-muted">{songCount(songs.meta.total)}</p>
+          <CatalogEditor person={person} />
         </div>
       </header>
+      {person.bio && (
+        <p className="mb-8 whitespace-pre-wrap break-words leading-relaxed">{person.bio}</p>
+      )}
       <ArchiveSongs
         songs={songs}
         page={page}

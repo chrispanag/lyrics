@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { apiFetch, guestRead, toQuery } from "@/api/client";
+import { CatalogEditor } from "@/components/CatalogEditor";
 import { Page } from "@/components/Page";
 import { PageTitle } from "@/components/PageTitle";
 import { linkClasses, titleFace } from "@/components/textStyles";
@@ -25,35 +26,6 @@ type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<NextSearchParams>;
 };
-
-// Key editorial copy by display name so a renamed genre never inherits
-// the previous subject's introduction.
-const introductions = new Map([
-  [
-    "Ρεμπέτικο",
-    "Στα ρεμπέτικα, μια γειτονιά, ένα λιμάνι ή ένα μικρό όνομα αρκούν για να αρχίσει μια ιστορία. Στους στίχους τους συναντάμε τον έρωτα, τη φτώχεια, την ξενιτιά και το γλέντι.",
-  ],
-  [
-    "Λαϊκό",
-    "Ένα γράμμα που δεν έφτασε, μια αγάπη που τελείωσε, μια νύχτα που δεν λέει να περάσει. Το λαϊκό τραγούδι δίνει φωνή στις χαρές και στα παράπονα της καθημερινής ζωής.",
-  ],
-  [
-    "Έντεχνο",
-    "Στο έντεχνο τραγούδι, ο λόγος του ποιητή συναντά τη μελωδία του συνθέτη. Δίπλα στα μελοποιημένα ποιήματα θα βρείτε στίχους γραμμένους εξαρχής για να τραγουδηθούν.",
-  ],
-  [
-    "Νησιώτικο",
-    "Στα νησιώτικα τραγούδια η θάλασσα άλλοτε φέρνει κοντά τους ανθρώπους κι άλλοτε τους χωρίζει. Στα δίστιχα του χορού χωράνε πειράγματα, παινέματα και λόγια αγάπης.",
-  ],
-  [
-    "Παραδοσιακό",
-    "Από τα τραγούδια του γάμου ως τα τραγούδια της ξενιτιάς, οι στίχοι περνούν από στόμα σε στόμα. Η ίδια ιστορία συχνά ταξιδεύει από τόπο σε τόπο με διαφορετικά λόγια.",
-  ],
-  [
-    "Ποπ",
-    "Στην ελληνική ποπ, το ρεφρέν είναι συχνά το πρώτο που θυμόμαστε. Διαβάστε και τα κουπλέ που ξετυλίγουν την ιστορία πίσω από τη γνώριμη φράση.",
-  ],
-]);
 
 const loadGenre = cache(async (slug: string) => {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) notFound();
@@ -114,7 +86,7 @@ export default async function GenrePage(props: Props) {
     page === 1 ? featuredArtists(genre.slug) : [],
   ]);
   if (!songs.data.length) notFound();
-  const intro = page === 1 && introductions.get(genre.name);
+  const intro = page === 1 && genre.description;
   return (
     <Page width="content">
       <PageTitle name={preview.title} />
@@ -129,10 +101,11 @@ export default async function GenrePage(props: Props) {
         <h1 className={cn(titleFace, "text-4xl sm:text-5xl")}>{genre.name}</h1>
         <p className="mt-2 text-fg-muted">{songCount(songs.meta.total)}</p>
         {intro && (
-          <p lang="el" className="mt-5 max-w-prose leading-relaxed">
+          <p lang="el" className="mt-5 max-w-prose whitespace-pre-wrap break-words leading-relaxed">
             {intro}
           </p>
         )}
+        {page === 1 && <CatalogEditor genre={genre} />}
       </header>
       {artists.length > 0 && (
         <section className="mb-9">

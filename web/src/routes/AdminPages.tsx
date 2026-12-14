@@ -1,5 +1,7 @@
 "use client";
 
+import { CatalogEditor } from "@/components/CatalogEditor";
+
 import { useState, type ReactNode, type SubmitEvent } from "react";
 import { Pencil, Plus, Tags, Trash } from "lucide-react";
 
@@ -344,6 +346,7 @@ export function AdminGenresPage() {
 
             {/* Labeled with the genre, which the visible text leaves out. */}
             <div className="flex shrink-0 items-center gap-1">
+              <CatalogEditor genre={genre} compact />
               <Button
                 variant="ghost"
                 size="sm"

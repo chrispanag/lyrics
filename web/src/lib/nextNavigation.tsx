@@ -57,6 +57,7 @@ export function NextNavigation({ children }: { children: ReactNode }) {
       push: (href: string) => router.push(href, { scroll: false }),
       replace: (href: string) => router.replace(href, { scroll: false }),
       back: () => router.back(),
+      refresh: () => router.refresh(),
       // Moved at once by `writeSearch` below, where `useSearchParams` waits for a render.
       liveHref: () => window.location.pathname + window.location.search,
       // The History API rather than the router: Next keeps `useSearchParams`

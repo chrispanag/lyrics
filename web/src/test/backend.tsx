@@ -15,6 +15,7 @@ export function recordingBackend({ pathname = "/", search = "" } = {}) {
     push: () => {},
     replace: () => {},
     back: () => {},
+    refresh: () => {},
     liveHref: () => (search ? `${pathname}?${search}` : pathname),
     writeSearch: () => {},
     prefetch: vi.fn<(href: string) => void>(),

@@ -69,6 +69,8 @@ export interface NavigationBackend {
    * paints at once. A hint: a router with nothing to load ignores it.
    */
   prefetch(href: string): void;
+  /** Re-read the current server-rendered page after an edit. */
+  refresh(): void;
   /**
    * A browser history entry and where it sits now, where the router can read
    * it (the Navigation API): the entry showing, or with `key` the entry it
@@ -162,11 +164,13 @@ export interface Router {
    * to go: a list's neighbors, and a song row the reader rests on or presses. See "The routing seam" in CLAUDE.md.
    */
   prefetch(href: string): void;
+  /** Re-read the current server-rendered page after an edit. */
+  refresh(): void;
 }
 
 /** Stable for as long as the backend's functions are, which is for good. */
 export function useRouter(): Router {
-  const { push, replace, back, prefetch } = useBackend();
+  const { push, replace, back, refresh, prefetch } = useBackend();
   const { noteNavigation, canGoBack } = useContext(HistoryContext);
 
   return useMemo(() => {
@@ -187,9 +191,10 @@ export function useRouter(): Router {
         else replaceWith(fallback);
       },
       canGoBack,
+      refresh,
       prefetch,
     };
-  }, [push, replace, back, prefetch, noteNavigation, canGoBack]);
+  }, [push, replace, back, refresh, prefetch, noteNavigation, canGoBack]);
 }
 
 /**
@@ -502,6 +507,7 @@ export function TestRouter({ entries, children }: { entries: string[]; children:
       liveHref,
       writeSearch: (href, options) => (options.replace ? replace(href) : push(href)),
       // Nothing to load: every screen is already in memory.
+      refresh: () => {},
       prefetch: () => {},
       Link: MemoryLink,
     }),

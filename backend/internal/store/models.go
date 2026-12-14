@@ -87,25 +87,36 @@ type Avatar struct {
 	UpdatedAt   time.Time
 }
 
+// ArtistProfile preserves partial ISO dates without inventing unknown months or days.
+type ArtistProfile struct {
+	Bio       string   `json:"bio,omitempty"`
+	Nicknames []string `json:"nicknames,omitempty"`
+	BirthDate string   `json:"birth_date,omitempty"`
+	DeathDate string   `json:"death_date,omitempty"`
+}
+
 // Person is anyone credited on a song.
 type Person struct {
-	RoleSongCount int       `json:"role_song_count,omitempty"` // Distinct songs in the requested role on filtered listings.
-	Slug          string    `json:"slug"`
-	ID            uuid.UUID `json:"id"`
-	Name          string    `json:"name"`
-	SongCount     int       `json:"song_count,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	RoleSongCount int `json:"role_song_count,omitempty"` // Distinct songs in the requested role on filtered listings.
+	ArtistProfile
+	PhotoUpdatedAt *time.Time `json:"photo_updated_at,omitempty"`
+	Slug           string     `json:"slug"`
+	ID             uuid.UUID  `json:"id"`
+	Name           string     `json:"name"`
+	SongCount      int        `json:"song_count,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 // Genre is a musical category.
 type Genre struct {
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	SongCount int       `json:"song_count,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Description string    `json:"description,omitempty"`
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	Slug        string    `json:"slug"`
+	SongCount   int       `json:"song_count,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // Credit links a person to a song in a specific capacity. On write,

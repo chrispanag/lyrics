@@ -76,6 +76,11 @@ export interface User {
 
 export interface Person {
   role_song_count?: number;
+  bio?: string;
+  nicknames?: string[];
+  birth_date?: string;
+  death_date?: string;
+  photo_updated_at?: string;
   slug?: string;
   id: string;
   name: string;
@@ -85,6 +90,7 @@ export interface Person {
 }
 
 export interface Genre {
+  description?: string;
   id: string;
   name: string;
   slug: string;

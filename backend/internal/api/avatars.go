@@ -11,6 +11,7 @@ import (
 	"github.com/christos/lyrics/backend/internal/auth"
 	"github.com/christos/lyrics/backend/internal/httpx"
 	"github.com/christos/lyrics/backend/internal/imaging"
+	"github.com/christos/lyrics/backend/internal/store"
 )
 
 // avatarCacheControl is short and not immutable: a removal mints no new URL,
@@ -74,6 +75,10 @@ func (s *Server) handleGetUserAvatar(w http.ResponseWriter, r *http.Request) err
 		return storeError(err, "Picture")
 	}
 
+	return servePicture(w, r, avatar)
+}
+
+func servePicture(w http.ResponseWriter, r *http.Request, avatar *store.Avatar) error {
 	// The picture's version, which is also what the client puts in the URL.
 	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(avatar.UpdatedAt.UnixNano(), 10)))
 	w.Header().Set("Cache-Control", avatarCacheControl)
