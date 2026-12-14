@@ -1,3 +1,4 @@
+import { alternativeTitle } from "./alternativeTitle";
 import { type CatalogView, catalogName } from "./browse";
 import { groupCredits, songByline, songPerformers } from "./credits";
 import { SITE_NAME } from "./site";
@@ -58,11 +59,14 @@ export function songPreviewTitle(song: Song) {
 }
 
 export function songPreviewDescription(song: Song) {
+  const alias = alternativeTitle(song);
   if (song.language !== "el") {
     const byline = songByline(song);
-    return byline ? `Lyrics to “${song.title}” — ${byline}.` : `Lyrics to “${song.title}”.`;
+    const title = alias ? `“${song.title}”, also known as “${alias}”` : `“${song.title}”`;
+    return `Lyrics to ${title}${byline ? ` — ${byline}` : ""}.`;
   }
 
+  const alternate = alias ? ` Γνωστό και ως «${alias}».` : "";
   const year = song.release_year ? ` (${song.release_year})` : "";
   const lead = song.lyrics?.trim() ? "Στίχοι για το τραγούδι" : "Πληροφορίες για το τραγούδι";
   // One line per person, even when the performer also wrote the song.
@@ -78,7 +82,7 @@ export function songPreviewDescription(song: Song) {
     for (const { name } of people) add(name, roles[role]);
   }
   const names = Array.from(credits, ([name, labels]) => `${name} (${labels.join(", ")})`);
-  return `${lead} «${song.title}»${year}.${names.length ? ` ${names.join(" · ")}.` : ""}`;
+  return `${lead} «${song.title}»${year}.${alternate}${names.length ? ` ${names.join(" · ")}.` : ""}`;
 }
 
 function greek(page: number, title: string, description: string) {

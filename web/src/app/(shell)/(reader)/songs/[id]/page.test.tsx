@@ -110,6 +110,22 @@ describe("a song's server-rendered document", () => {
     expect(metadata.description).toBe("Πληροφορίες για το τραγούδι «Θάλασσα Πλατιά».");
   });
 
+  it("shares a distinct alias in descriptions while keeping the main title", async () => {
+    server.use(servingSong(makeSong({ alt_title: "  Thalassa   Platia " })));
+    const metadata = await generateMetadata(props(SLUG));
+    expect(metadata.description).toContain("Γνωστό και ως «Thalassa Platia».");
+    expect(metadata.openGraph?.description).toBe(metadata.description);
+    expect(metadata.openGraph?.title).not.toContain("Thalassa Platia");
+  });
+
+  it("includes an English alias in the English description", async () => {
+    server.use(
+      servingSong(makeSong({ language: "en", title: "One", alt_title: "Two", credits: [] })),
+    );
+    const metadata = await generateMetadata(props(SLUG));
+    expect(metadata.description).toBe("Lyrics to “One”, also known as “Two”.");
+  });
+
   it("keeps English metadata on English songs", async () => {
     server.use(servingSong(makeSong({ language: "en", title: "Yesterday", credits: [] })));
     const metadata = await generateMetadata(props(SLUG));
