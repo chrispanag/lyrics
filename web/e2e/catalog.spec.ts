@@ -88,8 +88,29 @@ test("browse a genre and reach its artists and songs without JavaScript", async 
 test("related songs link directly to lyrics without JavaScript", async ({ page }) => {
   await page.goto("/songs/thalassa-platia");
   const related = page.getByRole("region", { name: "Related songs" });
-  const link = related.getByRole("link", { name: /Το Τραγούδι της Αγάπης/ });
-  await expect(link).toHaveAttribute("href", "/songs/to-tragoydi-tis-agapis");
+  const links = related.getByRole("link");
+  const count = await links.count();
+  expect(count).toBeGreaterThan(0);
+  expect(count).toBeLessThanOrEqual(3);
+  const link = links.first();
+  const title = await link.innerText();
+  await expect(link).toHaveAttribute("href", /^\/songs\/[^/?#]+$/);
   await link.click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Το Τραγούδι της Αγάπης");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+});
+
+test("related links sit low on short pages and clear the lyrics on small screens", async ({
+  page,
+}) => {
+  const width = page.viewportSize()?.width ?? 390;
+  await page.setViewportSize({ width, height: 1400 });
+  await page.goto("/songs/thalassa-platia");
+  const heading = page.getByRole("heading", { name: "Related songs" });
+  await expect(heading).toBeInViewport();
+  expect((await heading.boundingBox())?.y).toBeGreaterThan(1150);
+  await page.setViewportSize({ width, height: 400 });
+  const lyrics = await page.getByRole("region", { name: "Lyrics" }).boundingBox();
+  if (!lyrics) throw new Error("Missing lyrics");
+  expect((await heading.boundingBox())?.y).toBeGreaterThanOrEqual(lyrics.y + lyrics.height + 40);
+  await expect(heading).not.toBeInViewport();
 });

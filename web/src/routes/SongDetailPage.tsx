@@ -69,9 +69,8 @@ function SongSearchAbove() {
  */
 export function SongDetailPage() {
   return (
-    // Fills the reading pane once the list is beside it, so the tools can stay
-    // put and the lyrics scroll under them.
-    <div className="@3xl/app:flex @3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:flex-col">
+    // Leave room for Layout's bottom padding below the song on narrow screens.
+    <div className="flex flex-col max-md:min-h-[calc(100dvh-var(--bottom-bar-clearance)-1rem)] md:@max-3xl/app:min-h-[calc(100dvh-2rem)] @3xl/app:min-h-0 @3xl/app:flex-1">
       <SongSearchAbove />
       <SongArticle />
     </div>
@@ -207,7 +206,7 @@ function SongArticle() {
       ref={surface}
       aria-busy={isLoading || isPlaceholderData}
       className={cn(
-        "mx-auto @3xl/app:mx-0 @3xl/app:flex @3xl/app:min-h-0 @3xl/app:max-w-none @3xl/app:flex-1 @3xl/app:flex-col",
+        "mx-auto flex w-full flex-1 flex-col @3xl/app:mx-0 @3xl/app:min-h-0 @3xl/app:max-w-none",
         "@3xl/app:@container/song",
         contentWidth,
       )}
@@ -277,7 +276,7 @@ function SongArticle() {
       </SongToolsBar>
       <div
         ref={lyrics}
-        className="@3xl/app:min-h-0 @3xl/app:flex-1 @3xl/app:overflow-y-auto @3xl/app:overscroll-y-contain"
+        className="flex flex-1 flex-col @3xl/app:min-h-0 @3xl/app:overflow-y-auto @3xl/app:overscroll-y-contain"
       >
         <div className={SONG_COLUMN}>
           {/* The column's head. */}
@@ -314,8 +313,8 @@ function SongArticle() {
 
             {song?.notes && <SongNotes notes={song.notes} />}
             {position && <ListPageTurn position={position} />}
-            {fullSong?.related && <RelatedSongs songs={fullSong.related} />}
           </div>
+          {fullSong?.related && <RelatedSongs songs={fullSong.related} />}
         </div>
 
         {/* Needs only the id, so Add to list works while the song is loading. */}
@@ -409,7 +408,10 @@ function SongToolsBar({ children }: { children: ReactNode }) {
  * than a comfortable line, rather than run out to the pane's left edge. A phone
  * has no `song` container.
  */
-const SONG_COLUMN = cn("p-4", "@2xl/song:mx-auto @2xl/song:max-w-168");
+const SONG_COLUMN = cn(
+  "flex w-full grow shrink-0 flex-col p-4",
+  "@2xl/song:mx-auto @2xl/song:max-w-168",
+);
 
 /**
  * The song's title, in the song's own language: the title is content too. Set

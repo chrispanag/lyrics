@@ -1,64 +1,34 @@
-import { ChevronRight } from "lucide-react";
-import { titleFace } from "@/components/textStyles";
-import { cn } from "@/lib/cn";
 import { songHref } from "@/lib/listContext";
 import { Link } from "@/lib/navigation";
 import type { RelatedSong } from "@/lib/types";
 
-const labels = {
-  composer: "Music by",
-  lyricist: "Lyrics by",
-  performer: "Performed by",
-  genre: "More in",
-};
-
-function reason(song: RelatedSong) {
-  return `${labels[song.match]} ${song.name}`;
-}
-
 export function RelatedSongs({ songs }: { songs: RelatedSong[] }) {
-  const first = songs[0];
-  if (!first) return null;
-  const shared = songs.every((s) => s.match === first.match && s.name === first.name);
+  const links = songs.slice(0, 3);
+  if (!links.length) return null;
   return (
-    <section aria-labelledby="related-songs" className="mt-10 border-t border-line pt-6 pb-4">
-      <h2 id="related-songs" className={cn(titleFace, "text-2xl")}>
+    <section aria-labelledby="related-songs" className="mt-auto pt-12 pb-4 text-fg-muted">
+      <h2 id="related-songs" className="text-xs font-normal">
         Related songs
       </h2>
-      {shared && <p className="mt-1 text-sm text-fg-muted">{reason(first)}</p>}
-      <ul className="mt-3 divide-y divide-line">
-        {songs.map((song) => (
-          <li key={song.slug}>
+      <p className="mt-1 text-sm leading-7">
+        {links.map((song, index) => (
+          <span key={song.slug} className="inline-block max-w-full break-words">
             <Link
               href={songHref(song)}
-              aria-label={[song.title, !shared && reason(song), song.release_year]
-                .filter(Boolean)
-                .join(", ")}
               prefetch={false}
-              className="group flex items-center gap-3 py-3"
+              lang={song.language}
+              className="hover:text-fg-accent hover:underline underline-offset-4"
             >
-              <span className="min-w-0 flex-1">
-                <span
-                  lang={song.language}
-                  className="block break-words font-medium group-hover:text-fg-accent"
-                >
-                  {song.title}
-                </span>
-                {!shared && (
-                  <span className="mt-1 block text-sm text-fg-muted">{reason(song)}</span>
-                )}
-              </span>
-              {song.release_year && (
-                <span className="text-sm text-fg-muted tabular-nums">{song.release_year}</span>
-              )}
-              <ChevronRight
-                className="size-4 shrink-0 text-fg-muted group-hover:text-fg-accent"
-                aria-hidden
-              />
+              {song.title}
             </Link>
-          </li>
+            {index < links.length - 1 && (
+              <span aria-hidden className="mx-2">
+                ·
+              </span>
+            )}
+          </span>
         ))}
-      </ul>
+      </p>
     </section>
   );
 }

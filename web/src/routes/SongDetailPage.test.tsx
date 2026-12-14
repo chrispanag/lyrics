@@ -363,7 +363,7 @@ describe("SongDetailPage popularity", () => {
 });
 
 describe("SongDetailPage", () => {
-  it("groups a shared credit and links directly to the songs", async () => {
+  it("links directly to songs using only their titles", async () => {
     const a = {
       title: "One",
       slug: "one",
@@ -381,11 +381,11 @@ describe("SongDetailPage", () => {
     );
     renderDetail();
     const section = within(await screen.findByRole("region", { name: "Related songs" }));
-    expect(section.getByText("Music by Writer")).toBeVisible();
-    expect(section.getByRole("link", { name: "One, 1960" })).toHaveAttribute("href", "/songs/one");
+    expect(section.queryByText(/Writer|1960/)).toBeNull();
+    expect(section.getByRole("link", { name: "One" })).toHaveAttribute("href", "/songs/one");
     expect(section.getByRole("link", { name: "Two" })).toHaveAttribute("href", "/songs/two");
   });
-  it("shows a separate connection for different matches", async () => {
+  it("keeps only the first three related songs in ranking order", async () => {
     const a = {
       title: "One",
       slug: "one",
@@ -398,15 +398,24 @@ describe("SongDetailPage", () => {
       http.get(`${API}/api/v1/songs/:id`, () =>
         HttpResponse.json(
           makeSong({
-            related: [a, { ...a, title: "Two", slug: "two", match: "performer", name: "Singer" }],
+            related: [
+              a,
+              { ...a, title: "Two", slug: "two", match: "performer", name: "Singer" },
+              { ...a, title: "Three", slug: "three" },
+              { ...a, title: "Four", slug: "four" },
+            ],
           }),
         ),
       ),
     );
     renderDetail();
     const section = within(await screen.findByRole("region", { name: "Related songs" }));
-    expect(section.getByRole("link", { name: /More in Folk/ })).toBeVisible();
-    expect(section.getByRole("link", { name: /Performed by Singer/ })).toBeVisible();
+    expect(section.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "One",
+      "Two",
+      "Three",
+    ]);
+    expect(section.getAllByText("·")).toHaveLength(2);
   });
   // Next merges every active segment's params, and the list kept beside the
   // song is one: a param named like the song's would carry the list's id.
