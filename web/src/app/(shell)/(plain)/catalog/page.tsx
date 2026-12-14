@@ -12,13 +12,13 @@ import { songCount } from "@/lib/format";
 import { OG_BASE } from "@/lib/site";
 import type { Genre, ListResponse } from "@/lib/types";
 
-const title = "Catalog";
+const title = "Κατάλογος ελληνικών τραγουδιών";
 const description =
-  "Browse Songfolio songs by decade, year, genre, performer, composer or lyricist.";
+  "Βρείτε τραγούδια και στίχους ανά ερμηνευτή, συνθέτη, στιχουργό ή μουσικό είδος. Περιηγηθείτε στον κατάλογο ανά δεκαετία και έτος κυκλοφορίας.";
 export const metadata = {
   description,
   alternates: { canonical: "/catalog" },
-  openGraph: { ...OG_BASE, title, description, type: "website", url: "/catalog" },
+  openGraph: { ...OG_BASE, locale: "el_GR", title, description, type: "website", url: "/catalog" },
 };
 
 const icons = { "": Users, performer: MicVocal, composer: Music2, lyricist: PenLine };
@@ -35,7 +35,7 @@ export default async function CatalogIndex() {
   return (
     <Page width="content">
       <PageTitle name={title} />
-      <h1 className={pageTitle}>{title}</h1>
+      <h1 className={pageTitle}>Catalog</h1>
       <section className="mt-7">
         <h2 className={cn(titleFace, "mb-3 text-2xl")}>People</h2>
         <div className="grid gap-3 sm:grid-cols-2">

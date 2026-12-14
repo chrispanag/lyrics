@@ -17,12 +17,18 @@ async function directory({ searchParams }: Props) {
 }
 
 export async function generateMetadata(props: Props) {
-  const { title, href } = await directory(props);
-  const description = `Browse songs by ${title.toLowerCase()} in Songfolio.`;
+  const { previewTitle, description, href } = await directory(props);
   return {
     description,
     alternates: { canonical: href },
-    openGraph: { ...OG_BASE, title, description, type: "website", url: href },
+    openGraph: {
+      ...OG_BASE,
+      locale: "el_GR",
+      title: previewTitle,
+      description,
+      type: "website",
+      url: href,
+    },
   };
 }
 
@@ -34,7 +40,7 @@ function initial(name: string) {
 }
 
 export default async function PeoplePage(props: Props) {
-  const { title, role } = await directory(props);
+  const { title, role, previewTitle } = await directory(props);
   // Let a failed read reach the error boundary. A partial directory should
   // never masquerade as a successful response.
   const people = await guestPages<Person>("/api/v1/people", { role });
@@ -50,7 +56,7 @@ export default async function PeoplePage(props: Props) {
 
   return (
     <Page width="content">
-      <PageTitle name={title} />
+      <PageTitle name={previewTitle} />
       <a className={linkClasses("muted", "text-sm")} href="/catalog">
         Back to catalog
       </a>
