@@ -30,7 +30,7 @@ test("catalog links reach the songs, genres and credited people without JavaScri
   await expect(heading).toHaveText("Στίχοι ελληνικών τραγουδιών");
   await page.getByRole("link", { name: "Catalog", exact: true }).click();
   await page.waitForURL("/catalog");
-  expect(await links("/?genre_slug=")).toEqual(expected("/?genre_slug="));
+  expect(await links("/genres/")).toEqual(expected("/genres/"));
   await page.locator('a[href="/people"]').click();
   await page.waitForURL("/people");
   const artists = await links("/artists/");
@@ -74,4 +74,13 @@ test("catalog links reach the songs, genres and credited people without JavaScri
   }
   expect(songs.size).toBeGreaterThan(0);
   expect([...songs].sort()).toEqual(expected("/songs/"));
+});
+
+test("browse a genre and reach its artists and songs without JavaScript", async ({ page }) => {
+  await page.goto("/catalog");
+  await page.locator('a[href="/genres/rempetiko"]').click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ρεμπέτικο");
+  await expect(page.locator('a[href="/artists/vasilis-tsitsanis"]')).toBeVisible();
+  await page.locator('a[href^="/songs/"]').first().click();
+  await expect(page.locator('a[href="/genres/rempetiko"]')).toBeVisible();
 });

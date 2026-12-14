@@ -86,6 +86,7 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/people/{id}", httpx.Handler(s.handleGetPerson))
 			r.Get("/credited-people", httpx.Handler(s.handleCreditedPeople))
 			r.Get("/genres", httpx.Handler(s.handleListGenres))
+			r.Get("/genres/{slug}/artists", httpx.Handler(s.handleGenreArtists))
 			r.Get("/lists/{id}", httpx.Handler(s.handleGetList))
 			r.Get("/public-lists", httpx.Handler(s.handlePublicLists))
 			// Public: an <img> carries no Authorization header.

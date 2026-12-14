@@ -28,9 +28,9 @@ describe("catalog directories in the server HTML", () => {
     ]) {
       expect(html).toContain(`href="${href}"`);
     }
-    expect(html).toContain('href="/?genre_slug=rempetiko"');
-    expect(html).toContain('href="/?genre_slug=pop"');
-    expect(html).not.toContain("genre_slug=empty");
+    expect(html).toContain('href="/genres/rempetiko"');
+    expect(html).toContain('href="/genres/pop"');
+    expect(html).not.toContain("/genres/empty");
   });
 
   it.each(["performer", "composer", "lyricist"])(

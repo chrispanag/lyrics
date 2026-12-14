@@ -59,7 +59,7 @@ export function personPageHref(personId: string, slug?: string): string {
 
 /** The address a genre's catalog page is canonical under; see `personPageHref`. */
 export function genrePageHref(slug: string): string {
-  return browseHref({ genre_slug: slug });
+  return `/genres/${encodeURIComponent(slug)}`;
 }
 
 /** How many songs each step of the infinite list fetches. */

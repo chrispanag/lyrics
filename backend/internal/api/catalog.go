@@ -242,3 +242,12 @@ func (s *Server) handleDeleteGenre(w http.ResponseWriter, r *http.Request) error
 	httpx.NoContent(w)
 	return nil
 }
+
+func (s *Server) handleGenreArtists(w http.ResponseWriter, r *http.Request) error {
+	artists, err := s.store.GenreArtists(r.Context(), chi.URLParam(r, "slug"))
+	if err != nil {
+		return storeError(err, "Genre artists")
+	}
+	httpx.JSON(w, http.StatusOK, httpx.NewListResponse(artists, len(artists), len(artists), 0))
+	return nil
+}

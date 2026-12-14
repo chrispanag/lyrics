@@ -254,3 +254,37 @@ func TestAdminDeletesUser(t *testing.T) {
 		}
 	})
 }
+
+func TestGenreArtists(t *testing.T) {
+	h := newHarness(t)
+	genre, err := h.store.CreateGenre(t.Context(), "Λαϊκό")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := h.seedPerson("Writer")
+	singer := h.seedPerson("Singer")
+	for _, title := range []string{"Both", "One", "Outside"} {
+		in := store.SongInput{Title: title, Language: "el", Lyrics: "words", GenreIDs: []uuid.UUID{genre.ID}}
+		if title != "Outside" {
+			in.Credits = []store.Credit{{PersonID: writer.ID, Role: store.CreditComposer}}
+		} else {
+			in.GenreIDs = nil
+		}
+		if title != "One" {
+			in.Recordings = []store.RecordingInput{{Performers: []store.RecordingPerformer{{PersonID: singer.ID}, {PersonID: writer.ID, Position: 1}}}}
+		}
+		if _, err := h.store.CreateSong(t.Context(), in, uuid.Nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp := h.do("GET", "/api/v1/genres/"+genre.Slug+"/artists", "", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	got := decode[struct {
+		Data []store.GenreArtist `json:"data"`
+	}](t, resp).Data
+	if len(got) != 2 || got[0].Slug != writer.Slug || got[0].SongCount != 2 || got[1].ID != singer.ID || got[1].SongCount != 1 {
+		t.Fatalf("unexpected artists: %+v", got)
+	}
+}

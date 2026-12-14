@@ -38,6 +38,12 @@ const video = {
 };
 const schemas = {
   Person: object({ ...named, slug: text }, ["id", "name"]),
+  GenreArtist: object({ id: uuid, name: text, slug: text, song_count: integer }, [
+    "id",
+    "name",
+    "slug",
+    "song_count",
+  ]),
   Genre: object({ ...named, slug: text }, ["id", "name", "slug"]),
   Recording: object(
     {
@@ -181,6 +187,12 @@ const paths = {
     { ...id, name: "slug", schema: text, description: "Artist slug." },
   ]),
   "/people/{id}": read("getPerson", "Look up one person by UUID.", ref("Person"), [id]),
+  "/genres/{slug}/artists": read(
+    "getGenreArtists",
+    "Up to six people with the most distinct songs in this genre, counting writing and performance credits.",
+    page("GenreArtist"),
+    [{ ...id, name: "slug", schema: text, description: "Genre slug." }],
+  ),
   "/genres": read("listGenres", "List all genres and their catalog slugs.", page("Genre")),
   "/lists/{id}": read(
     "getList",

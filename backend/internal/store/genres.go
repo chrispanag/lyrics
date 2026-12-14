@@ -117,3 +117,28 @@ func Slugify(name string) string {
 	}
 	return strings.Trim(b.String(), "-")
 }
+
+// GenreArtist counts songs in this genre, not the person's full catalog.
+type GenreArtist struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	SongCount int       `json:"song_count"`
+}
+
+// GenreArtists ranks people across the whole genre. UNION counts someone who
+// both wrote and performed a song just once, even across several recordings.
+func (s *Store) GenreArtists(ctx context.Context, slug string) ([]GenreArtist, error) {
+	return queryAll(ctx, s, "genre artists", `
+ WITH tracks AS (
+ SELECT sg.song_id FROM song_genres sg JOIN genres g ON g.id=sg.genre_id WHERE g.slug=$1
+ ), credited AS (
+ SELECT t.song_id,sc.person_id FROM tracks t JOIN song_credits sc USING(song_id)
+ UNION
+ SELECT t.song_id,rc.person_id FROM tracks t JOIN recordings r USING(song_id)
+ JOIN recording_credits rc ON rc.recording_id=r.id
+ )
+ SELECT p.id,p.name,p.slug,count(*) FROM credited c JOIN people p ON p.id=c.person_id
+ GROUP BY p.id ORDER BY count(*) DESC,p.name,p.id LIMIT 6`,
+		func(row pgx.Row, a *GenreArtist) error { return row.Scan(&a.ID, &a.Name, &a.Slug, &a.SongCount) }, slug)
+}
