@@ -97,7 +97,7 @@ export function currentEntry(
 ): NavItem | undefined {
   const offered = offeredEntries(user, { phone });
   if (
-    pathname === "/people" ||
+    ["/people", "/performers", "/composers", "/lyricists"].includes(pathname) ||
     ["/genres", "/artists", "/decades", "/years"].some((path) => pathMatches(pathname, path))
   )
     return offered.find((item) => item.to === "/catalog");

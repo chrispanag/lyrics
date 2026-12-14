@@ -44,7 +44,7 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 
 	a := &args{}
 	conds := []string{"TRUE"}
-	order := "p.name ASC"
+	order := "p.name ASC, p.id ASC"
 
 	if q := strings.TrimSpace(f.Query); q != "" {
 		p := a.next(q)
@@ -56,15 +56,21 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 		conds = append(conds, fmt.Sprintf(
 			"(p.normalized_name LIKE app_norm(%[2]s) || '%%' ESCAPE '%[3]s' "+
 				"OR p.normalized_name %% app_norm(%[1]s))", p, prefix, likeEscape))
-		order = fmt.Sprintf("similarity(p.normalized_name, app_norm(%s)) DESC, p.name ASC", p)
+		order = fmt.Sprintf("similarity(p.normalized_name, app_norm(%s)) DESC, p.name ASC, p.id ASC", p)
 	}
+	// Keep song_count as the overall total for existing API clients.
+	roleCount := "0"
 	if f.Role != "" {
+		role := a.next(string(f.Role))
+		roleCount = "(SELECT count(DISTINCT sc.song_id) FROM song_credits sc WHERE sc.person_id=p.id AND sc.role=" + role + ")"
 		conds = append(conds, fmt.Sprintf(
 			"EXISTS (SELECT 1 FROM song_credits sc WHERE sc.person_id = p.id AND sc.role = %s)",
-			a.next(string(f.Role))))
+			role))
 	}
 	if f.Performs {
 		conds = append(conds, personPerforms)
+		roleCount = `(SELECT count(DISTINCT r.song_id) FROM recording_credits rc
+ JOIN recordings r ON r.id=rc.recording_id WHERE rc.person_id=p.id)`
 	}
 	where := strings.Join(conds, " AND ")
 
@@ -76,13 +82,15 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 	}
 
 	query := fmt.Sprintf(`
-		SELECT %s
+		SELECT %s, %s
 		FROM people p
 		WHERE %s
 		ORDER BY %s
-		LIMIT %s OFFSET %s`, personColumns, where, order, a.next(f.Limit), a.next(f.Offset))
+		LIMIT %s OFFSET %s`, personColumns, roleCount, where, order, a.next(f.Limit), a.next(f.Offset))
 
-	people, err := queryAll(ctx, s, "people", query, scanPerson, a.values...)
+	people, err := queryAll(ctx, s, "people", query, func(row pgx.Row, p *Person) error {
+		return row.Scan(&p.ID, &p.Slug, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.SongCount, &p.RoleSongCount)
+	}, a.values...)
 	return people, total, err
 }
 

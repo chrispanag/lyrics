@@ -1,3 +1,4 @@
+import { directories } from "@/lib/directories";
 import { optionalDecades } from "@/api/releaseYears";
 import type { MetadataRoute } from "next";
 
@@ -38,7 +39,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [
       home,
       { url: `${SITE_ORIGIN}/catalog` },
-      ...(people.length ? [{ url: `${SITE_ORIGIN}/people` }] : []),
+      ...(people.length ? directories.map(({ href }) => ({ url: SITE_ORIGIN + href })) : []),
       ...genres,
       ...decades.flatMap(({ start, years }) => [
         { url: `${SITE_ORIGIN}/decades/${start}` },

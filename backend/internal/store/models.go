@@ -89,12 +89,13 @@ type Avatar struct {
 
 // Person is anyone credited on a song.
 type Person struct {
-	Slug      string    `json:"slug"`
-	ID        uuid.UUID `json:"id"`
-	Name      string    `json:"name"`
-	SongCount int       `json:"song_count,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	RoleSongCount int       `json:"role_song_count,omitempty"` // Distinct songs in the requested role on filtered listings.
+	Slug          string    `json:"slug"`
+	ID            uuid.UUID `json:"id"`
+	Name          string    `json:"name"`
+	SongCount     int       `json:"song_count,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // Genre is a musical category.

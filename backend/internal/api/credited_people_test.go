@@ -187,3 +187,24 @@ func TestArtistPageAddresses(t *testing.T) {
 		t.Fatalf("missing artist returned %d", resp.StatusCode)
 	}
 }
+
+func TestPeopleCountSongsInTheSelectedRole(t *testing.T) {
+	h := newHarness(t)
+	person := h.seedPerson("Several Roles")
+	h.creditSong("Both", person, person)
+	h.creditSong("Music", person, nil)
+	take := store.RecordingInput{Performers: []store.RecordingPerformer{{PersonID: person.ID}}}
+	_, err := h.store.CreateSong(t.Context(), store.SongInput{
+		Title: "Two takes", Language: "el", Lyrics: "words", Credits: []store.Credit{{PersonID: person.ID, Role: store.CreditLyricist}},
+		Recordings: []store.RecordingInput{take, take},
+	}, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range map[string]int{"": 0, "composer": 2, "performer": 2, "lyricist": 1} {
+		page := decode[httpx.ListResponse[store.Person]](t, h.do("GET", "/api/v1/people?role="+role, "", nil))
+		if len(page.Data) != 1 || page.Data[0].RoleSongCount != want || page.Data[0].SongCount != 3 {
+			t.Fatalf("role %q: %+v", role, page.Data)
+		}
+	}
+}

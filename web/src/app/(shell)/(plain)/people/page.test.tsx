@@ -7,7 +7,10 @@ import CatalogIndex, { metadata as catalogMetadata } from "../catalog/page";
 import { API, list, makeGenre, makePerson } from "@/test/handlers";
 import { server } from "@/test/server";
 
-import PeoplePage, { generateMetadata } from "./page";
+import PeoplePage, { metadata as peopleMetadata } from "./page";
+import Performers, { metadata as performers } from "../performers/page";
+import Composers, { metadata as composers } from "../composers/page";
+import Lyricists, { metadata as lyricists } from "../lyricists/page";
 
 const peopleApi = `${API}/api/v1/people`;
 
@@ -28,12 +31,7 @@ describe("catalog directories in the server HTML", () => {
       url: "/catalog",
     });
     expect(catalogMetadata.description).toContain("δεκαετία");
-    for (const href of [
-      "/people",
-      "/people?role=performer",
-      "/people?role=composer",
-      "/people?role=lyricist",
-    ]) {
+    for (const href of ["/people", "/performers", "/composers", "/lyricists"]) {
       expect(html).toContain(`href="${href}"`);
     }
     expect(html).toContain('href="/genres/rempetiko"');
@@ -42,40 +40,52 @@ describe("catalog directories in the server HTML", () => {
   });
 
   it.each([
-    ["performer", "Ερμηνευτές"],
-    ["composer", "Συνθέτες"],
-    ["lyricist", "Στιχουργοί"],
-  ])("filters the %s directory on the server", async (role, label) => {
-    const props = { searchParams: Promise.resolve({ role }) };
-    server.use(
-      http.get(peopleApi, ({ request }) => {
-        expect(new URL(request.url).searchParams.get("role")).toBe(role);
-        return HttpResponse.json(list([makePerson({ name: "Alice", song_count: 1 })]));
-      }),
-    );
-    const metadata = await generateMetadata(props);
-    expect(metadata.alternates.canonical).toBe(`/people?role=${role}`);
-    expect(metadata.openGraph).toMatchObject({
-      locale: "el_GR",
-      title: expect.stringContaining(label),
-      description: metadata.description,
-      url: metadata.alternates.canonical,
-    });
-    expect(metadata.description).toMatch(/\p{Script=Greek}/u);
-    const html = renderToStaticMarkup(await PeoplePage(props));
-    expect(html).toContain(`<title>${metadata.openGraph.title} — Songfolio</title>`);
-    expect(html).toContain("Alice");
-  });
-
-  it("uses the Greek directory metadata for unknown or repeated roles", async () => {
-    const base = await generateMetadata({ searchParams: Promise.resolve({}) });
-    expect(base.openGraph).toMatchObject({
+    ["performer", "Ερμηνευτές", Performers, performers],
+    ["composer", "Συνθέτες", Composers, composers],
+    ["lyricist", "Στιχουργοί", Lyricists, lyricists],
+  ] as const)(
+    "filters the %s directory and redirects old links",
+    async (role, label, Directory, metadata) => {
+      const href = `/${role}s`;
+      await expect(PeoplePage({ searchParams: Promise.resolve({ role }) })).rejects.toMatchObject({
+        digest: expect.stringContaining(`${href};308`),
+      });
+      server.use(
+        http.get(peopleApi, ({ request }) => {
+          expect(new URL(request.url).searchParams.get("role")).toBe(role);
+          return HttpResponse.json(
+            list([makePerson({ name: "Alice", slug: "alice", song_count: 7, role_song_count: 2 })]),
+          );
+        }),
+      );
+      expect(metadata.alternates.canonical).toBe(href);
+      expect(metadata.openGraph).toMatchObject({
+        locale: "el_GR",
+        title: expect.stringContaining(label),
+        description: metadata.description,
+        url: href,
+      });
+      expect(metadata.description).toMatch(/\p{Script=Greek}/u);
+      const html = renderToStaticMarkup(await Directory());
+      expect(html).toContain(`<title>${metadata.openGraph.title} — Songfolio</title>`);
+      expect(html).toContain('href="/artists/alice"');
+      expect(html).toContain("2 songs");
+      expect(html).not.toContain("7 songs");
+      expect(html).toContain(`href="${href}" aria-current="page"`);
+      expect(html).toContain('href="/people"');
+    },
+  );
+  it("keeps the combined directory for unknown or repeated roles", async () => {
+    expect(peopleMetadata.openGraph).toMatchObject({
       title: "Ερμηνευτές, συνθέτες και στιχουργοί",
       locale: "el_GR",
       url: "/people",
     });
+    server.use(http.get(peopleApi, () => HttpResponse.json(list([]))));
     for (const role of ["unknown", ["composer", "lyricist"]]) {
-      expect(await generateMetadata({ searchParams: Promise.resolve({ role }) })).toEqual(base);
+      expect(
+        renderToStaticMarkup(await PeoplePage({ searchParams: Promise.resolve({ role }) })),
+      ).toContain("Artists and writers");
     }
   });
 
