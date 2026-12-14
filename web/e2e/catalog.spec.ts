@@ -75,3 +75,14 @@ test("catalog links reach the songs, genres and credited people without JavaScri
   expect(songs.size).toBeGreaterThan(0);
   expect([...songs].sort()).toEqual(expected("/songs/"));
 });
+
+test("browse a decade and year and return from a song without JavaScript", async ({ page }) => {
+  await page.goto("/catalog");
+  await page.locator('a[href="/decades/1960"]').click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("1960s");
+  await page.locator('a[href="/years/1964"]').click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("1964");
+  await page.getByRole("link", { name: /Το Τραγούδι της Αγάπης/ }).click();
+  await page.locator('a[href="/years/1964"]').click();
+  await expect(page).toHaveURL(/\/years\/1964$/);
+});

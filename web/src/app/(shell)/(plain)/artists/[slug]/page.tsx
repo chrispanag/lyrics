@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
@@ -9,10 +9,12 @@ import { linkClasses, titleFace } from "@/components/textStyles";
 import { catalogPageHref, catalogPageNumber, PAGE_SIZE, personPageHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { songCount } from "@/lib/format";
-import { type NextSearchParams, searchFrom, songHref } from "@/lib/listContext";
+import { type NextSearchParams, searchFrom } from "@/lib/listContext";
 import { artistPreview } from "@/lib/searchMetadata";
 import { OG_BASE } from "@/lib/site";
 import type { ListResponse, Person, Song } from "@/lib/types";
+
+import { ArchiveSongs } from "../../ArchiveSongs";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -70,8 +72,8 @@ export default async function ArtistPage(props: Props) {
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   });
-  const { data, meta } = await apiFetch<ListResponse<Song>>(`/api/v1/songs${query}`, guestRead());
-  if (!data.length) notFound();
+  const songs = await apiFetch<ListResponse<Song>>(`/api/v1/songs${query}`, guestRead());
+  if (!songs.data.length) notFound();
   const initials = person.name
     .trim()
     .split(/\s+/)
@@ -106,51 +108,16 @@ export default async function ArtistPage(props: Props) {
         </div>
         <div className="min-w-0">
           <h1 className={cn(titleFace, "text-3xl sm:text-5xl")}>{person.name}</h1>
-          <p className="mt-2 text-fg-muted">{songCount(meta.total)}</p>
+          <p className="mt-2 text-fg-muted">{songCount(songs.meta.total)}</p>
         </div>
       </header>
-      <div className="flex items-baseline justify-between border-b border-line pb-3">
-        <h2 className={cn(titleFace, "text-2xl")}>Songs</h2>
-        <span className="text-sm text-fg-muted">Newest additions first</span>
-      </div>
-      <ul className="divide-y divide-line">
-        {data.map((song) => (
-          <li key={song.id}>
-            <a href={songHref(song)} className="group flex items-center gap-4 py-4">
-              <div className="min-w-0 flex-1">
-                <h3
-                  lang={song.language}
-                  className="break-words font-semibold group-hover:text-fg-accent"
-                >
-                  {song.title}
-                </h3>
-                <p className="mt-1 text-sm text-fg-muted">{roles(song, person.id)}</p>
-              </div>
-              {song.release_year && (
-                <span className="text-sm text-fg-muted tabular-nums">{song.release_year}</span>
-              )}
-              <ChevronRight className="size-4 shrink-0 text-fg-muted" aria-hidden />
-            </a>
-          </li>
-        ))}
-      </ul>
-      {meta.total > PAGE_SIZE && (
-        <nav aria-label="Song pages" className="mt-5 flex items-center justify-between text-sm">
-          {page > 1 && (
-            <a rel="prev" className={linkClasses()} href={catalogPageHref(base, page - 1)}>
-              Previous page
-            </a>
-          )}
-          <span className="text-fg-muted">
-            Page {page} of {Math.ceil(meta.total / PAGE_SIZE)}
-          </span>
-          {page * PAGE_SIZE < meta.total && (
-            <a rel="next" className={linkClasses()} href={catalogPageHref(base, page + 1)}>
-              Next page
-            </a>
-          )}
-        </nav>
-      )}
+      <ArchiveSongs
+        songs={songs}
+        page={page}
+        base={base}
+        order="Newest additions first"
+        subtitle={(song) => roles(song, person.id)}
+      />
     </Page>
   );
 }

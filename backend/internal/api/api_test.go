@@ -1586,3 +1586,26 @@ func TestMoveOnLongList(t *testing.T) {
 		t.Fatalf("unexpected order after moving last to first: %v", err)
 	}
 }
+
+func TestReleaseYears(t *testing.T) {
+	h := newHarness(t)
+	_, token := h.userAndToken("years@example.com", store.RoleContributor)
+	for title, recordings := range map[string][]map[string]any{
+		"Undated":         {},
+		"Covered":         {{"release_year": 1970}, {"release_year": 1969, "is_first": true}},
+		"Same year":       {{"release_year": 1969}},
+		"Previous decade": {{"release_year": 1959}},
+	} {
+		resp := h.do("POST", "/api/v1/songs", token, map[string]any{"title": title, "recordings": recordings})
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("create %s: %d", title, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+	got := decode[struct {
+		Data []store.ReleaseYear `json:"data"`
+	}](t, h.do("GET", "/api/v1/release-years", "", nil))
+	if len(got.Data) != 2 || got.Data[0] != (store.ReleaseYear{Year: 1959, SongCount: 1}) || got.Data[1] != (store.ReleaseYear{Year: 1969, SongCount: 2}) {
+		t.Fatalf("unexpected years: %+v", got.Data)
+	}
+}
