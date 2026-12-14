@@ -79,6 +79,16 @@ describe("Reaching the navigation from every screen", () => {
     expect(screen.queryByRole("link", { name: "Songfolio" })).not.toBeInTheDocument();
   });
 
+  it.each(["/?q=love", "/?language=el", "/?page=2"])(
+    "keeps the catalog heading before the empty reading pane at %s",
+    async (route) => {
+      renderWithProviders(<TestApp />, { route });
+      const heading = await screen.findByRole("heading", { level: 1 });
+      const prompt = screen.getByRole("heading", { name: "Select a song" });
+      expect(heading.compareDocumentPosition(prompt)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    },
+  );
+
   it("introduces the catalog before a song is open and keeps one main heading", async () => {
     const { unmount } = renderWithProviders(<TestApp />, { route: "/" });
 

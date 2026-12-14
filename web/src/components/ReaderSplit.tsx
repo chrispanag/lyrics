@@ -12,10 +12,11 @@ import {
 import { sheetChrome, sheetFrame } from "@/components/cardStyles";
 import { contentWidth } from "@/components/Page";
 import { PageTitle } from "@/components/PageTitle";
+import { catalogView, isCatalogHome } from "@/lib/browse";
 import { CatalogPaneContext, SongOpenContext, useSongOpen } from "@/lib/catalogPane";
 import { cn } from "@/lib/cn";
 import { songRefFromPath } from "@/lib/listContext";
-import { usePathname } from "@/lib/navigation";
+import { usePathname, useSearchParams } from "@/lib/navigation";
 
 /**
  * The catalog, or a list, on the left and the lyrics on the right, once the
@@ -93,7 +94,8 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
 
   // Keep the catalog mounted in the same slot when opening a song. Only the
   // homepage introduction comes before the list in reading order.
-  const home = pathname === "/";
+  const params = useSearchParams();
+  const home = pathname === "/" && isCatalogHome(catalogView(params));
   const readingPane = (
     <div
       className={cn(
