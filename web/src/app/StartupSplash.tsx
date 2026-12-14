@@ -1,6 +1,10 @@
+import { useEffect } from "react";
+
 import { useAuth } from "@/auth/useAuth";
 import { BrandIcon } from "@/components/brandIcon";
 import { SITE_NAME } from "@/lib/site";
+
+import { STARTUP_ATTRIBUTE } from "./startup";
 
 function Wave() {
   return (
@@ -18,10 +22,13 @@ function Wave() {
 export function StartupSplash() {
   const { loading } = useAuth();
 
+  useEffect(() => {
+    if (!loading) document.documentElement.removeAttribute(STARTUP_ATTRIBUTE);
+  }, [loading]);
+
   return (
     <div
       className="startup-splash fixed inset-0 z-floating grid place-items-center bg-surface"
-      data-loading={loading}
       aria-hidden={!loading}
     >
       <progress className="sr-only" aria-label={`Loading ${SITE_NAME}`} />

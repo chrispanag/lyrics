@@ -767,12 +767,10 @@ html.reader-panes {
     opacity 180ms ease-out,
     visibility 180ms;
 
-  @media (scripting: enabled) {
-    &[data-loading="true"] {
-      visibility: visible;
-      opacity: 1;
-      animation: startup-timeout 0s 5s forwards;
-    }
+  [data-starting] & {
+    visibility: visible;
+    opacity: 1;
+    animation: startup-timeout 0s 5s forwards;
   }
 }
 
@@ -821,7 +819,7 @@ html.reader-panes {
     }
 
     /* Hold the current frame through the fade instead of snapping back. */
-    &[data-loading="false"] :is(svg, .startup-wave > span) {
+    html:not([data-starting]) & :is(svg, .startup-wave > span) {
       animation-play-state: paused;
     }
   }
