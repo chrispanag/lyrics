@@ -241,6 +241,11 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter) ([]Song, int, err
 	}
 
 	join, order := ordering(f.Sort)
+	// Some system collations put single words before all multi-word Greek
+	// titles. Sort the normalized archive keys consistently before paginating.
+	if f.Sort == SortTitle && f.YearFrom != nil && f.YearTo != nil {
+		order = `app_norm(s.title) COLLATE "C" ASC, s.id ASC`
+	}
 	query := fmt.Sprintf(`
 		SELECT %s
 		FROM songs s
