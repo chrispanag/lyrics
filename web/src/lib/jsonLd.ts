@@ -1,3 +1,4 @@
+import { alternativeTitle } from "./alternativeTitle";
 import { groupCredits } from "./credits";
 import { listHref, songHref } from "./listContext";
 import { SITE_NAME, SITE_ORIGIN, SITE_SUMMARY } from "./site";
@@ -66,6 +67,7 @@ export function songJsonLd(song: Song, url: string): string {
     "@context": "https://schema.org",
     "@type": "MusicComposition",
     name: song.title,
+    alternateName: alternativeTitle(song),
     url,
     inLanguage: song.language,
     composer: composer.length > 0 ? composer : undefined,

@@ -1,3 +1,4 @@
+import { alternativeTitle } from "./alternativeTitle";
 import { type CatalogView, catalogName } from "./browse";
 import { groupCredits, songByline, songPerformers } from "./credits";
 import { SITE_NAME } from "./site";
@@ -45,18 +46,29 @@ function greekSongCount(count = 0) {
   return count === 1 ? "1 τραγούδι" : `${count} τραγούδια`;
 }
 
-/** Keep the title short. For songs without a performer, use a credited writer. */
+// Editorial budget before the site name. Keep the primary title and credits intact.
+const TITLE_WITH_ALIAS_LIMIT = 65;
+
 export function songPreviewTitle(song: Song) {
-  if (song.language !== "el") return song.title;
-  const name = songPerformers(song)[0]?.name ?? groupCredits(song.credits)[0]?.[1][0]?.name;
-  const title = name ? `${song.title} – ${name}` : song.title;
-  return song.lyrics?.trim() ? `${title} | Στίχοι` : title;
+  const greek = song.language === "el";
+  const name = greek
+    ? (songPerformers(song)[0]?.name ?? groupCredits(song.credits)[0]?.[1][0]?.name)
+    : undefined;
+  const suffix = `${name ? ` – ${name}` : ""}${greek && song.lyrics?.trim() ? " | Στίχοι" : ""}`;
+  const alt = alternativeTitle(song);
+  if (alt) {
+    const expanded = `${song.title} (${alt})${suffix}`;
+    if (expanded.length <= TITLE_WITH_ALIAS_LIMIT) return expanded;
+  }
+  return song.title + suffix;
 }
 
 export function songPreviewDescription(song: Song) {
+  const alt = alternativeTitle(song);
   if (song.language !== "el") {
     const byline = songByline(song);
-    return byline ? `Lyrics to “${song.title}” — ${byline}.` : `Lyrics to “${song.title}”.`;
+    const title = alt ? `“${song.title}” (also known as “${alt}”)` : `“${song.title}”`;
+    return `Lyrics to ${title}${byline ? ` — ${byline}` : ""}.`;
   }
 
   const year = song.release_year ? ` (${song.release_year})` : "";
@@ -74,7 +86,8 @@ export function songPreviewDescription(song: Song) {
     for (const { name } of people) add(name, roles[role]);
   }
   const names = Array.from(credits, ([name, labels]) => `${name} (${labels.join(", ")})`);
-  return `${lead} «${song.title}»${year}.${names.length ? ` ${names.join(" · ")}.` : ""}`;
+  const title = alt ? `«${song.title}» ή «${alt}»` : `«${song.title}»`;
+  return `${lead} ${title}${year}.${names.length ? ` ${names.join(" · ")}.` : ""}`;
 }
 
 function greek(page: number, title: string, description: string) {
