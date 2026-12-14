@@ -7,6 +7,7 @@ import { shouldRetry } from "@/api/client";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { NextNavigation } from "@/lib/nextNavigation";
 import { VerificationGate } from "@/routes/guards";
+import { StartupSplash } from "./StartupSplash";
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -37,6 +38,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <NextNavigation>
         {/* Inside the query client: it invalidates caches on sign-in/out. */}
         <AuthProvider>
+          <StartupSplash />
           <VerificationGate>{children}</VerificationGate>
         </AuthProvider>
       </NextNavigation>
