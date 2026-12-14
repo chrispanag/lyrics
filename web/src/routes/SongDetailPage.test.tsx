@@ -363,6 +363,51 @@ describe("SongDetailPage popularity", () => {
 });
 
 describe("SongDetailPage", () => {
+  it("groups a shared credit and links directly to the songs", async () => {
+    const a = {
+      title: "One",
+      slug: "one",
+      match: "composer" as const,
+      name: "Writer",
+      release_year: 1960,
+      language: "en",
+    };
+    server.use(
+      http.get(`${API}/api/v1/songs/:id`, () =>
+        HttpResponse.json(
+          makeSong({ related: [a, { ...a, title: "Two", slug: "two", release_year: null }] }),
+        ),
+      ),
+    );
+    renderDetail();
+    const section = within(await screen.findByRole("region", { name: "Related songs" }));
+    expect(section.getByText("Music by Writer")).toBeVisible();
+    expect(section.getByRole("link", { name: "One, 1960" })).toHaveAttribute("href", "/songs/one");
+    expect(section.getByRole("link", { name: "Two" })).toHaveAttribute("href", "/songs/two");
+  });
+  it("shows a separate connection for different matches", async () => {
+    const a = {
+      title: "One",
+      slug: "one",
+      match: "genre" as const,
+      name: "Folk",
+      release_year: null,
+      language: "en",
+    };
+    server.use(
+      http.get(`${API}/api/v1/songs/:id`, () =>
+        HttpResponse.json(
+          makeSong({
+            related: [a, { ...a, title: "Two", slug: "two", match: "performer", name: "Singer" }],
+          }),
+        ),
+      ),
+    );
+    renderDetail();
+    const section = within(await screen.findByRole("region", { name: "Related songs" }));
+    expect(section.getByRole("link", { name: /More in Folk/ })).toBeVisible();
+    expect(section.getByRole("link", { name: /Performed by Singer/ })).toBeVisible();
+  });
   // Next merges every active segment's params, and the list kept beside the
   // song is one: a param named like the song's would carry the list's id.
   it("reads the song from the address, whatever the params hold", async () => {
@@ -388,6 +433,7 @@ describe("SongDetailPage", () => {
     expect(await screen.findByRole("heading", { name: "Θάλασσα Πλατιά" })).toBeInTheDocument();
     expect(screen.getByText("Μίκης Θεοδωράκης")).toBeInTheDocument();
     expect(screen.getByText(/Στης θάλασσας τα βάθη/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Related songs" })).toBeNull();
   });
 
   // The list is beside the lyrics on a wide screen, so Back leaves. The bar

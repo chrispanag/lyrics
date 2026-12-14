@@ -84,3 +84,12 @@ test("browse a genre and reach its artists and songs without JavaScript", async 
   await page.locator('a[href^="/songs/"]').first().click();
   await expect(page.locator('a[href="/genres/rempetiko"]')).toBeVisible();
 });
+
+test("related songs link directly to lyrics without JavaScript", async ({ page }) => {
+  await page.goto("/songs/thalassa-platia");
+  const related = page.getByRole("region", { name: "Related songs" });
+  const link = related.getByRole("link", { name: /Το Τραγούδι της Αγάπης/ });
+  await expect(link).toHaveAttribute("href", "/songs/to-tragoydi-tis-agapis");
+  await link.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Το Τραγούδι της Αγάπης");
+});

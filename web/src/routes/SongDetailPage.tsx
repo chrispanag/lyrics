@@ -43,6 +43,7 @@ import { recordingCount, songCount } from "@/lib/format";
 import { Link, useRouter } from "@/lib/navigation";
 import { stickyBarClasses, useStickyBar } from "@/components/stickyBar";
 import { FirstRecordingBadge, RecordingNotes, RecordingsSheet } from "@/components/RecordingsSheet";
+import { RelatedSongs } from "@/components/RelatedSongs";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 
 /**
@@ -313,6 +314,7 @@ function SongArticle() {
 
             {song?.notes && <SongNotes notes={song.notes} />}
             {position && <ListPageTurn position={position} />}
+            {fullSong?.related && <RelatedSongs songs={fullSong.related} />}
           </div>
         </div>
 
