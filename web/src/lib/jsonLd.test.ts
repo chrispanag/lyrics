@@ -27,6 +27,7 @@ describe("songJsonLd", () => {
   it("leaves no character in the script body that could close it", () => {
     const song = makeSong({
       title: "</script><img src=x onerror=alert(1)>",
+      alt_title: "</script>Other title",
       lyrics: "first line\n</SCRIPT >\n<!--\nlast line",
     });
 
@@ -38,6 +39,7 @@ describe("songJsonLd", () => {
     // A JSON escape, not a mangling: the text round-trips.
     expect(parsed(song, ADDRESS).lyrics.text).toBe(song.lyrics);
     expect(parsed(song, ADDRESS).name).toBe(song.title);
+    expect(parsed(song, ADDRESS).alternateName).toBe(song.alt_title);
   });
 
   it("describes the work, its address and its language", () => {

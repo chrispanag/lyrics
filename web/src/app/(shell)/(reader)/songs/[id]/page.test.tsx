@@ -87,6 +87,54 @@ describe("a song's server-rendered document", () => {
     expect(metadata.openGraph?.images).toBeDefined();
   });
 
+  it("publishes the alternative name without changing the address or heading", async () => {
+    server.use(servingSong(makeSong({ alt_title: "  Thalassa   Platia  " })));
+    const metadata = await generateMetadata(props(SLUG));
+    const title = "Θάλασσα Πλατιά (Thalassa Platia) – Μίκης Θεοδωράκης | Στίχοι";
+    expect(metadata.openGraph?.title).toBe(title);
+    expect(metadata.description).toContain("«Θάλασσα Πλατιά» ή «Thalassa Platia» (1964)");
+    expect(metadata.openGraph?.description).toBe(metadata.description);
+    expect(metadata.alternates?.canonical).toBe(`/songs/${SLUG}`);
+    const tree = await SongPage(props(SLUG));
+    expect(structuredData(tree)).toContain('"alternateName":"Thalassa Platia"');
+    const html = renderToString(
+      <TestProviders route={`/songs/${SLUG}`}>
+        <RouteParams params={{ id: SLUG }}>{tree}</RouteParams>
+      </TestProviders>,
+    );
+    expect(html).toContain(`<title>${title} — Songfolio</title>`);
+    expect(html).toMatch(/<h1[^>]*>Θάλασσα Πλατιά<\/h1>/);
+  });
+
+  it("keeps a longer alias in the description and composition without losing artist credits", async () => {
+    const alt = "Μια άλλη ονομασία με πολλές λέξεις";
+    server.use(servingSong(makeSong({ alt_title: alt })));
+    const meta = await generateMetadata(props(SLUG));
+    expect(meta.openGraph?.title).toBe("Θάλασσα Πλατιά – Μίκης Θεοδωράκης | Στίχοι");
+    expect(meta.description).toContain(alt);
+    expect(structuredData(await SongPage(props(SLUG)))).toContain(alt);
+  });
+
+  it.each([" ", " ΘΑΛΑΣΣΑ   ΠΛΑΤΙΑ! ", "..."])(
+    "ignores an empty or redundant alias %s",
+    async (alt_title) => {
+      server.use(servingSong(makeSong({ alt_title })));
+      const meta = await generateMetadata(props(SLUG));
+      expect(meta.openGraph?.title).toBe("Θάλασσα Πλατιά – Μίκης Θεοδωράκης | Στίχοι");
+      expect(meta.description).not.toContain(" ή ");
+      expect(structuredData(await SongPage(props(SLUG)))).not.toContain("alternateName");
+    },
+  );
+
+  it("uses English wording for English titles", async () => {
+    server.use(
+      servingSong(makeSong({ title: "Sea", language: "en", alt_title: "The Sea", credits: [] })),
+    );
+    const meta = await generateMetadata(props(SLUG));
+    expect(meta.openGraph?.title).toBe("Sea (The Sea)");
+    expect(meta.description).toBe("Lyrics to “Sea” (also known as “The Sea”).");
+  });
+
   it("leads with the first recording and groups a person's roles", async () => {
     server.use(
       servingSong(
