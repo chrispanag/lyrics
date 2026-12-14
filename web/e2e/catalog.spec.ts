@@ -114,3 +114,13 @@ test("related links sit low on short pages and clear the lyrics on small screens
   expect((await heading.boundingBox())?.y).toBeGreaterThanOrEqual(lyrics.y + lyrics.height + 40);
   await expect(heading).not.toBeInViewport();
 });
+
+test("release archives connect catalog, year and lyrics without JavaScript", async ({ page }) => {
+  await page.goto("/catalog");
+  await page.locator('a[href="/decades/1970"]').click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("1970");
+  await page.locator('a[href="/years/1971"]').click();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/years\/1971$/);
+  await page.locator('a[href="/songs/thalassa-platia"]').click();
+  await expect(page.locator('a[href="/years/1971"]')).toBeVisible();
+});

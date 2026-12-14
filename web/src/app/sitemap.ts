@@ -1,3 +1,4 @@
+import { optionalDecades } from "@/api/releaseYears";
 import type { MetadataRoute } from "next";
 
 import { apiFetch, guestRead } from "@/api/client";
@@ -20,24 +21,29 @@ type Entry = MetadataRoute.Sitemap[number];
  * The catalog's address, every genre's and every person's catalog page, every
  * song's and every public list's, or the static routes alone.
  *
- * All or nothing, across every read: a sitemap missing half the songs, or
+ * All or nothing for the core collections: a sitemap missing half the songs, or
  * every list, looks exactly like a smaller catalog. The cause is logged, since
  * nothing else reports it.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const home = { url: `${SITE_ORIGIN}/` };
   try {
-    const [genres, people, songs, lists] = await Promise.all([
+    const [genres, people, songs, lists, decades] = await Promise.all([
       genreEntries(),
       guestPages<CreditedPerson>("/api/v1/credited-people"),
       guestPages<SongAddress>("/api/v1/song-addresses"),
       guestPages<PublicList>("/api/v1/public-lists"),
+      optionalDecades(),
     ]);
     return [
       home,
       { url: `${SITE_ORIGIN}/catalog` },
       ...(people.length ? [{ url: `${SITE_ORIGIN}/people` }] : []),
       ...genres,
+      ...decades.flatMap(({ start, years }) => [
+        { url: `${SITE_ORIGIN}/decades/${start}` },
+        ...years.map(({ year }) => ({ url: `${SITE_ORIGIN}/years/${year}` })),
+      ]),
       ...people.map(personEntry),
       ...songs.map(songEntry),
       ...lists.map(listEntry),

@@ -802,3 +802,19 @@ func replaceRecordings(ctx context.Context, tx pgx.Tx, songID uuid.UUID, recordi
 func (s *Store) DeleteSong(ctx context.Context, id uuid.UUID) error {
 	return s.execExpectingRow(ctx, "delete song", `DELETE FROM songs WHERE id = $1`, id)
 }
+
+// ReleaseYearCount groups songs by their primary recording, just as the year filters do.
+type ReleaseYearCount struct {
+	Year      int `json:"year"`
+	SongCount int `json:"song_count"`
+}
+
+// ReleaseYears returns populated release years in chronological order.
+func (s *Store) ReleaseYears(ctx context.Context) ([]ReleaseYearCount, error) {
+	return queryAll(ctx, s, "release years", `
+ SELECT release_year, count(*) FROM songs
+ WHERE release_year IS NOT NULL GROUP BY release_year ORDER BY release_year`,
+		func(row pgx.Row, result *ReleaseYearCount) error {
+			return row.Scan(&result.Year, &result.SongCount)
+		})
+}

@@ -583,3 +583,12 @@ func (s *Server) handleDeleteSong(w http.ResponseWriter, r *http.Request) error 
 	httpx.NoContent(w)
 	return nil
 }
+
+func (s *Server) handleReleaseYears(w http.ResponseWriter, r *http.Request) error {
+	years, err := s.store.ReleaseYears(r.Context())
+	if err != nil {
+		return storeError(err, "Release years")
+	}
+	httpx.JSON(w, http.StatusOK, httpx.NewListResponse(years, len(years), len(years), 0))
+	return nil
+}

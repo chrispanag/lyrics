@@ -37,6 +37,7 @@ const video = {
   notes: nullableText,
 };
 const schemas = {
+  ReleaseYear: object({ year: integer, song_count: integer }, ["year", "song_count"]),
   Person: object({ ...named, slug: text }, ["id", "name"]),
   GenreArtist: object({ id: uuid, name: text, slug: text, song_count: integer }, [
     "id",
@@ -163,6 +164,11 @@ function read(
 }
 const owner = { bearerAuth: [] };
 const paths = {
+  "/release-years": read(
+    "listReleaseYears",
+    "List populated primary release years and song counts, earliest first.",
+    page("ReleaseYear"),
+  ),
   "/songs": read(
     "searchSongs",
     "Find songs by title, lyrics, credits or filters. Results omit full lyrics.",
