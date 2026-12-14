@@ -3,6 +3,7 @@ import { HttpResponse, delay, http } from "msw";
 import { expect } from "storybook/test";
 import { phoneGlobals, phoneParameters } from "@/test/viewport";
 
+import { HomeIntro } from "@/components/HomeIntro";
 import { BrowsePage } from "./BrowsePage";
 import type { Song } from "@/lib/types";
 import { catalogGenres, catalogSongs } from "@/test/catalog";
@@ -40,15 +41,20 @@ export const Catalog: Story = {
 };
 
 /**
- * The plain catalog on a phone opens on its title page: the site's name in
- * the titles' serif, above the search.
+ * The plain catalog on a phone opens on its title page: the heading above the search.
  */
 export const PhoneTitlePage: Story = {
+  render: () => (
+    <>
+      <HomeIntro fallback={null} />
+      <BrowsePage />
+    </>
+  ),
   parameters: phoneParameters,
   globals: phoneGlobals,
   play: async ({ canvas }) => {
     await canvas.findByText("Φραγκοσυριανή");
-    const name = canvas.getByText("Songfolio");
+    const name = canvas.getByRole("heading", { level: 1 });
     await expect(name).toBeVisible();
     await expect(name.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       canvas.getByRole("searchbox").getBoundingClientRect().top,

@@ -3,6 +3,8 @@ import { groupCredits, songByline, songPerformers } from "./credits";
 import { SITE_NAME } from "./site";
 import type { Genre, Person, Song } from "./types";
 
+export const HOME_TITLE = "Στίχοι ελληνικών τραγουδιών";
+
 /** Shared by the document's PageTitle and the server's Open Graph tags. */
 export function catalogPreview(
   view: CatalogView,
@@ -20,7 +22,7 @@ export function catalogPreview(
   if (!language) {
     if (subject === "catalog") {
       return greek(
-        "Στίχοι ελληνικών τραγουδιών",
+        HOME_TITLE,
         "Βρείτε στίχους ελληνικών τραγουδιών με βάση τον τίτλο, τον καλλιτέχνη ή μια φράση. Ανακαλύψτε τραγούδια ανά μουσικό είδος.",
       );
     }

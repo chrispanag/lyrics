@@ -105,6 +105,10 @@ export interface CatalogView {
   filters: SongFilters;
 }
 
+export function isCatalogHome(view: CatalogView) {
+  return view.subject === "catalog" && !view.language && view.page === 1;
+}
+
 /** The catalog view an address asks for. */
 export function catalogView(params: SearchReader): CatalogView {
   // The catalog route rejects invalid pages. On song routes the side pane

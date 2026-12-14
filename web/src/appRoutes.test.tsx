@@ -79,11 +79,33 @@ describe("Reaching the navigation from every screen", () => {
     expect(screen.queryByRole("link", { name: "Songfolio" })).not.toBeInTheDocument();
   });
 
-  it("puts the catalog beside the lyrics, and an empty pane where no song is open", async () => {
+  it.each(["/?q=love", "/?language=el", "/?page=2"])(
+    "keeps the catalog heading before the empty reading pane at %s",
+    async (route) => {
+      renderWithProviders(<TestApp />, { route });
+      const heading = await screen.findByRole("heading", { level: 1 });
+      const prompt = screen.getByRole("heading", { name: "Select a song" });
+      expect(heading.compareDocumentPosition(prompt)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    },
+  );
+
+  it("introduces the catalog before a song is open and keeps one main heading", async () => {
     const { unmount } = renderWithProviders(<TestApp />, { route: "/" });
 
     expect(await screen.findByRole("searchbox", { name: /search songs/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Select a song" })).toBeInTheDocument();
+    const intro = screen.getByRole("heading", { level: 1 });
+    expect(intro.compareDocumentPosition(screen.getByRole("searchbox"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(intro.closest("[data-home-intro]")).toHaveAttribute("data-masthead-showing");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Στίχοι ελληνικών τραγουδιών",
+    );
+    expect(screen.getByRole("link", { name: "Explore the catalog" })).toHaveAttribute(
+      "href",
+      "/catalog",
+    );
     unmount();
 
     splitPanes();

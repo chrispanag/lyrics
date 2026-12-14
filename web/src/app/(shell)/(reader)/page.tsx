@@ -1,3 +1,4 @@
+import { HomeIntro } from "@/components/HomeIntro";
 import { linkClasses } from "@/components/textStyles";
 import { EmptyReadingPane } from "./readingPane";
 export { generateMetadata } from "./catalogPage";
@@ -6,9 +7,9 @@ export { generateMetadata } from "./catalogPage";
 // and phone layouts clear of secondary navigation.
 export default function CatalogHome() {
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <EmptyReadingPane />
-      <footer className="absolute inset-x-0 bottom-4 flex justify-center gap-5 text-xs [@media(max-height:28rem)]:hidden">
+    <div className="flex min-h-0 flex-1 flex-col @3xl/app:overflow-y-auto">
+      <HomeIntro fallback={<EmptyReadingPane />} />
+      <footer className="hidden justify-center gap-5 py-4 text-xs @3xl/app:flex">
         <a className={linkClasses("quiet")} href="/about">
           About
         </a>

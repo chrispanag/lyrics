@@ -25,7 +25,10 @@ test("catalog links reach the songs, genres and credited people without JavaScri
       .evaluateAll((anchors) => anchors.map((anchor) => anchor.getAttribute("href") ?? "").sort());
 
   await page.goto("/");
-  await page.locator('a[href="/catalog"]:visible').click();
+  const heading = page.getByRole("heading", { level: 1 });
+  await expect(heading).toBeVisible();
+  await expect(heading).toHaveText("Στίχοι ελληνικών τραγουδιών");
+  await page.getByRole("link", { name: "Catalog", exact: true }).click();
   await page.waitForURL("/catalog");
   expect(await links("/?genre_slug=")).toEqual(expected("/?genre_slug="));
   await page.locator('a[href="/people"]').click();
