@@ -82,7 +82,23 @@ const schemas = {
     },
     ["id", "title", "slug", "language", "credits", "genres", "recordings"],
   ),
-  SongDetail: { allOf: [ref("Song"), object({ lyrics: text })] },
+  RelatedSong: object(
+    {
+      slug: text,
+      title: text,
+      language: text,
+      release_year: video.release_year,
+      match: { ...text, enum: ["composer", "performer", "lyricist", "genre"] },
+      name: text,
+    },
+    ["slug", "title", "language", "release_year", "match", "name"],
+  ),
+  SongDetail: {
+    allOf: [
+      ref("Song"),
+      object({ lyrics: text, related: { ...array(ref("RelatedSong")), maxItems: 6 } }),
+    ],
+  },
   List: object(
     {
       id: uuid,

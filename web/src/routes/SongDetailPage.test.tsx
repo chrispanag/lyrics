@@ -363,6 +363,60 @@ describe("SongDetailPage popularity", () => {
 });
 
 describe("SongDetailPage", () => {
+  it("links directly to songs using only their titles", async () => {
+    const a = {
+      title: "One",
+      slug: "one",
+      match: "composer" as const,
+      name: "Writer",
+      release_year: 1960,
+      language: "en",
+    };
+    server.use(
+      http.get(`${API}/api/v1/songs/:id`, () =>
+        HttpResponse.json(
+          makeSong({ related: [a, { ...a, title: "Two", slug: "two", release_year: null }] }),
+        ),
+      ),
+    );
+    renderDetail();
+    const section = within(await screen.findByRole("region", { name: "Related songs" }));
+    expect(section.queryByText(/Writer|1960/)).toBeNull();
+    expect(section.getByRole("link", { name: "One" })).toHaveAttribute("href", "/songs/one");
+    expect(section.getByRole("link", { name: "Two" })).toHaveAttribute("href", "/songs/two");
+  });
+  it("keeps only the first three related songs in ranking order", async () => {
+    const a = {
+      title: "One",
+      slug: "one",
+      match: "genre" as const,
+      name: "Folk",
+      release_year: null,
+      language: "en",
+    };
+    server.use(
+      http.get(`${API}/api/v1/songs/:id`, () =>
+        HttpResponse.json(
+          makeSong({
+            related: [
+              a,
+              { ...a, title: "Two", slug: "two", match: "performer", name: "Singer" },
+              { ...a, title: "Three", slug: "three" },
+              { ...a, title: "Four", slug: "four" },
+            ],
+          }),
+        ),
+      ),
+    );
+    renderDetail();
+    const section = within(await screen.findByRole("region", { name: "Related songs" }));
+    expect(section.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "One",
+      "Two",
+      "Three",
+    ]);
+    expect(section.getAllByText("·")).toHaveLength(2);
+  });
   // Next merges every active segment's params, and the list kept beside the
   // song is one: a param named like the song's would carry the list's id.
   it("reads the song from the address, whatever the params hold", async () => {
@@ -388,6 +442,7 @@ describe("SongDetailPage", () => {
     expect(await screen.findByRole("heading", { name: "Θάλασσα Πλατιά" })).toBeInTheDocument();
     expect(screen.getByText("Μίκης Θεοδωράκης")).toBeInTheDocument();
     expect(screen.getByText(/Στης θάλασσας τα βάθη/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Related songs" })).toBeNull();
   });
 
   // The list is beside the lyrics on a wide screen, so Back leaves. The bar

@@ -127,7 +127,18 @@ export interface Recording {
   performers: RecordingPerformer[];
 }
 
+export interface RelatedSong {
+  slug: string;
+  title: string;
+  language: string;
+  release_year: number | null;
+  match: CreditRole | "performer" | "genre";
+  name: string;
+}
+
 export interface Song {
+  /** Optional on detail reads only, in recommendation order. */
+  related?: RelatedSong[];
   id: string;
   title: string;
   /**

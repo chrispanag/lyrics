@@ -2,7 +2,9 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -477,7 +479,17 @@ func (s *Server) handleGetSong(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	httpx.JSON(w, http.StatusOK, song)
+	// Keep recommendations optional and off listing, write and preflight reads.
+	ctx, cancel := context.WithTimeout(r.Context(), 250*time.Millisecond)
+	defer cancel()
+	related, err := s.store.RelatedSongs(ctx, song.ID)
+	if err != nil && r.Context().Err() == nil {
+		slog.Warn("related songs unavailable", "song", song.ID, "error", err)
+	}
+	httpx.JSON(w, http.StatusOK, struct {
+		*store.Song
+		Related []store.RelatedSong `json:"related,omitempty"`
+	}{song, related})
 	return nil
 }
 
