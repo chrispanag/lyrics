@@ -91,11 +91,24 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
     };
   }, []);
 
-  return (
+  // Keep the catalog mounted in the same slot when opening a song. Only the
+  // homepage introduction comes before the list in reading order.
+  const home = pathname === "/";
+  const readingPane = (
     <div
-      ref={frame}
-      className={cn(FRAME, pathname === "/" && "@max-3xl/app:flex @max-3xl/app:flex-col")}
+      className={cn(
+        SHEET,
+        "@3xl/app:min-w-0 @3xl/app:flex-1",
+        home ? "@3xl/app:order-last" : !onSong && "@max-3xl/app:hidden",
+      )}
     >
+      {children}
+    </div>
+  );
+
+  return (
+    <div ref={frame} className={FRAME}>
+      {home && readingPane}
       <section
         aria-label="Songs"
         className={cn(
@@ -108,18 +121,7 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
           <SongOpenContext value={onSong}>{catalog}</SongOpenContext>
         </CatalogPaneContext>
       </section>
-      <div
-        className={cn(
-          // A column the song fills, so the empty state can center in it and
-          // the lyrics can scroll under the tools.
-          SHEET,
-          "@3xl/app:min-w-0 @3xl/app:flex-1",
-          // On phones the homepage introduction sits above the search.
-          pathname === "/" ? "@max-3xl/app:order-first" : !onSong && "@max-3xl/app:hidden",
-        )}
-      >
-        {children}
-      </div>
+      {!home && readingPane}
     </div>
   );
 }
@@ -176,7 +178,7 @@ export function ReaderPane({
  * top rests: on screen, the header is below the top. While it is, the
  * masthead carries `data-masthead-showing`.
  */
-function Masthead({ children }: { children: ReactNode }) {
+export function Masthead({ children, home = false }: { children: ReactNode; home?: boolean }) {
   const masthead = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -200,7 +202,11 @@ function Masthead({ children }: { children: ReactNode }) {
     <div
       ref={masthead}
       data-masthead-showing=""
-      className="relative pt-safe -mb-[env(safe-area-inset-top)] @3xl/app:hidden"
+      data-home-intro={home ? "" : undefined}
+      className={cn(
+        "relative pt-safe -mb-[env(safe-area-inset-top)]",
+        home ? "@3xl/app:my-auto" : "@3xl/app:hidden",
+      )}
     >
       <div className={cn("mx-auto px-4", contentWidth)}>{children}</div>
       <div

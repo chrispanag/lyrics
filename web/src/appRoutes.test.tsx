@@ -83,6 +83,11 @@ describe("Reaching the navigation from every screen", () => {
     const { unmount } = renderWithProviders(<TestApp />, { route: "/" });
 
     expect(await screen.findByRole("searchbox", { name: /search songs/i })).toBeInTheDocument();
+    const intro = screen.getByRole("heading", { level: 1 });
+    expect(intro.compareDocumentPosition(screen.getByRole("searchbox"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(intro.closest("[data-home-intro]")).toHaveAttribute("data-masthead-showing");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Στίχοι ελληνικών τραγουδιών",

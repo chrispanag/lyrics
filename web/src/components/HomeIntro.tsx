@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import { Masthead } from "@/components/ReaderSplit";
 import { Wordmark } from "@/components/Wordmark";
 import { titleFace } from "@/components/textStyles";
 import { catalogView, isCatalogHome } from "@/lib/browse";
@@ -14,9 +15,9 @@ export function HomeIntro({ fallback }: { fallback: React.ReactNode }) {
     return <div className="hidden @3xl/app:flex @3xl/app:flex-1">{fallback}</div>;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pt-safe @3xl/app:my-auto">
+    <Masthead home>
       <HomeCopy heading />
-    </div>
+    </Masthead>
   );
 }
 
