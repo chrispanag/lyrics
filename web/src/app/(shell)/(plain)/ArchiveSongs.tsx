@@ -10,10 +10,18 @@ type Props = {
   page: number;
   base: string;
   order: string;
+  showYear?: boolean;
   subtitle: (song: Song) => string;
 };
 
-export function ArchiveSongs({ songs: { data, meta }, page, base, order, subtitle }: Props) {
+export function ArchiveSongs({
+  songs: { data, meta },
+  page,
+  base,
+  order,
+  showYear = true,
+  subtitle,
+}: Props) {
   return (
     <>
       <div className="flex items-baseline justify-between border-b border-line pb-3">
@@ -33,7 +41,7 @@ export function ArchiveSongs({ songs: { data, meta }, page, base, order, subtitl
                 </h3>
                 <p className="mt-1 text-sm text-fg-muted">{subtitle(song)}</p>
               </div>
-              {song.release_year && (
+              {showYear && song.release_year && (
                 <span className="text-sm text-fg-muted tabular-nums">{song.release_year}</span>
               )}
               <ChevronRight className="size-4 shrink-0 text-fg-muted" aria-hidden />

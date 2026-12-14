@@ -585,7 +585,13 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
             <PersonLinks people={names} />
           </Fact>
         ))}
-        {year && <Fact label="Year">{year}</Fact>}
+        {year && (
+          <Fact label="Year">
+            <Link href={`/years/${year}`} prefetch={false} className={linkClasses("muted")}>
+              {year}
+            </Link>
+          </Fact>
+        )}
       </FactList>
 
       {onlyRecording ? (

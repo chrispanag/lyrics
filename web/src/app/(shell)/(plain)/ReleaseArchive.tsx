@@ -1,0 +1,122 @@
+import { ArrowLeft } from "lucide-react";
+import { notFound, permanentRedirect } from "next/navigation";
+import { apiFetch, guestRead, toQuery } from "@/api/client";
+import { releaseDecades } from "@/api/releaseYears";
+import { Page } from "@/components/Page";
+import { PageTitle } from "@/components/PageTitle";
+import { linkClasses, titleFace } from "@/components/textStyles";
+import { catalogPageHref, catalogPageNumber, PAGE_SIZE } from "@/lib/browse";
+import { cn } from "@/lib/cn";
+import { songByline } from "@/lib/credits";
+import { songCount } from "@/lib/format";
+import { type NextSearchParams, searchFrom } from "@/lib/listContext";
+import { OG_BASE } from "@/lib/site";
+import type { ListResponse, Song } from "@/lib/types";
+import { ArchiveSongs } from "./ArchiveSongs";
+
+type Period = "years" | "decades";
+export type ReleaseProps = {
+  params: Promise<{ year: string }>;
+  searchParams: Promise<NextSearchParams>;
+};
+
+async function archive(period: Period, { params, searchParams }: ReleaseProps) {
+  const { year: raw } = await params;
+  const year = Number(raw);
+  const single = period === "years";
+  const query = searchFrom(await searchParams);
+  const page = catalogPageNumber(query);
+  if (
+    !/^[1-9]\d{3}$/.test(raw) ||
+    (!single && year % 10 !== 0) ||
+    !page ||
+    query.getAll("page").length > 1
+  )
+    notFound();
+  const decades = await releaseDecades();
+  const decade = decades.find((d) => d.start === Math.floor(year / 10) * 10);
+  if (!decade) notFound();
+  const count = single ? decade.years.find((item) => item.year === year)?.song_count : decade.total;
+  if (!count || (page - 1) * PAGE_SIZE >= count) notFound();
+  const base = `/${period}/${year}`;
+  if (query.get("page") === "1") permanentRedirect(base);
+  const heading = single ? `Τραγούδια του ${year}` : `Τραγούδια της δεκαετίας του ${year}`;
+  const title = `${heading} – Στίχοι${page > 1 ? ` – Σελίδα ${page}` : ""}`;
+  return { base, page, decade, year, single, count, heading, title };
+}
+
+export async function releaseMetadata(period: Period, props: ReleaseProps) {
+  const { base, page, year, single, title, count } = await archive(period, props);
+  const canonical = catalogPageHref(base, page);
+  const when = single ? `το ${year}` : `από το ${year} έως το ${year + 9}`;
+  const description = `${page > 1 ? `Σελίδα ${page}. ` : ""}${count === 1 ? "1 τραγούδι που κυκλοφόρησε" : `${count} τραγούδια που κυκλοφόρησαν`} ${when}. Βρείτε στίχους, ερμηνευτές και δημιουργούς.`;
+  return {
+    description,
+    alternates: { canonical },
+    openGraph: { ...OG_BASE, title, description, locale: "el_GR", type: "website", url: canonical },
+  };
+}
+
+export async function ReleaseArchive(period: Period, props: ReleaseProps) {
+  const { base, page, decade, year, single, title, heading } = await archive(period, props);
+  const query = toQuery({
+    year_from: year,
+    year_to: single ? year : year + 9,
+    sort: "title",
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+  });
+  const songs = await apiFetch<ListResponse<Song>>(`/api/v1/songs${query}`, guestRead());
+  if (!songs.data.length) notFound();
+  return (
+    <Page width="content">
+      <PageTitle name={title} />
+      <a
+        href={single ? `/decades/${decade.start}` : "/catalog#decades"}
+        className={linkClasses("muted", "inline-flex items-center gap-2 py-2 text-sm")}
+      >
+        <ArrowLeft aria-hidden className="size-4" />
+        {single ? `${decade.start}s` : "Catalog"}
+      </a>
+      <header className="mt-7 mb-6">
+        <h1 lang="el" className={cn(titleFace, "text-3xl sm:text-4xl")}>
+          {heading}
+        </h1>
+        <p className="mt-2 text-fg-muted">{songCount(songs.meta.total)}</p>
+      </header>
+      <nav aria-label="Release years" className="mb-9 grid grid-cols-5 gap-1.5 sm:gap-2">
+        {decade.years.map((item) => {
+          const active = single && item.year === year;
+          return (
+            <a
+              key={item.year}
+              href={`/years/${item.year}`}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-11 flex-col items-center justify-center rounded-control border py-1 text-sm tabular-nums sm:flex-row sm:gap-3",
+                active
+                  ? "border-transparent bg-accent-subtle text-fg-accent-subtle"
+                  : "border-line hover:bg-subtle",
+              )}
+            >
+              <span className="font-medium">{item.year}</span>
+              <span className={cn("text-xs", !active && "text-fg-muted")}>
+                <span className="sr-only">, </span>
+                {item.song_count}
+                <span className="sr-only">{item.song_count === 1 ? " song" : " songs"}</span>
+              </span>
+            </a>
+          );
+        })}
+      </nav>
+      <ArchiveSongs
+        songs={songs}
+        page={page}
+        base={base}
+        order="Alphabetical"
+        subtitle={songByline}
+        showYear={!single}
+      />
+    </Page>
+  );
+}

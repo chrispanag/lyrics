@@ -82,6 +82,31 @@ const { song_count: _, ...unsung } = makeGenre({ id: "genre-3", name: "Κενό"
 beforeEach(() => server.use(publicListsOf(0), creditedPeopleOf(0), genresOf([])));
 
 describe("sitemap", () => {
+  it("lists one archive per populated decade and year", async () => {
+    server.use(
+      catalogOf(0),
+      http.get(`${API}/api/v1/release-years`, () =>
+        HttpResponse.json(
+          list([
+            { year: 1958, song_count: 1 },
+            { year: 1959, song_count: 3 },
+            { year: 1960, song_count: 2 },
+          ]),
+        ),
+      ),
+    );
+    expect((await sitemap()).map((entry) => entry.url)).toEqual(
+      [
+        "/",
+        "/catalog",
+        "/decades/1950",
+        "/years/1958",
+        "/years/1959",
+        "/decades/1960",
+        "/years/1960",
+      ].map((path) => ORIGIN + path),
+    );
+  });
   it("lists the catalog, each genre's and person's page, every song and every public list", async () => {
     server.use(catalogOf(1), publicListsOf(1), creditedPeopleOf(1), genresOf([rempetiko, unsung]));
 
