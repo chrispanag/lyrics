@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { HttpResponse, http } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { API, list, makeGenre, makePerson, makeSong } from "@/test/handlers";
 import { server } from "@/test/server";
 import GenrePage, { generateMetadata } from "./page";
+
+vi.mock("@/auth/useAuth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
 
 const props = (page?: string | string[], slug = "rempetiko") => ({
   params: Promise.resolve({ slug }),
@@ -14,7 +16,10 @@ beforeEach(() =>
   server.use(
     http.get(`${API}/api/v1/genres`, () =>
       HttpResponse.json(
-        list([makeGenre({ song_count: 42 }), makeGenre({ slug: "empty", song_count: 0 })]),
+        list([
+          makeGenre({ song_count: 42, description: "Στα ρεμπέτικα" }),
+          makeGenre({ slug: "empty", song_count: 0 }),
+        ]),
       ),
     ),
     http.get(`${API}/api/v1/genres/rempetiko/artists`, () =>
@@ -33,6 +38,7 @@ beforeEach(() =>
 );
 it("renders an introduction, artist links and paginated lyrics links", async () => {
   const html = renderToStaticMarkup(await GenrePage(props()));
+  expect((await generateMetadata(props())).description).toBe("Στα ρεμπέτικα");
   for (const part of [
     "Στα ρεμπέτικα",
     "42 songs",

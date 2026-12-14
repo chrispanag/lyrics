@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { HttpResponse, http } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { API, list, makePerson, makeRecording, makeSong, notFound } from "@/test/handlers";
 import { server } from "@/test/server";
 import ArtistPage, { generateMetadata } from "./page";
+
+vi.mock("@/auth/useAuth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
 
 const slug = "mikis-theodorakis";
 const person = makePerson({ slug, song_count: 42 });
@@ -43,6 +45,27 @@ describe("artist page", () => {
     expect(html).toContain('href="/songs/thalassa-platia"');
     expect(html).toContain(`href="/artists/${slug}?page=2"`);
     expect(html).not.toContain('rel="prev"');
+  });
+  it("shows a public profile without adding precision to dates", async () => {
+    server.use(
+      http.get(path, () =>
+        HttpResponse.json({
+          ...person,
+          photo_updated_at: "2026-01-01",
+          bio: "Artist biography",
+          nicknames: ["First", "Second"],
+          birth_date: "1900",
+          death_date: "1980-03",
+        }),
+      ),
+    );
+    const html = renderToStaticMarkup(await ArtistPage(props()));
+    expect(html).toContain("Artist biography");
+    expect((await generateMetadata(props())).description).toBe("Artist biography");
+    expect(html).toContain("First · Second");
+    expect(html).toContain("Born 1900 · Died March 1980");
+    expect(html).toContain("/photo?v=2026-01-01");
+    expect(html).not.toContain("Edit profile");
   });
   it("keeps pages independently addressable", async () => {
     const metadata = await generateMetadata(props("2"));

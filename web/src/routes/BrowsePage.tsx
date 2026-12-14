@@ -1,5 +1,7 @@
 "use client";
 
+import { CatalogEditor } from "@/components/CatalogEditor";
+
 import { useEffect, useState } from "react";
 import { Plus, SixteenthNotes, SlidersHorizontal } from "lucide-react";
 
@@ -219,6 +221,16 @@ export function BrowsePage() {
           pane's visible heading in all but name. */}
       {!home && (
         <PaneHeading className={landing ? `${pageTitle} mb-1` : "sr-only"}>{name}</PaneHeading>
+      )}
+      {landing && view.subject === "genre" && activeGenre && (
+        <>
+          {activeGenre.description && (
+            <p className="my-3 whitespace-pre-wrap break-words leading-relaxed">
+              {activeGenre.description}
+            </p>
+          )}
+          <CatalogEditor key={activeGenre.id} genre={activeGenre} />
+        </>
       )}
       <div className="mb-4 flex items-center justify-between gap-3">
         {/* Still announced when empty, but not drawn above the empty state,

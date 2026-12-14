@@ -15,12 +15,12 @@ import (
 
 // genreColumns is the projection for every genre read and write, song count
 // included. Qualified with `g.`, so writes alias their target table.
-const genreColumns = `g.id, g.name, g.slug, g.created_at, g.updated_at,
+const genreColumns = `g.id, g.name, g.slug, g.description, g.created_at, g.updated_at,
 	(SELECT count(*) FROM song_genres sg WHERE sg.genre_id = g.id)`
 
 // scanGenre reads the genreColumns projection in order.
 func scanGenre(row pgx.Row, g *Genre) error {
-	return row.Scan(&g.ID, &g.Name, &g.Slug, &g.CreatedAt, &g.UpdatedAt, &g.SongCount)
+	return row.Scan(&g.ID, &g.Name, &g.Slug, &g.Description, &g.CreatedAt, &g.UpdatedAt, &g.SongCount)
 }
 
 // ListGenres returns every genre with its song count, unpaginated.
@@ -141,4 +141,9 @@ func (s *Store) GenreArtists(ctx context.Context, slug string) ([]GenreArtist, e
  SELECT p.id,p.name,p.slug,count(*) FROM credited c JOIN people p ON p.id=c.person_id
  GROUP BY p.id ORDER BY count(*) DESC,p.name,p.id LIMIT 6`,
 		func(row pgx.Row, a *GenreArtist) error { return row.Scan(&a.ID, &a.Name, &a.Slug, &a.SongCount) }, slug)
+}
+
+// SetGenreDescription updates the public introduction without changing the genre name.
+func (s *Store) SetGenreDescription(ctx context.Context, id uuid.UUID, description string) error {
+	return s.execExpectingRow(ctx, "update genre description", `UPDATE genres SET description=$2 WHERE id=$1`, id, description)
 }

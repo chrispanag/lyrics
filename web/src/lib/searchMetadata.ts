@@ -42,6 +42,14 @@ export function catalogPreview(
   };
 }
 
+function excerpt(text?: string) {
+  const line = text?.trim().replace(/\s+/g, " ") ?? "";
+  const chars = Array.from(line);
+  if (chars.length <= 160) return line;
+  const start = chars.slice(0, 159).join("");
+  return `${start.replace(/\s+\S*$/, "")}…`;
+}
+
 function greekSongCount(count = 0) {
   return count === 1 ? "1 τραγούδι" : `${count} τραγούδια`;
 }
@@ -102,7 +110,8 @@ export function artistPreview(person: Person, page: number) {
   return greek(
     page,
     `${person.name} – Τραγούδια και στίχοι`,
-    `${person.name} – ${greekSongCount(person.song_count)}. Διαβάστε τους στίχους και δείτε τους συνθέτες, τους στιχουργούς και τους ερμηνευτές.`,
+    excerpt(person.bio) ||
+      `${person.name} – ${greekSongCount(person.song_count)}. Διαβάστε τους στίχους και δείτε τους συνθέτες, τους στιχουργούς και τους ερμηνευτές.`,
   );
 }
 
@@ -110,6 +119,7 @@ export function genrePreview(genre: Genre, page: number) {
   return greek(
     page,
     `${genre.name} – Στίχοι τραγουδιών`,
-    `${genre.name} – ${greekSongCount(genre.song_count)}. Αναζητήστε στίχους, δημιουργούς και ερμηνευτές σε αυτή την κατηγορία.`,
+    excerpt(genre.description) ||
+      `${genre.name} – ${greekSongCount(genre.song_count)}. Αναζητήστε στίχους, δημιουργούς και ερμηνευτές σε αυτή την κατηγορία.`,
   );
 }
