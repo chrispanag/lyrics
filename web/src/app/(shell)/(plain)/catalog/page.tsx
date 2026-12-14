@@ -8,11 +8,12 @@ import { genrePageHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { directories } from "@/lib/directories";
 import { songCount } from "@/lib/format";
+import { decadeHref, releaseDecades } from "@/lib/releaseYears";
 import { OG_BASE } from "@/lib/site";
 import type { Genre, ListResponse } from "@/lib/types";
 
 const title = "Catalog";
-const description = "Browse Songfolio songs by genre, performer, composer or lyricist.";
+const description = "Browse Songfolio songs by decade, genre, performer, composer or lyricist.";
 export const metadata = {
   description,
   alternates: { canonical: "/catalog" },
@@ -22,7 +23,10 @@ export const metadata = {
 const icons = { "": Users, performer: MicVocal, composer: Music2, lyricist: PenLine };
 
 export default async function CatalogIndex() {
-  const { data } = await apiFetch<ListResponse<Genre>>("/api/v1/genres", guestRead());
+  const [{ data }, decades] = await Promise.all([
+    apiFetch<ListResponse<Genre>>("/api/v1/genres", guestRead()),
+    releaseDecades(),
+  ]);
   const genres = data
     .filter((genre) => genre.slug && genre.song_count)
     .sort((a, b) => a.name.localeCompare(b.name, "el"));
@@ -75,6 +79,29 @@ export default async function CatalogIndex() {
           ))}
         </ul>
       </section>
+      {decades.length > 0 && (
+        <section className="mt-9">
+          <h2 className={cn(titleFace, "mb-3 text-2xl")}>Decades</h2>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {decades.map(({ year, song_count }) => (
+              <li key={year}>
+                <a
+                  href={decadeHref(year)}
+                  className="group flex items-center justify-between rounded-control border border-line px-4 py-3 hover:bg-subtle"
+                >
+                  <div>
+                    <span className={cn(titleFace, "text-xl group-hover:text-fg-accent")}>
+                      {year}s
+                    </span>
+                    <p className="text-sm text-fg-muted">{songCount(song_count)}</p>
+                  </div>
+                  <ChevronRight className="size-4 text-fg-muted" aria-hidden />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Page>
   );
 }

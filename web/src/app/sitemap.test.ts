@@ -254,3 +254,25 @@ async function expectStaticRoutesOnly() {
   expect(await sitemap()).toEqual([{ url: `${ORIGIN}/` }]);
   expect(logged).toHaveBeenCalled();
 }
+
+it("only lists qualifying archives and avoids a year identical to its decade", async () => {
+  server.use(
+    catalogOf(0),
+    http.get(`${API}/api/v1/release-years`, () =>
+      HttpResponse.json(
+        list([
+          { year: 1930, song_count: 1 },
+          { year: 1940, song_count: 5 },
+          { year: 1951, song_count: 4 },
+          { year: 1959, song_count: 5 },
+        ]),
+      ),
+    ),
+  );
+  const paths = (await sitemap()).map(({ url }) => new URL(url).pathname);
+  expect(paths.filter((path) => /^\/(years|decades)\//.test(path))).toEqual([
+    "/decades/1940",
+    "/decades/1950",
+    "/years/1959",
+  ]);
+});

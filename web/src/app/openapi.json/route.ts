@@ -37,6 +37,7 @@ const video = {
   notes: nullableText,
 };
 const schemas = {
+  ReleaseYear: object({ year: integer, song_count: integer }, ["year", "song_count"]),
   Person: object({ ...named, slug: text }, ["id", "name"]),
   Genre: object({ ...named, slug: text }, ["id", "name", "slug"]),
   Recording: object(
@@ -181,6 +182,11 @@ const paths = {
     { ...id, name: "slug", schema: text, description: "Artist slug." },
   ]),
   "/people/{id}": read("getPerson", "Look up one person by UUID.", ref("Person"), [id]),
+  "/release-years": read(
+    "listReleaseYears",
+    "List populated primary recording years with song counts, oldest first.",
+    page("ReleaseYear"),
+  ),
   "/genres": read("listGenres", "List all genres and their catalog slugs.", page("Genre")),
   "/lists/{id}": read(
     "getList",

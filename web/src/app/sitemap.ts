@@ -4,6 +4,7 @@ import { apiFetch, guestRead } from "@/api/client";
 import { guestPages } from "@/api/guestPages";
 import { genrePageHref, personPageHref } from "@/lib/browse";
 import { isUuid, listHref, songHref } from "@/lib/listContext";
+import { decadeHref, indexArchive, releaseDecades, yearHref } from "@/lib/releaseYears";
 import { SITE_ORIGIN } from "@/lib/site";
 import type { CreditedPerson, Genre, ListResponse, PublicList, Song } from "@/lib/types";
 
@@ -27,17 +28,26 @@ type Entry = MetadataRoute.Sitemap[number];
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const home = { url: `${SITE_ORIGIN}/` };
   try {
-    const [genres, people, songs, lists] = await Promise.all([
+    const [genres, people, songs, lists, decades] = await Promise.all([
       genreEntries(),
       guestPages<CreditedPerson>("/api/v1/credited-people"),
       guestPages<SongAddress>("/api/v1/song-addresses"),
       guestPages<PublicList>("/api/v1/public-lists"),
+      releaseDecades(),
     ]);
     return [
       home,
       { url: `${SITE_ORIGIN}/catalog` },
       ...(people.length ? [{ url: `${SITE_ORIGIN}/people` }] : []),
       ...genres,
+      ...decades
+        .filter((d) => indexArchive(d))
+        .flatMap((d) => [
+          { url: SITE_ORIGIN + decadeHref(d.year) },
+          ...d.years
+            .filter((y) => indexArchive(d, y))
+            .map((y) => ({ url: SITE_ORIGIN + yearHref(y.year) })),
+        ]),
       ...people.map(personEntry),
       ...songs.map(songEntry),
       ...lists.map(listEntry),

@@ -241,6 +241,11 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter) ([]Song, int, err
 	}
 
 	join, order := ordering(f.Sort)
+	// Some system collations put single words before all multi-word Greek
+	// titles. Sort the normalized archive keys consistently before paginating.
+	if f.Sort == SortTitle && f.YearFrom != nil && f.YearTo != nil {
+		order = `app_norm(s.title) COLLATE "C" ASC, s.id ASC`
+	}
 	query := fmt.Sprintf(`
 		SELECT %s
 		FROM songs s
@@ -801,4 +806,19 @@ func replaceRecordings(ctx context.Context, tx pgx.Tx, songID uuid.UUID, recordi
 // DeleteSong removes a song. Credits, genre links, and list entries cascade.
 func (s *Store) DeleteSong(ctx context.Context, id uuid.UUID) error {
 	return s.execExpectingRow(ctx, "delete song", `DELETE FROM songs WHERE id = $1`, id)
+}
+
+// ReleaseYear counts songs by the year of their primary recording.
+type ReleaseYear struct {
+	Year      int `json:"year"`
+	SongCount int `json:"song_count"`
+}
+
+// ReleaseYears uses the same song column as the inclusive year filters.
+// Counting recordings instead would put covers in multiple years.
+func (s *Store) ReleaseYears(ctx context.Context) ([]ReleaseYear, error) {
+	return queryAll(ctx, s, "release years", `
+ SELECT release_year, count(*) FROM songs
+ WHERE release_year IS NOT NULL GROUP BY release_year ORDER BY release_year`,
+		func(row pgx.Row, y *ReleaseYear) error { return row.Scan(&y.Year, &y.SongCount) })
 }

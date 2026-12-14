@@ -33,6 +33,7 @@ import {
 } from "@/components/ui";
 import { CREDIT_DISPLAY_LABELS, groupCredits, songPerformers } from "@/lib/credits";
 import { cn } from "@/lib/cn";
+import { yearHref } from "@/lib/releaseYears";
 import { songPreviewTitle } from "@/lib/searchMetadata";
 import { songRefHref } from "@/lib/listContext";
 import { canEditSong, hasRole, type Recording, type Song } from "@/lib/types";
@@ -581,7 +582,13 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
             <PersonLinks people={names} />
           </Fact>
         ))}
-        {year && <Fact label="Year">{year}</Fact>}
+        {year && (
+          <Fact label="Year">
+            <Link href={yearHref(year)} className="hover:text-fg-accent hover:underline">
+              {year}
+            </Link>
+          </Fact>
+        )}
       </FactList>
 
       {onlyRecording ? (

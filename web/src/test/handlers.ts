@@ -190,6 +190,7 @@ export function notFound(message: string) {
 export const handlers = [
   http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list([makeSong()]))),
   http.get(`${API}/api/v1/songs/:id`, () => HttpResponse.json(makeSong())),
+  http.get(`${API}/api/v1/release-years`, () => HttpResponse.json(list([]))),
   http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list<Genre>([]))),
   http.get(`${API}/api/v1/people`, () => HttpResponse.json(list([]))),
   http.get(`${API}/api/v1/people/:id`, () => HttpResponse.json(makePerson())),

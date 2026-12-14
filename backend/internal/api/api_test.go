@@ -1586,3 +1586,35 @@ func TestMoveOnLongList(t *testing.T) {
 		t.Fatalf("unexpected order after moving last to first: %v", err)
 	}
 }
+
+func TestReleaseYears(t *testing.T) {
+	h := newHarness(t)
+	_, token := h.userAndToken("years@example.com", store.RoleContributor)
+	for title, recordings := range map[string][]map[string]any{
+		"Undated":          {},
+		"Βαλεντίνα":        {{"release_year": 1970}, {"release_year": 1969, "is_first": true}},
+		"Αράπικο λουλούδι": {{"release_year": 1969}},
+		"Previous decade":  {{"release_year": 1959}},
+	} {
+		resp := h.do("POST", "/api/v1/songs", token, map[string]any{"title": title, "recordings": recordings})
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("create %s: %d", title, resp.StatusCode)
+		}
+	}
+	got := decode[struct {
+		Data []store.ReleaseYear `json:"data"`
+	}](t, h.do("GET", "/api/v1/release-years", "", nil))
+	if len(got.Data) != 2 || got.Data[0] != (store.ReleaseYear{Year: 1959, SongCount: 1}) || got.Data[1] != (store.ReleaseYear{Year: 1969, SongCount: 2}) {
+		t.Fatalf("unexpected years: %+v", got.Data)
+	}
+
+	for offset, want := range []string{"Αράπικο λουλούδι", "Βαλεντίνα"} {
+		path := fmt.Sprintf("/api/v1/songs?year_from=1960&year_to=1969&sort=title&limit=1&offset=%d", offset)
+		page := decode[struct {
+			Data []store.Song `json:"data"`
+		}](t, h.do("GET", path, "", nil))
+		if len(page.Data) != 1 || page.Data[0].Title != want {
+			t.Fatalf("offset %d: want %s, got %+v", offset, want, page.Data)
+		}
+	}
+}

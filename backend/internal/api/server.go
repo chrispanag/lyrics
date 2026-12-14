@@ -85,6 +85,7 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/people/by-slug/{slug}", httpx.Handler(s.handlePersonBySlug))
 			r.Get("/people/{id}", httpx.Handler(s.handleGetPerson))
 			r.Get("/credited-people", httpx.Handler(s.handleCreditedPeople))
+			r.Get("/release-years", httpx.Handler(s.handleReleaseYears))
 			r.Get("/genres", httpx.Handler(s.handleListGenres))
 			r.Get("/lists/{id}", httpx.Handler(s.handleGetList))
 			r.Get("/public-lists", httpx.Handler(s.handlePublicLists))
