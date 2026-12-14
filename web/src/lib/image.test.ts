@@ -6,7 +6,9 @@ import {
   IMAGE_UNREADABLE_ERROR,
   MAX_SOURCE_MB,
   coverRect,
-  toSquareJpeg,
+  decodePhoto,
+  drawPhoto,
+  encodePhoto,
 } from "@/lib/image";
 import { stubImagePipeline } from "@/test/canvas";
 
@@ -29,7 +31,14 @@ describe("coverRect", () => {
   });
 });
 
-describe("toSquareJpeg", () => {
+describe("photo preparation", () => {
+  async function toSquareJpeg(file: Blob) {
+    const bitmap = await decodePhoto(file);
+    const canvas = document.createElement("canvas");
+    drawPhoto(canvas, bitmap);
+    bitmap.close();
+    return encodePhoto(canvas);
+  }
   const file = () => new File(["not really an image"], "photo.png", { type: "image/png" });
 
   // The vitest config restores spies but not globals, and a spec below leaves a

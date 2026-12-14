@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CatalogEditor } from "./CatalogEditor";
 import { BrowsePage } from "@/routes/BrowsePage";
 import { stubImagePipeline } from "@/test/canvas";
@@ -79,6 +79,7 @@ describe("Catalog editors", () => {
       screen.getByLabelText("Profile photo"),
       new File(["portrait"], "photo.jpg", { type: "image/jpeg" }),
     );
+    await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
     const bytes = "/9j/2Q==";
     await waitFor(() =>
       expect(screen.getByAltText("Profile preview")).toHaveAttribute(
@@ -97,9 +98,26 @@ describe("Catalog editors", () => {
       `data:image/jpeg;base64,${bytes}`,
     );
   });
+  it("cancels a saved photo adjustment without losing other artist edits", async () => {
+    stubImagePipeline();
+    server.use(http.get(`/api/v1/people/${person.id}/photo`, () => new HttpResponse("photo")));
+    renderWithProviders(<CatalogEditor person={person} />, { user: admin });
+    await userEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await userEvent.type(screen.getByLabelText("Bio"), " draft");
+    await userEvent.click(screen.getByRole("button", { name: "Adjust photo" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Use photo" })).toBeEnabled());
+    const dialog = screen.getByRole("dialog", { name: "Adjust photo" });
+    const backdrop = dialog.querySelector("[data-dialog-dismiss]");
+    if (!backdrop) throw new Error("Missing backdrop");
+    await userEvent.click(backdrop);
+    await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
+    expect(screen.getByLabelText("Bio")).toHaveValue("Early life draft");
+  });
+
   it("keeps the previous picture if decoding fails", async () => {
     renderWithProviders(<CatalogEditor person={person} />, { user: admin });
     await userEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("invalid photo")));
     const original = screen.getByAltText("Profile preview").getAttribute("src");
     await userEvent.upload(
       screen.getByLabelText("Profile photo"),

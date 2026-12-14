@@ -9,7 +9,8 @@ import { keys } from "@/api/hooks";
 import { useAuth } from "@/auth/useAuth";
 import { Button, ErrorMessage, Field, Input, Sheet, Textarea } from "@/components/ui";
 import { artistPhoto } from "@/lib/artist";
-import { MAX_SOURCE_MB, toSquareJpeg } from "@/lib/image";
+import { PhotoCrop } from "@/components/PhotoCrop";
+import { MAX_SOURCE_MB } from "@/lib/image";
 import { hasRole, type Person, type Genre } from "@/lib/types";
 
 type Target =
@@ -53,14 +54,15 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [photo, setPhoto] = useState<string>();
+  const [source, setSource] = useState<Blob | string>();
   const [preparing, setPreparing] = useState(false);
   const preview = photo ?? (person?.photo_updated_at ? artistPhoto(person) : undefined);
 
-  async function prepare(file: File) {
+  async function prepare(jpeg: Blob) {
+    setSource(undefined);
     setPreparing(true);
     setError("");
     try {
-      const jpeg = await toSquareJpeg(file);
       const reader = new FileReader();
       const url = await new Promise<string>((resolve, reject) => {
         reader.onload = () => resolve(String(reader.result));
@@ -112,7 +114,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
     }
   }
 
-  return (
+  const editor = (
     <Sheet
       open
       title={`Edit ${person?.name ?? genre?.name}`}
@@ -126,7 +128,11 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
             <>
               <div className="flex items-center gap-3">
                 {preview && (
-                  <img alt="Profile preview" className="size-16 rounded-full" src={preview} />
+                  <img
+                    alt="Profile preview"
+                    className="size-16 rounded-full grayscale"
+                    src={preview}
+                  />
                 )}
                 <Field label="Profile photo" htmlFor="artist-photo">
                   <input
@@ -138,11 +144,22 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
                     onChange={(event) => {
                       const file = event.target.files?.[0];
                       event.target.value = "";
-                      if (file) void prepare(file);
+                      if (file) setSource(file);
                     }}
                   />
                 </Field>
               </div>
+              {preview && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={preparing}
+                  onClick={() => setSource(preview)}
+                >
+                  Adjust photo
+                </Button>
+              )}
               {preview && (
                 <Button
                   type="button"
@@ -211,5 +228,22 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
         </Button>
       </form>
     </Sheet>
+  );
+
+  return (
+    <>
+      {editor}
+      {source && (
+        <PhotoCrop
+          source={source}
+          onApply={prepare}
+          onCancel={() => setSource(undefined)}
+          onError={() => {
+            setSource(undefined);
+            setError(`Choose a readable photo up to ${MAX_SOURCE_MB} MB.`);
+          }}
+        />
+      )}
+    </>
   );
 }

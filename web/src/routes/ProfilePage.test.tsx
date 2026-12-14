@@ -328,6 +328,7 @@ describe("ProfilePage pictures", () => {
     renderWithProviders(<ProfilePage />, { user: makeUser(), auth: { reload } });
     await openPictureMenu();
     await userEvent.upload(screen.getByLabelText("Add picture"), photo());
+    await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
 
     // The canvas's bytes, not the file's: the API caps the body size.
     await waitFor(() => expect(uploaded).not.toBeNull());
@@ -335,6 +336,19 @@ describe("ProfilePage pictures", () => {
 
     // The response is handed straight to the context, with no GET /me.
     await waitFor(() => expect(reload).toHaveBeenCalledWith(stored));
+  });
+
+  it("can reframe an existing picture and cancel without uploading", async () => {
+    const user = makeUser({ avatar_updated_at: "2026-08-22T20:00:00Z" });
+    server.use(http.get(`${API}/api/v1/users/${user.id}/avatar`, () => new HttpResponse("photo")));
+    const reload = vi.fn();
+    renderWithProviders(<ProfilePage />, { user, auth: { reload } });
+    await openPictureMenu();
+    await userEvent.click(screen.getByRole("button", { name: "Adjust picture" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Use photo" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("offers removal only to an account that has a picture", async () => {
@@ -356,7 +370,7 @@ describe("ProfilePage pictures", () => {
 
   // The upload is held open so the close is observed mid-flight; an instant
   // handler would also pass with the close moved after the await.
-  it("closes the menu as soon as a picture is chosen, before the upload lands", async () => {
+  it("closes the cropper as soon as a picture is confirmed, before the upload lands", async () => {
     const stored = makeUser({ avatar_updated_at: "2026-08-22T20:00:00Z" });
     const [landed, land] = deferred();
     server.use(
@@ -372,6 +386,7 @@ describe("ProfilePage pictures", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
     await userEvent.upload(screen.getByLabelText("Add picture"), photo());
+    await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
@@ -440,6 +455,7 @@ describe("ProfilePage pictures", () => {
     renderWithProviders(<ProfilePage />, { user: makeUser() });
     await openPictureMenu();
     await userEvent.upload(screen.getByLabelText("Add picture"), photo());
+    await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
 
     // Both halves: the message and the actionable detail.
     expect(
@@ -481,6 +497,7 @@ describe("ProfilePage pictures", () => {
     await userEvent.type(field, "Μαρία Κ.");
     await openPictureMenu();
     await userEvent.upload(screen.getByLabelText("Add picture"), photo());
+    await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
 
     // Reopened to confirm the record was replaced ("Change picture" keys on
     // `avatar_updated_at`). `findBy`: it reads "Working…" until the upload lands.
