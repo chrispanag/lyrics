@@ -99,7 +99,7 @@ export default async function ArtistPage(props: Props) {
           <img
             alt=""
             src={artistPhoto(person)}
-            className="size-20 shrink-0 rounded-full object-cover sm:size-28"
+            className="size-20 shrink-0 rounded-full object-cover grayscale sm:size-28"
           />
         ) : (
           <div

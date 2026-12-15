@@ -50,7 +50,7 @@ export function Avatar({
       loading={size === "lg" ? "eager" : "lazy"}
       decoding="async"
       // The API stores squares; this covers any row that is not one.
-      className={cn(shared, "aspect-square bg-muted object-cover")}
+      className={cn(shared, "aspect-square bg-muted object-cover grayscale")}
     />
   );
 }

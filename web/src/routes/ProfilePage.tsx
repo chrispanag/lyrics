@@ -25,17 +25,13 @@ import { Fact, FactList } from "@/components/FactList";
 import { PageHeader } from "@/components/PageHeader";
 import { PageTitle } from "@/components/PageTitle";
 import { Waiting } from "@/routes/guards";
-import type { Identity } from "@/lib/avatar";
+import { PhotoCrop } from "@/components/PhotoCrop";
+import { avatarSrc, type Identity } from "@/lib/avatar";
 import { ADMIN_ITEM, offeredTo } from "@/components/navItems";
 import { cn } from "@/lib/cn";
 import { linkClasses, pageSubtitle, pageTitle, sectionLabel } from "@/components/textStyles";
 import { Link } from "@/lib/navigation";
-import {
-  IMAGE_TOO_LARGE_ERROR,
-  IMAGE_UNREADABLE_ERROR,
-  MAX_SOURCE_MB,
-  toSquareJpeg,
-} from "@/lib/image";
+import { IMAGE_TOO_LARGE_ERROR, IMAGE_UNREADABLE_ERROR, MAX_SOURCE_MB } from "@/lib/image";
 import { applyTheme, storeTheme, storedTheme, type Theme } from "@/lib/theme";
 import { useStoredState } from "@/lib/useStoredState";
 
@@ -67,7 +63,7 @@ export function ProfilePage() {
   const returnFocus = useRef(false);
   const [error, setError] = useState("");
   const [pictureError, setPictureError] = useState("");
-  const [preparing, setPreparing] = useState(false);
+  const [source, setSource] = useState<Blob | string | null>(null);
   const [pictureMenu, setPictureMenu] = useState(false);
   const [theme, setTheme] = useStoredState<Theme>("system", storedTheme);
 
@@ -148,28 +144,22 @@ export function ProfilePage() {
     }
   };
 
-  const onPickPicture = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Lets the same file be picked again; closing the sheet also empties it.
-    event.target.value = "";
+  const adjustPicture = (photo: Blob | string | null) => {
     setPictureMenu(false);
-    if (!file) return;
-
     setPictureError("");
-    // Set before the canvas work, the slow half, so a second pick is refused.
-    setPreparing(true);
+    setSource(photo);
+  };
+
+  const savePicture = async (jpeg: Blob) => {
+    setSource(null);
     try {
-      // Shrunk here to stay under the API's upload cap; the server re-encodes.
-      const updated = await uploadAvatar.mutateAsync(await toSquareJpeg(file));
-      await reload(updated);
+      await reload(await uploadAvatar.mutateAsync(jpeg));
     } catch (caught) {
       setPictureError(pictureFailure(caught));
-    } finally {
-      setPreparing(false);
     }
   };
 
-  const busy = preparing || uploadAvatar.isPending || removeAvatar.isPending;
+  const busy = uploadAvatar.isPending || removeAvatar.isPending;
 
   const onRemovePicture = async () => {
     setPictureError("");
@@ -262,10 +252,25 @@ export function ProfilePage() {
         onClose={() => setPictureMenu(false)}
         hasPicture={Boolean(user.avatar_updated_at)}
         busy={busy}
-        onPick={(event) => void onPickPicture(event)}
+        onPick={(event) => {
+          adjustPicture(event.target.files?.[0] ?? null);
+          event.target.value = "";
+        }}
+        onAdjust={() => adjustPicture(avatarSrc(user))}
         onRemove={() => void onRemovePicture()}
       />
 
+      {source && (
+        <PhotoCrop
+          source={source}
+          onApply={savePicture}
+          onCancel={() => setSource(null)}
+          onError={(error) => {
+            setSource(null);
+            setPictureError(pictureFailure(error));
+          }}
+        />
+      )}
       {pictureError && (
         <div className="mb-6">
           <ErrorMessage>{pictureError}</ErrorMessage>
@@ -382,6 +387,7 @@ function PictureMenu({
   onClose,
   hasPicture,
   busy,
+  onAdjust,
   onPick,
   onRemove,
 }: {
@@ -389,6 +395,7 @@ function PictureMenu({
   onClose: () => void;
   hasPicture: boolean;
   busy: boolean;
+  onAdjust: () => void;
   onPick: (event: ChangeEvent<HTMLInputElement>) => void;
   onRemove: () => void;
 }) {
@@ -415,6 +422,11 @@ function PictureMenu({
           <Upload aria-hidden className="size-4" />
           {busy ? "Working…" : hasPicture ? "Change picture" : "Add picture"}
         </label>
+        {hasPicture && (
+          <Button variant="secondary" className="w-full" disabled={busy} onClick={onAdjust}>
+            Adjust picture
+          </Button>
+        )}
         {hasPicture && (
           // Ghost, with no color override: `cn` is a plain join, so one would lose.
           <Button variant="ghost" className="w-full" disabled={busy} onClick={onRemove}>
