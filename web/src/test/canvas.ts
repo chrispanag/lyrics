@@ -41,6 +41,7 @@ export function stubImagePipeline(
   );
 
   const context = {
+    filter: "none",
     fillRect: () => {},
     drawImage: (_image: unknown, ...rest: number[]) => stub.draws.push(rest),
   } as unknown as CanvasRenderingContext2D;

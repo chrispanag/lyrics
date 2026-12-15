@@ -75,8 +75,7 @@ export function drawPhoto(canvas: HTMLCanvasElement, bitmap: ImageBitmap, frame 
   if (!context) throw unreadable("no 2d context");
   context.fillStyle = "white";
   context.fillRect(0, 0, edge, edge);
-  // The server also converts to grayscale for browsers without canvas filters.
-  context.filter = "grayscale(1)";
+  // Grayscale belongs on the preview element so the JPEG retains its color.
   context.drawImage(bitmap, x, y, size, size, 0, 0, edge, edge);
 }
 

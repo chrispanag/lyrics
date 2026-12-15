@@ -1,6 +1,6 @@
 // Package imaging normalizes an uploaded profile picture into the one form this
 // application stores: a centered square, no larger than StoredEdge on a side,
-// re-encoded as grayscale JPEG. Re-encoding strips EXIF (including GPS) and makes the
+// re-encoded as JPEG. Re-encoding strips EXIF (including GPS) and makes the
 // stored bytes Go's encoder output; doing it here holds for every client.
 package imaging
 
@@ -101,9 +101,7 @@ func square(src image.Image) image.Image {
 	}
 
 	fit(dst, src, crop, op)
-	gray := image.NewGray(dst.Bounds())
-	draw.Draw(gray, gray.Bounds(), dst, image.Point{}, draw.Src)
-	return gray
+	return dst
 }
 
 // fit draws src's crop into the whole of dst, resampling only if dst is
@@ -119,7 +117,7 @@ func fit(dst *image.RGBA, src image.Image, crop image.Rectangle, op draw.Op) {
 }
 
 // centered is the largest square inside a rectangle, taken from its middle.
-// The browser already sends the chosen square.
+// The browser crops to the same rule before uploading.
 func centered(bounds image.Rectangle) image.Rectangle {
 	size := min(bounds.Dx(), bounds.Dy())
 	x := bounds.Min.X + (bounds.Dx()-size)/2

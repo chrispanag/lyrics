@@ -18,6 +18,7 @@ it("drags within image bounds, zooms, nudges and resets the actual upload canvas
   const preview = screen.getByLabelText("Circular photo preview");
   await waitFor(() => expect(stub.draws.at(-1)?.slice(0, 4)).toEqual([200, 0, 800, 800]));
   expect(preview).toHaveClass("grayscale");
+  expect((preview as HTMLCanvasElement).getContext("2d")?.filter).toBe("none");
   Object.defineProperty(preview, "setPointerCapture", { value: vi.fn() });
   vi.spyOn(preview, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 200));
   fireEvent.pointerDown(preview, { pointerId: 1, button: 0, clientX: 100, clientY: 100 });

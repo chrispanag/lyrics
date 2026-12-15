@@ -12,20 +12,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
 
-func TestNormalizeStoresGrayscale(t *testing.T) {
-	out, _, err := imaging.Normalize(testutil.SolidPNG(t, 32, 32, color.NRGBA{R: 255, A: 255}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := jpeg.Decode(bytes.NewReader(out))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if decoded.ColorModel() != color.GrayModel {
-		t.Fatal("expected a grayscale JPEG")
-	}
-}
-
 func TestNormalizeProducesJPEG(t *testing.T) {
 	out, contentType, err := imaging.Normalize(testutil.SolidPNG(t, 48, 48, testutil.Opaque))
 	if err != nil {
