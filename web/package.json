@@ -29,7 +29,7 @@
     "@prelude.so/js-sdk": "^0.15.0",
     "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.91.0",
-    "next": "^16.5.1",
+    "next": "^16.5.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
