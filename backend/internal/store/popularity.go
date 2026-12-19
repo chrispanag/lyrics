@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // AnonymousClickActor is the dedupe key for an opening by someone signed out.
@@ -64,28 +65,22 @@ func (s *Store) SongPopularity(ctx context.Context, songID uuid.UUID) (SongPopul
 
 // attachPopularity fills Popularity for a page of songs. A song with no row
 // yet keeps the zero value, which is the same tally the table would hold.
-func (s *Store) attachPopularity(ctx context.Context, ids []uuid.UUID, index map[uuid.UUID]*Song) error {
-	rows, err := s.pool.Query(ctx, `
-		SELECT song_id, anon_clicks, user_clicks, list_adds, list_users, score
-		FROM song_popularity
-		WHERE song_id = ANY($1)`, ids)
+func attachPopularity(results pgx.BatchResults, index map[uuid.UUID]*Song) error {
+	rows, err := results.Query()
 	if err != nil {
 		return fmt.Errorf("query song popularity: %w", translateErr(err))
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var songID uuid.UUID
-		var p SongPopularity
-		if err := rows.Scan(&songID, &p.AnonymousClicks, &p.AuthenticatedClicks,
-			&p.ListAdds, &p.ListUsers, &p.Score); err != nil {
-			return fmt.Errorf("scan song popularity: %w", err)
-		}
+	var songID uuid.UUID
+	var p SongPopularity
+	_, err = pgx.ForEachRow(rows, []any{
+		uuidDest(&songID), &p.AnonymousClicks, &p.AuthenticatedClicks, &p.ListAdds, &p.ListUsers, &p.Score,
+	}, func() error {
 		if song := index[songID]; song != nil {
 			song.Popularity = p
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("iterate song popularity: %w", err)
 	}
 	return nil

@@ -1,7 +1,7 @@
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { useEffect } from "react";
+import { Profiler, useContext, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuthProvider } from "./AuthProvider";
@@ -10,6 +10,7 @@ import {
   PASSWORD_CHANGE_UNAVAILABLE_ERROR,
   RESET_UNCONFIGURED_ERROR,
   type AuthContextValue,
+  UserContext,
 } from "./context";
 import { SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
 import { useAuth } from "./useAuth";
@@ -132,6 +133,26 @@ function renderProvider() {
 }
 
 describe("AuthProvider", () => {
+  it("keeps user-only controls stable while a guest session settles", async () => {
+    session.getAccessToken.mockResolvedValue(null);
+    const commits = vi.fn();
+    function DisplayName() {
+      const user = useContext(UserContext);
+      return <span>{user?.display_name ?? "guest navigation"}</span>;
+    }
+    renderWithProviders(
+      <AuthProvider>
+        <Probe />
+        <Profiler id="navigation" onRender={commits}>
+          <DisplayName />
+        </Profiler>
+      </AuthProvider>,
+    );
+    expect(await screen.findByText("settled")).toBeInTheDocument();
+    expect(screen.getByText("guest navigation")).toBeInTheDocument();
+    expect(commits).toHaveBeenCalledTimes(1);
+  });
+
   // No guest flash while restoring: asserted before the held token resolves.
   it("paints the last session's profile while the real one is on its way", async () => {
     storeUser(makeUser({ display_name: "Νίκος" }));

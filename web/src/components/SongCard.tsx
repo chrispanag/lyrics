@@ -1,7 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback } from "react";
 
-import { queries } from "@/api/hooks";
 import { litFill, songRowInset } from "./cardStyles";
 import { GenreTag } from "./GenreTag";
 import { Snippet } from "./Snippet";
@@ -10,7 +8,7 @@ import { songByline } from "@/lib/credits";
 import { songHref, songMatchesRef, songRefFromPath } from "@/lib/listContext";
 import { Link, usePathname, useRouter } from "@/lib/navigation";
 import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
-import type { Song } from "@/lib/types";
+import type { CatalogSong } from "@/lib/types";
 
 /**
  * Memoized: browse re-renders on every keystroke, and song objects from the
@@ -28,7 +26,7 @@ export const SongCard = memo(function SongCard({
   listId,
   search,
 }: {
-  song: Song;
+  song: CatalogSong;
   listId?: string;
   /** Catalog filters to keep on the song's address, as a query string. */
   search?: string;
@@ -37,23 +35,18 @@ export const SongCard = memo(function SongCard({
   const open = songRefFromPath(usePathname());
   const current = open !== null && songMatchesRef(song, open);
 
-  // Both halves of the step: the page, which the router otherwise fetches only
-  // on the click and holds the old song until it lands, and the song itself,
-  // keyed by the slug the page's `useSong` reads it by. The song already open
-  // has nothing left to load.
-  const queryClient = useQueryClient();
+  // The prefetched route already hands the song to React Query. A separate
+  // client prefetch would race the same read and transfer the lyrics twice.
   const router = useRouter();
-  const slug = song.slug;
   const href = songHref(song, listId, search);
   const prefetch = useCallback(() => {
-    if (current) return;
-    router.prefetch(href);
-    void queryClient.prefetchQuery(queries.song(slug));
-  }, [queryClient, router, href, slug, current]);
+    if (!current) router.prefetch(href);
+  }, [router, href, current]);
   const intent = useIntentPrefetch(prefetch);
 
   return (
     <Link
+      prefetch={false}
       href={href}
       aria-current={current ? "page" : undefined}
       {...intent}

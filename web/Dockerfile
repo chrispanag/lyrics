@@ -21,7 +21,7 @@ RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # --- production dependencies -------------------------------------------------
-# `next start` needs `next` itself and nothing that built the app, and it reads
+# The server needs `next` itself and nothing that built the app. It reads
 # next.config.ts with its own bundled toolchain, so typescript does not have to
 # be here for a .ts config. Installed here rather than in the runtime stage so
 # that pnpm stays out of the runtime image. The store is a cache mount shared
@@ -54,27 +54,18 @@ ENV NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN=$NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN
 ENV NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID=$NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID
 
 # The Turbopack build cache is most of what `next build` leaves behind (~32 MB
-# of a 38 MB .next) and `next start` never reads it, so it is dropped rather
+# of a 38 MB .next) and the server never reads it, so it is dropped rather
 # than copied into the runtime layer below. Deleted in the same step as the
 # build, not a step after it: a `RUN` of its own leaves the cache sitting in the
 # layer beneath, which the runtime image does not carry but CI's
 # `cache-to: mode=max` exports along with every other stage's layers. The
 # `COPY . .` above invalidates it on any source change anyway, so there is
 # nothing to keep it for.
-#
-# "Never reads it" is about the *build* cache and not the whole directory: the
-# `revalidate` a song page passes `apiFetch` writes Next's fetch data cache
-# under this same path at run time. That one is created by the running process
-# for itself, so dropping the build cache here does not switch it off — and
-# there is nothing to carry over, a build having no API to have fetched from.
 RUN pnpm run build && rm -rf .next/cache
 
 # --- runtime -----------------------------------------------------------------
-# A Node runtime rather than the nginx one this image used to end in: the app is
-# served by `next start` now, so there is no directory of static files to hand
-# to a web server, and nginx.conf is gone with it. What it declared lives in
-# next.config.ts (the security headers) or is Next's own default (immutable
-# caching for /_next/static, no-store for documents, gzip).
+# Static JS and CSS variants are built into .next/precompressed. The runtime
+# uses Node's built-in TypeScript support to share next.config.ts headers.
 FROM node:${NODE_VERSION}-alpine
 
 WORKDIR /app
@@ -84,18 +75,12 @@ COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/public ./public
-COPY --from=build /app/next.config.ts ./next.config.ts
+COPY --from=build /app/next.config.ts /app/server.mjs ./
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s --retries=3 \
     CMD wget --quiet --tries=1 --spider http://localhost:3000/ || exit 1
 
-# CMD rather than ENTRYPOINT, for the reason .do/app.yaml gives about the API
-# image: `run_command` replaces a component's command, and with an ENTRYPOINT in
-# place it may be appended to it as arguments instead. Next is started directly
-# rather than through `node --run start`: that runner neither forwards SIGTERM to
-# the script it spawns nor handles it itself, and as PID 1 an unhandled SIGTERM
-# is ignored, so every stop would wait out the grace period and end in SIGKILL.
-# The port repeats package.json's start script, as EXPOSE and the healthcheck do.
-CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
+# Run the HTTP server directly so SIGTERM reaches it as PID 1.
+CMD ["node", "server.mjs"]

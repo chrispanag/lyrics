@@ -1,13 +1,15 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
 
 import { shouldRetry } from "@/api/client";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { NextNavigation } from "@/lib/nextNavigation";
 import { VerificationGate } from "@/routes/guards";
 import { StartupSplash } from "./StartupSplash";
+
+const Reporter = lazy(() => import("./web-vitals/Reporter"));
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -30,11 +32,22 @@ function makeQueryClient(): QueryClient {
  * so one visitor's data could render into another's page. In the browser the
  * root layout mounts once, so this is still one client for the session.
  */
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({
+  children,
+  reportVitals = false,
+}: {
+  children: ReactNode;
+  reportVitals?: boolean;
+}) {
   const [queryClient] = useState(makeQueryClient);
 
   return (
     <QueryClientProvider client={queryClient}>
+      {reportVitals && (
+        <Suspense fallback={null}>
+          <Reporter />
+        </Suspense>
+      )}
       <NextNavigation>
         {/* Inside the query client: it invalidates caches on sign-in/out. */}
         <AuthProvider>

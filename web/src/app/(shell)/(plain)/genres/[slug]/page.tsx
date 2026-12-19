@@ -32,7 +32,11 @@ const loadGenre = cache(async (slug: string) => {
   const { data } = await apiFetch<ListResponse<Genre>>("/api/v1/genres", guestRead());
   const genre = data.find((g) => g.slug === slug);
   if (!genre?.song_count) notFound();
-  return { ...genre, song_count: genre.song_count };
+  const { description } = await apiFetch<{ description: string }>(
+    `/api/v1/genres/${genre.id}/description`,
+    guestRead(),
+  ).catch(() => ({ description: genre.description ?? "" }));
+  return { ...genre, description, song_count: genre.song_count };
 });
 
 async function genrePage({ params, searchParams }: Props) {

@@ -46,12 +46,15 @@ func RequestLogger(next http.Handler) http.Handler {
 
 		next.ServeHTTP(ww, r)
 
+		elapsed := time.Since(start)
 		slog.Info("request",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", ww.Status(),
 			"bytes", ww.BytesWritten(),
-			"duration_ms", time.Since(start).Milliseconds(),
+			"duration_ms", elapsed.Milliseconds(),
+			"duration_us", elapsed.Microseconds(),
+			"catalog_cache", ww.Header().Get("X-Catalog-Cache"),
 			"request_id", RequestIDFrom(r.Context()),
 			"remote_addr", r.RemoteAddr,
 		)

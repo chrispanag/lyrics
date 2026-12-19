@@ -192,6 +192,7 @@ export const handlers = [
   http.get(`${API}/api/v1/songs/:id`, () => HttpResponse.json(makeSong())),
   http.get(`${API}/api/v1/release-years`, () => HttpResponse.json(list([]))),
   http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list<Genre>([]))),
+  http.get(`${API}/api/v1/genres/:id/description`, () => HttpResponse.json({ description: "" })),
   http.get(`${API}/api/v1/people`, () => HttpResponse.json(list([]))),
   http.get(`${API}/api/v1/people/:id`, () => HttpResponse.json(makePerson())),
   http.get(`${API}/api/v1/me`, () => HttpResponse.json(makeUser())),

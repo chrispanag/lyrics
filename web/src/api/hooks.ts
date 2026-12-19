@@ -16,6 +16,7 @@ import { useMemo } from "react";
 import { type RequestOptions, apiFetch, toQuery } from "./client";
 import { songMatchesRef } from "@/lib/listContext";
 import type {
+  CatalogSong,
   Genre,
   ListResponse,
   Person,
@@ -35,6 +36,7 @@ export const keys = {
   people: (query: string) => ["people", query] as const,
   person: (id: string) => ["person", id] as const,
   genres: () => ["genres"] as const,
+  genreDescription: (id: string) => ["genre-description", id] as const,
   lists: () => ["lists"] as const,
   list: (id: string) => ["list", id] as const,
   songLists: (songId: string) => ["song-lists", songId] as const,
@@ -52,8 +54,11 @@ export const queries = {
   songs: (filters: SongFilters, request?: RequestOptions) =>
     queryOptions({
       queryKey: keys.songs(filters),
-      queryFn: () =>
-        apiFetch<ListResponse<Song>>(`/api/v1/songs${toQuery({ ...filters })}`, request),
+      queryFn: ({ signal }) =>
+        apiFetch<ListResponse<CatalogSong>>(
+          `/api/v1/songs${toQuery({ ...filters, view: "card" })}`,
+          request ?? { signal },
+        ),
     }),
   /**
    * The catalog, starting at the page in the URL, for infinite scrolling.
@@ -62,10 +67,10 @@ export const queries = {
   songPages: (filters: SongFilters, request?: RequestOptions) =>
     infiniteQueryOptions({
       queryKey: keys.songPages(filters),
-      queryFn: ({ pageParam }) =>
-        apiFetch<ListResponse<Song>>(
-          `/api/v1/songs${toQuery({ ...filters, offset: pageParam })}`,
-          request,
+      queryFn: ({ pageParam, signal }) =>
+        apiFetch<ListResponse<CatalogSong>>(
+          `/api/v1/songs${toQuery({ ...filters, offset: pageParam, view: "card" })}`,
+          request ?? { signal },
         ),
       initialPageParam: filters.offset ?? 0,
       // An empty page ends the list even short of `total`, so a catalog that
@@ -90,6 +95,17 @@ export const queries = {
       queryKey: keys.genres(),
       queryFn: () => apiFetch<ListResponse<Genre>>("/api/v1/genres", request),
       staleTime: 5 * 60_000,
+    }),
+  genreDescription: (id: string, request?: RequestOptions) =>
+    queryOptions({
+      queryKey: keys.genreDescription(id),
+      queryFn: async ({ signal }) => {
+        const { description } = await apiFetch<{ description: string }>(
+          `/api/v1/genres/${encodeURIComponent(id)}/description`,
+          request ?? { signal },
+        );
+        return description;
+      },
     }),
   /**
    * A song by either of its addresses. No `staleTime`: the client's default
@@ -127,13 +143,12 @@ export function useSongs(filters: SongFilters, enabled = true) {
  * loaded so far and the latest page's count, which sees songs added or removed
  * since the first.
  */
-export function useSongPages(filters: SongFilters, enabled = true) {
+export function useSongPages(filters: SongFilters) {
   return useInfiniteQuery({
     ...queries.songPages(filters),
     // Keeps the previous results on screen while a new filter's first page loads.
     placeholderData: keepPreviousData,
     select: loadedSongs,
-    enabled,
   });
 }
 
@@ -141,7 +156,7 @@ export function useSongPages(filters: SongFilters, enabled = true) {
  * `useSongPages`'s view of its pages. Hoisted, so `select` keeps its identity
  * and React Query reruns it only when the pages change, not on every render.
  */
-function loadedSongs(data: InfiniteData<ListResponse<Song>, number>) {
+function loadedSongs(data: InfiniteData<ListResponse<CatalogSong>, number>) {
   return {
     pageCount: data.pages.length,
     songs: uniqueById(data.pages.flatMap((page) => page.data)),
@@ -168,10 +183,10 @@ function uniqueById<T extends { id: string }>(rows: T[]): T[] {
  * its lyrics (`Song.lyrics`: list reads leave them out). Matched by slug or id,
  * since the address may be either. Undefined when no cached page has it.
  */
-function cachedSummary(queryClient: QueryClient, ref: string): Song | undefined {
-  const matches = (song: Song) => songMatchesRef(song, ref);
+function cachedSummary(queryClient: QueryClient, ref: string): CatalogSong | undefined {
+  const matches = (song: CatalogSong) => songMatchesRef(song, ref);
   const pages = queryClient.getQueriesData<
-    ListResponse<Song> | InfiniteData<ListResponse<Song>, number>
+    ListResponse<CatalogSong> | InfiniteData<ListResponse<CatalogSong>, number>
   >({ queryKey: ["songs"] });
   for (const [, data] of pages) {
     // Page by page rather than flattened: the first match ends it.
@@ -188,12 +203,9 @@ function cachedSummary(queryClient: QueryClient, ref: string): Song | undefined 
 }
 
 /**
- * A song by address. With `fromCachedCard`, until the full read arrives `data`
- * may be the card the reader just clicked, from the catalog or a list in the
- * cache: everything but the lyrics, so a header can paint at once.
- * `isPlaceholderData` is then true, and whoever reads `lyrics` must wait rather
- * than take it as absent. Opt-in, because a reader that copies the song once
- * (the editor's form) would copy the card and never see the lyrics.
+ * A full list summary can act as placeholder data. A compact catalog row
+ * only supplies a separate heading preview. The editor opts out of both
+ * so it cannot initialize its form before the lyrics arrive.
  */
 export function useSong(id: string | undefined, { fromCachedCard = false } = {}) {
   const queryClient = useQueryClient();
@@ -203,31 +215,40 @@ export function useSong(id: string | undefined, { fromCachedCard = false } = {})
     () => (fromCachedCard && id ? cachedSummary(queryClient, id) : undefined),
     [queryClient, id, fromCachedCard],
   );
-  return useQuery({
+  // Compact cards can supply a heading, but must never become editable songs.
+  const preview = placeholder && "byline" in placeholder ? placeholder : undefined;
+  const { data, error, isPlaceholderData, isLoading } = useQuery({
     ...queries.song(id ?? ""),
     enabled: Boolean(id),
     // Not `keepPreviousData`: the last song must never stand in for the next.
-    ...(placeholder && { placeholderData: placeholder }),
+    ...(placeholder && "recordings" in placeholder && { placeholderData: placeholder }),
   });
+  return { data, error, isPlaceholderData, isLoading, preview: isLoading ? preview : undefined };
 }
 
 export function usePeople(query: string, options?: Partial<UseQueryOptions<ListResponse<Person>>>) {
   return useQuery({
     queryKey: keys.people(query),
-    queryFn: () =>
-      apiFetch<ListResponse<Person>>(`/api/v1/people${toQuery({ q: query, limit: 20 })}`),
+    queryFn: ({ signal }) =>
+      apiFetch<ListResponse<Person>>(`/api/v1/people${toQuery({ q: query, limit: 20 })}`, {
+        signal,
+      }),
     staleTime: 60_000,
     ...options,
   });
 }
 
 /** A single person, used to label an active artist filter with their name. */
-export function usePerson(id: string | undefined, enabled = true) {
-  return useQuery({ ...queries.person(id ?? ""), enabled: Boolean(id) && enabled });
+export function usePerson(id: string | undefined) {
+  return useQuery({ ...queries.person(id ?? ""), enabled: Boolean(id) });
 }
 
-export function useGenres(enabled = true) {
-  return useQuery({ ...queries.genres(), enabled });
+export function useGenres() {
+  return useQuery(queries.genres());
+}
+
+export function useGenreDescription(id: string | undefined) {
+  return useQuery({ ...queries.genreDescription(id ?? ""), enabled: Boolean(id) });
 }
 
 /** The chips themselves, which is all a brand new genre can be seen in. */
@@ -303,12 +324,21 @@ export function useSongLists(songId: string | undefined, enabled: boolean) {
 
 /**
  * Unsettles everything an edited song is visible through, including `["list"]`,
- * whose cached `songs[].recordings` feed each row's byline. Creating needs only
- * `["songs"]`: a new song is on no list.
+ * whose cached recordings feed each byline. Genre and artist pages carry
+ * counts, so adding a song also invalidates them.
  */
-function invalidateSongs(queryClient: QueryClient): Promise<unknown> {
+function invalidateCatalog(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ["songs"] }),
+    queryClient.invalidateQueries({ queryKey: ["people"] }),
+    queryClient.invalidateQueries({ queryKey: ["person"] }),
+    invalidateGenreList(queryClient),
+  ]);
+}
+
+function invalidateSongs(queryClient: QueryClient): Promise<unknown> {
+  return Promise.all([
+    invalidateCatalog(queryClient),
     queryClient.invalidateQueries({ queryKey: ["list"] }),
   ]);
 }
@@ -318,7 +348,7 @@ export function useCreateSong() {
   return useMutation({
     mutationFn: (input: SongInput) =>
       apiFetch<Song>("/api/v1/songs", { method: "POST", body: input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["songs"] }),
+    onSuccess: () => invalidateCatalog(queryClient),
   });
 }
 
@@ -508,9 +538,10 @@ export function useUsers(query: string, role: string) {
   return useInfiniteQuery({
     queryKey: keys.users(query, role),
     initialPageParam: 0,
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       apiFetch<ListResponse<User>>(
         `/api/v1/admin/users${toQuery({ q: query, role, limit: 50, offset: pageParam })}`,
+        { signal },
       ),
     getNextPageParam: (last) => {
       const next = last.meta.offset + last.data.length;

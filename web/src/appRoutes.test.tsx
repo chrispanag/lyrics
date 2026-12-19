@@ -14,8 +14,7 @@ import { CurrentAddress } from "@/test/routes";
 
 /**
  * Has the reader's frame answer as the panes do side by side. jsdom has no
- * container width, so without this the catalog beside a song stays hidden and
- * reads nothing (`lib/catalogPane.ts`).
+ * container width, so without this the catalog beside a song stays unmounted.
  */
 function splitPanes(): void {
   const real = window.getComputedStyle.bind(window);
@@ -115,7 +114,7 @@ describe("Reaching the navigation from every screen", () => {
       await screen.findByRole("heading", { level: 1, name: "Θάλασσα Πλατιά" }),
     ).toBeInTheDocument();
     // The list is still there: its search box, with the open song marked in it.
-    expect(screen.getByRole("searchbox", { name: /search songs/i })).toBeInTheDocument();
+    expect(await screen.findByRole("searchbox", { name: /search songs/i })).toBeInTheDocument();
     // jsdom has no container width; the class is what makes the list a sheet
     // once the panes sit side by side. The region itself does not scroll: the
     // scrollbar belongs to the songs under the search.
@@ -129,8 +128,7 @@ describe("Reaching the navigation from every screen", () => {
     expect(screen.queryByRole("heading", { name: "Select a song" })).not.toBeInTheDocument();
   });
 
-  // A phone opening a song by its address: the list is in the page, hidden, and
-  // reads nothing until it shows.
+  // The slot stays empty until the phone's reader opens the catalog.
   it("reads no catalog for the list hidden beside a song", async () => {
     const catalog = recordRequests(
       (pathname) => pathname === "/api/v1/songs" || pathname === "/api/v1/genres",
@@ -141,7 +139,7 @@ describe("Reaching the navigation from every screen", () => {
       expect(
         await screen.findByRole("heading", { level: 1, name: "Θάλασσα Πλατιά" }),
       ).toBeInTheDocument();
-      expect(screen.getByRole("searchbox", { name: /search songs/i })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Songs" })).toBeEmptyDOMElement();
     } finally {
       catalog.stop();
     }

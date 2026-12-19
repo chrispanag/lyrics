@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { cn } from "@/lib/cn";
-import { StickyHeader } from "./Layout";
+import { stickyBarClasses, useStickyBar } from "./stickyBar";
 import { contentWidth } from "./Page";
 
 /**
@@ -70,5 +70,33 @@ export function ToolbarHeader({ children }: { children: ReactNode }) {
         <div className="flex h-12 items-center gap-2">{children}</div>
       </div>
     </StickyHeader>
+  );
+}
+
+/**
+ * A sticky page header that gets out of the way on a phone, together with the
+ * rest of the phone's chrome (`stickyBarClasses`, `useStickyBar`).
+ *
+ * `pinned` holds it still, for a header with something anchored to it.
+ */
+export function StickyHeader({
+  children,
+  pinned,
+}: {
+  children: ReactNode;
+  pinned?: boolean | undefined;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useStickyBar(ref, { tucks: !pinned });
+
+  return (
+    <header
+      ref={ref}
+      // Read by index.css, which keeps focus inside the header from scrolling.
+      data-sticky-header
+      className={stickyBarClasses({ tucks: !pinned })}
+    >
+      {children}
+    </header>
   );
 }

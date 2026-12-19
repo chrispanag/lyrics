@@ -38,19 +38,21 @@ export function useRecordSongClick(songRef: string | undefined, enabled: boolean
         const updateTally = () =>
           queryClient.setQueryData<Song>(queryKey, (song) => {
             if (!song) return;
-            // A slow read may already include this view or even later ones.
+            // Clicks and lifetime adds only increase. Repeat visits can have
+            // the same counts but a different number of current list owners.
             const current = song.popularity;
             if (
-              current.anonymous_clicks >= popularity.anonymous_clicks &&
-              current.authenticated_clicks >= popularity.authenticated_clicks
+              current.anonymous_clicks > popularity.anonymous_clicks ||
+              current.authenticated_clicks > popularity.authenticated_clicks ||
+              current.list_adds > popularity.list_adds
             )
               return;
             return { ...song, popularity };
           });
         updateTally();
 
-        // A card prefetch can start before hydration. Cancelling it would
-        // restore the empty prefetch state and discard the server's lyrics.
+        // A client read can start before hydration. Cancelling it would
+        // restore an empty query state and discard the server's lyrics.
         // Let it finish, then include this click in the refreshed song too.
         if (pending) {
           await pending;

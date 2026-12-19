@@ -759,6 +759,13 @@ html.reader-panes {
   }
 }
 
+/* Only rows appended by infinite scrolling. Remember measured heights
+   when a row leaves the viewport, including wrapped snippets and tags. */
+.catalog-rows > a:nth-child(n + 21) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 5rem;
+}
+
 /* Leave the server-rendered page usable without scripts, or if startup stalls. */
 .startup-splash {
   visibility: hidden;
@@ -772,6 +779,14 @@ html.reader-panes {
     opacity: 1;
     animation: startup-timeout 0s 5s forwards;
   }
+}
+
+/* A streamed public page can be readable before the last HTML chunk.
+   Skip the splash and its transition as soon as the server content arrives.
+   Session-only screens still use the normal guard and timeout. */
+html:has([data-public-ready]) .startup-splash {
+  visibility: hidden;
+  display: none;
 }
 
 @keyframes startup-timeout {

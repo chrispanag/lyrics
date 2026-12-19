@@ -114,8 +114,7 @@ services:
     source_dir: web
     build_command: pnpm run build
     run_command: pnpm start
-    # `next start -p 3000` — the port is in web/package.json's start script, and
-    # the two have to agree.
+    # server.mjs reads PORT and defaults to 3000.
     http_port: 3000
     instance_size_slug: apps-s-1vcpu-0.5gb
     instance_count: 1
@@ -135,6 +134,11 @@ services:
       - key: API_ORIGIN
         scope: RUN_TIME
         value: http://api
+
+      # Fraction of documents reporting Web Vitals to the web service logs.
+      - key: WEB_VITALS_SAMPLE_RATE
+        scope: RUN_TIME
+        value: "0"
 
       # Leave NEXT_PUBLIC_API_BASE_URL unset: Next inlines it at build time, and
       # unset means the bundle calls its own origin.

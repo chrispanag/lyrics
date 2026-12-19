@@ -22,6 +22,7 @@ export function PersonLinks({
         <span key={person.person_id}>
           {index > 0 && ", "}
           <Link
+            prefetch={false}
             href={personPageHref(person.person_id, person.person_slug)}
             // Lets a modal close itself, since the navigation happens beneath it.
             onClick={onNavigate}

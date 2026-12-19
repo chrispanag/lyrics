@@ -36,6 +36,41 @@ function recordRequests({
 }
 
 describe("BrowsePage", () => {
+  it("renders compact cards and aborts a superseded catalog search", async () => {
+    let pending: AbortSignal | undefined;
+    let view: string | null = null;
+    server.use(
+      http.get(`${API}/api/v1/songs`, async ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        if (params.get("q") === "old") {
+          pending = request.signal;
+          await new Promise<void>((resolve) =>
+            request.signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+        }
+        view = params.get("view");
+        return HttpResponse.json(
+          list([
+            {
+              id: "s",
+              slug: "new",
+              title: "New song",
+              language: "en",
+              byline: "Artist · Composer",
+              release_year: 1964,
+              genres: [],
+            },
+          ]),
+        );
+      }),
+    );
+    renderWithProviders(<BrowsePage />, { route: "/?q=old" });
+    await waitFor(() => expect(pending).toBeDefined());
+    await userEvent.clear(screen.getByRole("searchbox"));
+    expect(await screen.findByText("Artist · Composer")).toBeInTheDocument();
+    expect(view).toBe("card");
+    expect(pending?.aborted).toBe(true);
+  });
   it("lists songs with their credits", async () => {
     renderWithProviders(<BrowsePage />);
 

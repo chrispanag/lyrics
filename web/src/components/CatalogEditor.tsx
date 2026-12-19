@@ -5,9 +5,9 @@ import { useState, type SubmitEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@/lib/navigation";
 import { apiFetch, errorMessage } from "@/api/client";
-import { keys } from "@/api/hooks";
+import { keys, useGenreDescription } from "@/api/hooks";
 import { useAuth } from "@/auth/useAuth";
-import { Button, ErrorMessage, Field, Input, Sheet, Textarea } from "@/components/ui";
+import { Button, ErrorMessage, Field, Input, Sheet, Spinner, Textarea } from "@/components/ui";
 import { artistPhoto } from "@/lib/artist";
 import { PhotoCrop } from "@/components/PhotoCrop";
 import { MAX_SOURCE_MB } from "@/lib/image";
@@ -49,6 +49,7 @@ export function CatalogEditor(target: Target) {
 
 function EditorSheet({ target, close }: { target: Target; close: () => void }) {
   const { person, genre } = target;
+  const description = useGenreDescription(genre?.id);
   const client = useQueryClient();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -104,7 +105,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
           method: "PUT",
           body: { description: data.get("description") },
         });
-        await client.invalidateQueries({ queryKey: keys.genres() });
+        await client.invalidateQueries({ queryKey: keys.genreDescription(genre.id) });
         router.refresh();
       }
       close();
@@ -122,111 +123,122 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
         if (!busy) close();
       }}
     >
-      <form onSubmit={save} className="space-y-4">
-        <fieldset disabled={busy} className="min-w-0 space-y-4">
-          {person ? (
-            <>
-              <div className="flex items-center gap-3">
-                {preview && (
-                  <img
-                    alt="Profile preview"
-                    className="size-16 rounded-full grayscale"
-                    src={preview}
-                  />
-                )}
-                <Field label="Profile photo" htmlFor="artist-photo">
-                  <input
-                    type="file"
-                    id="artist-photo"
-                    accept="image/*"
-                    disabled={preparing}
-                    className="w-full text-sm file:mr-2 file:cursor-pointer file:font-semibold file:text-fg-accent"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (file) setSource(file);
-                    }}
-                  />
-                </Field>
-              </div>
-              {preview && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={preparing}
-                  onClick={() => setSource(preview)}
-                >
-                  Adjust photo
-                </Button>
-              )}
-              {preview && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={preparing}
-                  onClick={() => setPhoto("")}
-                >
-                  Remove photo
-                </Button>
-              )}
-              <Field label="Bio" htmlFor="artist-bio">
-                <Textarea
-                  id="artist-bio"
-                  name="bio"
-                  rows={5}
-                  maxLength={10000}
-                  defaultValue={person.bio}
-                />
-              </Field>
-              <Field label="Nicknames" htmlFor="artist-names" hint="One nickname per line.">
-                <Textarea
-                  id="artist-names"
-                  name="nicknames"
-                  rows={2}
-                  defaultValue={person.nicknames?.join("\n")}
-                />
-              </Field>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(["birth_date", "death_date"] as const).map((field) => (
-                  <Field
-                    key={field}
-                    label={field === "birth_date" ? "Date of birth" : "Date of death"}
-                    htmlFor={field}
-                  >
-                    <Input
-                      id={field}
-                      name={field}
-                      defaultValue={person[field]}
-                      placeholder="YYYY-MM-DD"
-                      maxLength={10}
-                      aria-describedby="date-format"
+      {genre && description.data === undefined ? (
+        description.isError ? (
+          <>
+            <ErrorMessage>Could not load the description.</ErrorMessage>
+            <Button onClick={() => void description.refetch()}>Try again</Button>
+          </>
+        ) : (
+          <Spinner />
+        )
+      ) : (
+        <form onSubmit={save} className="space-y-4">
+          <fieldset disabled={busy} className="min-w-0 space-y-4">
+            {person ? (
+              <>
+                <div className="flex items-center gap-3">
+                  {preview && (
+                    <img
+                      alt="Profile preview"
+                      className="size-16 rounded-full grayscale"
+                      src={preview}
+                    />
+                  )}
+                  <Field label="Profile photo" htmlFor="artist-photo">
+                    <input
+                      type="file"
+                      id="artist-photo"
+                      accept="image/*"
+                      disabled={preparing}
+                      className="w-full text-sm file:mr-2 file:cursor-pointer file:font-semibold file:text-fg-accent"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) setSource(file);
+                      }}
                     />
                   </Field>
-                ))}
-              </div>
-              <p id="date-format" className="text-sm text-fg-muted">
-                Use YYYY, YYYY-MM or YYYY-MM-DD. Leave unknown dates blank.
-              </p>
-            </>
-          ) : (
-            <Field label="Description" htmlFor="genre-description">
-              <Textarea
-                id="genre-description"
-                name="description"
-                rows={6}
-                maxLength={10000}
-                defaultValue={genre.description}
-              />
-            </Field>
-          )}
-        </fieldset>
-        {error && <ErrorMessage>{error}</ErrorMessage>}
-        <Button type="submit" className="w-full" loading={busy || preparing}>
-          Save changes
-        </Button>
-      </form>
+                </div>
+                {preview && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={preparing}
+                    onClick={() => setSource(preview)}
+                  >
+                    Adjust photo
+                  </Button>
+                )}
+                {preview && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={preparing}
+                    onClick={() => setPhoto("")}
+                  >
+                    Remove photo
+                  </Button>
+                )}
+                <Field label="Bio" htmlFor="artist-bio">
+                  <Textarea
+                    id="artist-bio"
+                    name="bio"
+                    rows={5}
+                    maxLength={10000}
+                    defaultValue={person.bio}
+                  />
+                </Field>
+                <Field label="Nicknames" htmlFor="artist-names" hint="One nickname per line.">
+                  <Textarea
+                    id="artist-names"
+                    name="nicknames"
+                    rows={2}
+                    defaultValue={person.nicknames?.join("\n")}
+                  />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {(["birth_date", "death_date"] as const).map((field) => (
+                    <Field
+                      key={field}
+                      label={field === "birth_date" ? "Date of birth" : "Date of death"}
+                      htmlFor={field}
+                    >
+                      <Input
+                        id={field}
+                        name={field}
+                        defaultValue={person[field]}
+                        placeholder="YYYY-MM-DD"
+                        maxLength={10}
+                        aria-describedby="date-format"
+                      />
+                    </Field>
+                  ))}
+                </div>
+                <p id="date-format" className="text-sm text-fg-muted">
+                  Use YYYY, YYYY-MM or YYYY-MM-DD. Leave unknown dates blank.
+                </p>
+              </>
+            ) : (
+              <Field label="Description" htmlFor="genre-description">
+                <Textarea
+                  id="genre-description"
+                  name="description"
+                  rows={6}
+                  maxLength={10000}
+                  defaultValue={description.data}
+                />
+              </Field>
+            )}
+          </fieldset>
+          {error && <ErrorMessage>{error}</ErrorMessage>}
+          <Button type="submit" className="w-full" loading={busy || preparing}>
+            Save changes
+          </Button>
+        </form>
+      )}
     </Sheet>
   );
 

@@ -288,3 +288,39 @@ func TestGenreArtists(t *testing.T) {
 		t.Fatalf("unexpected artists: %+v", got)
 	}
 }
+
+func TestCatalogCacheScopeAndEdits(t *testing.T) {
+	h := newHarness(t)
+	id := h.seedSong(nil, "Before")
+	token := h.tokenFor("editor@example.com", store.RoleAdmin)
+	const home = "/api/v1/songs?limit=20&sort=newest&view=card&offset=0"
+	read := func(path, want string) *http.Response {
+		t.Helper()
+		response := h.do("GET", path, "", nil)
+		if got := response.Header.Get("X-Catalog-Cache"); response.StatusCode != http.StatusOK || got != want {
+			t.Fatalf("%s status %d cache %q, want %q", path, response.StatusCode, got, want)
+		}
+		return response
+	}
+	for _, path := range []string{home, "/api/v1/people?limit=100", "/api/v1/genres"} {
+		read(path, "miss")
+		read(path, "hit")
+	}
+	if got := h.do("GET", home, "invalid", nil).StatusCode; got != http.StatusUnauthorized {
+		t.Fatalf("cached request bypassed auth: %d", got)
+	}
+	for _, path := range []string{home + "&q=before", home + "&language=el", "/api/v1/people?q=x&limit=100", "/api/v1/songs?sort=newest", "/api/v1/songs/" + id} {
+		read(path, "")
+	}
+	if got := h.do("PATCH", "/api/v1/songs/"+id, token, map[string]any{"title": "After"}).StatusCode; got != 200 {
+		t.Fatalf("edit status %d", got)
+	}
+	result := decode[struct {
+		Data []map[string]any `json:"data"`
+	}](t, read(home, "miss"))
+	if len(result.Data) != 1 || result.Data[0]["title"] != "After" || result.Data[0]["byline"] != "" || len(result.Data[0]) != 7 {
+		t.Fatalf("unexpected card after edit: %+v", result)
+	}
+	read("/api/v1/people?limit=100", "miss")
+	read("/api/v1/genres", "miss")
+}

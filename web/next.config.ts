@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-// Nothing else sets these; one `headers()` entry covers every response.
-const securityHeaders = [
+// Also used by the static asset handler in server.mjs.
+export const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // Nothing needs to frame the app, so allowing it would only enable clickjacking.
@@ -37,7 +37,7 @@ const nextConfig: NextConfig = {
   // A real 307 for /admin on a document load. The page's own `redirect()` sits
   // under `RequireAdmin`, which a server never opens, so it answered 200.
   // Not permanent: the tab order may change. The first tab written out rather
-  // than imported: `next start` reads this file at run time, and the Docker
+  // than imported: the server reads this file at run time, and the Docker
   // runtime image carries it without `src/`. nextConfig.test.ts holds it to
   // `ADMIN_TABS[0]`.
   async redirects() {

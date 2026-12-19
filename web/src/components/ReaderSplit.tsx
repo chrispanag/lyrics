@@ -13,7 +13,7 @@ import { sheetChrome, sheetFrame } from "@/components/cardStyles";
 import { contentWidth } from "@/components/Page";
 import { PageTitle } from "@/components/PageTitle";
 import { catalogView, isCatalogHome } from "@/lib/browse";
-import { CatalogPaneContext, SongOpenContext, useSongOpen } from "@/lib/catalogPane";
+import { SongOpenContext, useSongOpen } from "@/lib/catalogPane";
 import { cn } from "@/lib/cn";
 import { songRefFromPath } from "@/lib/listContext";
 import { usePathname, useSearchParams } from "@/lib/navigation";
@@ -61,27 +61,26 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
   const pathname = usePathname();
   const onSong = songRefFromPath(pathname) !== null;
   const frame = useRef<HTMLDivElement>(null);
-  // Whether the panes sit side by side, which decides if the catalog beside a
-  // song is shown (`lib/catalogPane.ts`). False on the server and the first
-  // render, so both render the same unloaded list; the layout effect measures
-  // before the first paint.
-  const [split, setSplit] = useState(false);
+  // A direct song link starts without a catalog on both server and client.
+  // Mount it only if the column is wide enough or the reader opens it.
   // Latched: once the list has shown it keeps reading while hidden, so coming
   // back from a song does not refetch every page it had loaded.
-  const shown = !onSong || split;
-  const [seen, setSeen] = useState(shown);
-  if (shown && !seen) setSeen(true);
+  const [seen, setSeen] = useState(!onSong);
+  if (!onSong && !seen) setSeen(true);
 
   useLayoutEffect(() => {
     const frameEl = frame.current;
     const root = document.documentElement;
     if (!frameEl) return;
+    // The first reader commit is independent of session restoration.
+    if (!performance.getEntriesByName("songfolio-reader-mounted").length)
+      performance.mark("songfolio-reader-mounted");
     // The content column. Its width is what the `@3xl/app` queries answer.
     const column = frameEl.closest("main") ?? frameEl.parentElement;
     const apply = () => {
       const panes = getComputedStyle(frameEl).overflowY === "hidden";
       root.classList.toggle("reader-panes", panes);
-      setSplit(panes);
+      if (panes) setSeen(true);
     };
     apply();
     const observer = new ResizeObserver(apply);
@@ -119,9 +118,7 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
           onSong && "@max-3xl/app:hidden",
         )}
       >
-        <CatalogPaneContext value={seen}>
-          <SongOpenContext value={onSong}>{catalog}</SongOpenContext>
-        </CatalogPaneContext>
+        {seen && <SongOpenContext value={onSong}>{catalog}</SongOpenContext>}
       </section>
       {!home && readingPane}
     </div>

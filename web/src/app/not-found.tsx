@@ -1,4 +1,4 @@
-import { ButtonLink } from "@/components/ButtonLink";
+import { buttonClasses } from "@/components/buttonStyles";
 import { PageTitle } from "@/components/PageTitle";
 import { EmptyState } from "@/components/ui";
 
@@ -21,10 +21,12 @@ export default function NotFound() {
         <EmptyState
           title="Page not found"
           description="That link does not lead anywhere."
+          // A plain way home also works when a stale link outlives its JS.
+          // Importing ButtonLink here duplicates the shell chunk on every route.
           action={
-            <ButtonLink href="/" variant="secondary" size="sm">
+            <a href="/" className={buttonClasses("secondary", "sm")}>
               Browse songs
-            </ButtonLink>
+            </a>
           }
         />
       </PlainLayout>

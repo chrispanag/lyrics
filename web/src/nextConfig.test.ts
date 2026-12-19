@@ -5,7 +5,7 @@ import nextConfig from "../next.config";
 import { ADMIN_TABS } from "@/routes/adminTabs";
 
 /*
- * What `next.config.ts` decides before any route renders. `next start` is what
+ * What `next.config.ts` decides before any route renders. The production server is what
  * shows it working (a document load of /admin answering 307); this pins that the
  * entry is there and still reads its destination from the tab list.
  */

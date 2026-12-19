@@ -7,6 +7,7 @@ import { OG_BASE, SITE_NAME, SITE_ORIGIN, SITE_SUMMARY } from "@/lib/site";
 import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme";
 import "@/styles/index.css";
 
+import { sampleDocument } from "./web-vitals/sample";
 import { Providers } from "./Providers";
 import { STARTUP_BOOT_SCRIPT } from "./startup";
 
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 // Self-hosted at build time; `--font-sans` in styles/index.css reads the
 // variable. Greek because most of the catalog is.
-const inter = Inter({ subsets: ["latin", "greek"], variable: "--font-inter" });
+const inter = Inter({ subsets: ["latin", "greek"], variable: "--font-inter", preload: false });
 
 export const metadata: Metadata = {
   // No `title` here or in any route: `PageTitle` names every screen, and a
@@ -81,7 +82,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               THEME_BOOT_SCRIPT + FONT_SIZE_BOOT_SCRIPT + SESSION_BOOT_SCRIPT + STARTUP_BOOT_SCRIPT,
           }}
         />
-        <Providers>{children}</Providers>
+        <Providers reportVitals={sampleDocument()}>{children}</Providers>
       </body>
     </html>
   );

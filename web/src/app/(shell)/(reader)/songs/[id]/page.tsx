@@ -23,13 +23,6 @@ import { SongDetailPage } from "@/routes/SongDetailPage";
  * form to the slug, and a real 404 (`./not-found.tsx`).
  */
 
-/**
- * Seconds a song may be served from Next's data cache. Set on the request: a
- * `revalidate` segment export does nothing on a dynamic route. No
- * `generateStaticParams`, since `next build` has no API to enumerate.
- */
-const CACHE_SECONDS = 300;
-
 /** The API's address for a song, by either of its addresses. */
 function songApiPath(ref: string): string {
   return `/api/v1/songs/${encodeURIComponent(ref)}`;
@@ -51,10 +44,7 @@ function songApiPath(ref: string): string {
  */
 const loadSong = cache(async (ref: string): Promise<Song | null> => {
   try {
-    const song = await apiFetch<Song>(songApiPath(ref), {
-      ...guestRead(),
-      revalidate: CACHE_SECONDS,
-    });
+    const song = await apiFetch<Song>(songApiPath(ref), guestRead());
     return song.slug ? song : null;
   } catch (caught) {
     if (isNotFound(caught)) notFound();
@@ -62,19 +52,11 @@ const loadSong = cache(async (ref: string): Promise<Song | null> => {
   }
 });
 
-/**
- * The song as the app's query cache holds it, for `HydrationBoundary`.
- *
- * Stamped all but as old as possible: the read may be minutes stale (Next's
- * data cache), so the app draws it and refetches at once. Fresh, a reader who
- * reloads after an edit would see the version before it. One millisecond, not
- * zero: hydration replaces only an older entry, and a card's prefetch that
- * failed or is still in flight leaves one stamped zero, which must not turn
- * this song away. Keyed by the address, as `useSong` keys it.
- */
+// A fresh request-scoped read. Hydrate once, then let the client stale time
+// govern revisits, including routes that were prefetched before navigation.
 function cacheEntry(ref: string, song: Song): DehydratedState {
   const client = new QueryClient();
-  client.setQueryData(keys.song(ref), song, { updatedAt: 1 });
+  client.setQueryData(keys.song(ref), song);
   return dehydrate(client);
 }
 
@@ -148,8 +130,7 @@ export default async function SongPage({
           }}
         />
       )}
-      {/* The server's copy, which the page renders from at once — here and in
-          the browser's first render — and refetches, since it may be stale. */}
+      {/* Share the server read with the browser under the same key. */}
       <HydrationBoundary state={song ? cacheEntry(id, song) : undefined}>
         <SongDetailPage />
       </HydrationBoundary>

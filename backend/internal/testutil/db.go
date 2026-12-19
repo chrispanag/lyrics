@@ -107,16 +107,16 @@ func ensureDatabase() error {
 
 // NewStore returns a store connected to a freshly migrated, empty database.
 // Tests skip, not fail, when no database is reachable; CI and `make test` start one.
-func NewStore(t *testing.T) *store.Store {
-	t.Helper()
+func NewStore(tb testing.TB) *store.Store {
+	tb.Helper()
 
 	if err := requireDatabase(); err != nil {
-		t.Skipf("integration test skipped: no database at %s (%v)\n"+
+		tb.Skipf("integration test skipped: no database at %s (%v)\n"+
 			"start one with `make up`, or set TEST_DATABASE_URL", baseDatabaseURL(), err)
 	}
 
 	if err := prepareDatabase(); err != nil {
-		t.Fatalf("prepare test database: %v", err)
+		tb.Fatalf("prepare test database: %v", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -124,11 +124,11 @@ func NewStore(t *testing.T) *store.Store {
 
 	st, err := store.New(ctx, TestDatabaseURL())
 	if err != nil {
-		t.Fatalf("connect to test database: %v", err)
+		tb.Fatalf("connect to test database: %v", err)
 	}
-	t.Cleanup(st.Close)
+	tb.Cleanup(st.Close)
 
-	truncate(t, st)
+	truncate(tb, st)
 	return st
 }
 
@@ -188,8 +188,8 @@ func migrationsDir() string {
 
 // truncate empties every table between tests; cheaper than rebuilding the
 // schema.
-func truncate(t *testing.T, st *store.Store) {
-	t.Helper()
+func truncate(tb testing.TB, st *store.Store) {
+	tb.Helper()
 
 	_, err := st.Pool().Exec(context.Background(),
 		`TRUNCATE songs, people, genres, users, lists, list_items,
@@ -197,6 +197,6 @@ func truncate(t *testing.T, st *store.Store) {
 		          song_popularity, song_clicks
 		          RESTART IDENTITY CASCADE`)
 	if err != nil {
-		t.Fatalf("truncate tables: %v", err)
+		tb.Fatalf("truncate tables: %v", err)
 	}
 }

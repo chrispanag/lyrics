@@ -67,6 +67,19 @@ const schemas = {
     },
     ["id", "performers"],
   ),
+  SongCard: object(
+    {
+      id: uuid,
+      slug: text,
+      title: text,
+      language: text,
+      release_year: video.release_year,
+      byline: text,
+      genres: array(object({ id: uuid, name: text, slug: text }, ["id", "name", "slug"])),
+      snippet: text,
+    },
+    ["id", "slug", "title", "language", "release_year", "byline", "genres"],
+  ),
   Song: object(
     {
       id: uuid,
@@ -182,8 +195,13 @@ const paths = {
   "/songs": read(
     "searchSongs",
     "Find songs by title, lyrics, credits or filters. Results omit full lyrics.",
-    page("Song"),
+    { anyOf: [page("Song"), page("SongCard")] },
     [
+      query(
+        "view",
+        "Use card for compact rows with a display byline. Omit for complete summaries.",
+        { ...text, enum: ["card"] },
+      ),
       query("q", "Search text in the original script. Greek accents are optional."),
       ...["person", "composer", "lyricist", "performer"].map((role) =>
         query(role, `Filter by ${role} UUID.`, uuid),
@@ -226,6 +244,12 @@ const paths = {
     [{ ...id, name: "slug", schema: text, description: "Genre slug." }],
   ),
   "/genres": read("listGenres", "List all genres and their catalog slugs.", page("Genre")),
+  "/genres/{id}/description": read(
+    "getGenreDescription",
+    "Read the public introduction for one genre. An empty string means no introduction.",
+    object({ description: text }, ["description"]),
+    [id],
+  ),
   "/lists/{id}": read(
     "getList",
     "Read a public list in order. Only its owner can read a private list.",

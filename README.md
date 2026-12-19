@@ -373,7 +373,7 @@ UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
 ```
 Browser ──── loginWithPassword / refresh ────► auth.songfolio.live
    │  ▲                                         (Prelude, custom domain)
-   │  └── document ─── Next.js (next start) ── serves /, no session of its own
+   │  └── document ─── Next.js (server.mjs) ── serves /, no session of its own
    │  Authorization: Bearer <access token>
    ▼
  Go API ──── verify JWT against JWKS ───────► same domain
@@ -467,6 +467,13 @@ page several times over. A search hit carries a highlighted `snippet` instead.
 absent rather than empty, so a song with no lyrics recorded stays
 distinguishable from one whose body simply was not asked for.
 
+For catalog rows and quick search, `GET /songs?view=card` returns the same
+ordering, filters and pagination with a compact display payload. Each row has
+`id`, `slug`, `title`, `language`, `release_year`, `byline` and `genres` (id,
+slug and name), plus a search snippet when available. The byline starts with
+the first recording's performers and includes each name once. Omit `view`
+to get the full summary with recordings, credits and popularity.
+
 A song is addressed by its **slug** — `/songs/to-tragoydi-tis-agapis` — and every
 path segment naming a song accepts either that or the UUID, which is what links
 shared before slugs existed carry. That is `GET`, `PATCH` and `DELETE` on
@@ -525,7 +532,7 @@ then by title. A song nobody has opened or saved sorts as zero.
 ```
 GET    /health
 GET    /songs            ?q=&person=&performer=&composer=&lyricist=&genre_slug=
-                          &language=&year_from=&year_to=&sort=&limit=&offset=
+                          &language=&year_from=&year_to=&sort=&limit=&offset=&view=card
                           sort: relevance | title | newest | oldest | popularity
                           (?artist= is kept as an alias of ?performer=; both
                            at once is a 400)
@@ -536,6 +543,7 @@ GET    /people           ?q=&role=
 GET    /credited-people  ?limit=&offset= the id of every person on at least one
                                          song, oldest first (the sitemap's walk)
 GET    /genres
+GET    /genres/{id}/description
 GET    /lists/{id}                       public lists, or your own
 GET    /public-lists     ?limit=&offset= every public list's id and updated_at,
                                          oldest first (the sitemap's walk)
@@ -618,6 +626,9 @@ Token verification is tested against a locally generated key set served by
 `httptest`, which is the only way to produce expired, wrong-issuer, and
 `alg: none` tokens on demand.
 
+See [Performance measurements](PERFORMANCE.md) for before-and-after results,
+repeatable API and browser tests, cache behavior and timing instrumentation.
+
 ### Running the end-to-end tests
 
 Browsers are downloaded separately, once:
@@ -642,6 +653,10 @@ Point the suite at an already-running stack with `E2E_BASE_URL=http://localhost:
 otherwise Playwright starts its own dev server — which under Next answers that
 URL before it has compiled the page, so the first request is slow and the wait
 is correspondingly long. Reusing a warm server is much quicker.
+
+For the production performance checks, set `E2E_PRODUCTION=1` alongside
+`E2E_BASE_URL` pointing to a seeded production build. See the
+[browser test setup](PERFORMANCE.md#how-to-repeat-the-checks) for the commands.
 
 ---
 
@@ -709,7 +724,7 @@ seven groups of genuinely different songs that share one.
 
 | Component | Kind          | Built from                | Serves                          |
 | --------- | ------------- | ------------------------- | ------------------------------- |
-| `web`     | service       | `web/`, Node buildpack    | `/` — Next.js, via `next start` |
+| `web`     | service       | `web/`, Node buildpack    | `/` — Next.js via `pnpm start` |
 | `api`     | service       | `backend/Dockerfile`      | `/api` — the Go API             |
 | `migrate` | pre-deploy job | `backend/Dockerfile`     | nothing; applies the schema     |
 | `db`      | dev database  | managed PostgreSQL 17     | —                               |
@@ -720,6 +735,12 @@ to the frontend, where each screen is an App Router route rendered on the
 server. A production build of the frontend has no API base URL
 compiled into it and calls its own origin, so moving the app to another domain
 never means rebuilding it.
+
+The web build runs `next build` and generates Brotli variants of immutable
+JavaScript and CSS in `.next/precompressed`. Use `pnpm start` to serve them.
+The production entry point `web/server.mjs` delegates other requests to Next,
+including gzip and uncompressed asset requests. Running `next start` directly
+bypasses Brotli delivery.
 
 One consequence worth knowing: `/api` belongs to the Go service, so a Next route
 handler under `app/api/` is unreachable here — see the note on the ingress rule
