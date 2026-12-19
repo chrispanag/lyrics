@@ -601,10 +601,14 @@ curl 'localhost:8080/api/v1/songs?q=Θεοδορακης'   # misspelled artist 
 
 ```bash
 make test          # backend (race detector) + frontend
-make lint          # gofmt, golangci-lint, go vet, tsc, biome
+make lint          # gofmt, golangci-lint, go vet, tsrs, biome
 make format        # gofmt + biome, rewriting files
 make check         # both
 ```
+
+The frontend's `pnpm run typecheck` uses `tsrs` locally and in CI. Keep
+`typescript` installed for `next build`, which runs its own `tsc` check
+after generating route types. The two checkers use separate incremental caches.
 
 Backend integration tests run against a real PostgreSQL, because everything
 they cover — the generated search vector, the denormalization triggers,
