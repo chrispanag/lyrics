@@ -13,18 +13,20 @@ import { litFill } from "./cardStyles";
 import { SearchField } from "./SearchField";
 import { SearchHeader } from "./SearchHeader";
 import { Snippet } from "./Snippet";
-import { useSongs } from "@/api/hooks";
+import { keys, useSongs } from "@/api/hooks";
 import { browseHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { songByline } from "@/lib/credits";
 import { songCount } from "@/lib/format";
 import { songHref, songMatchesRef, songRefFromPath } from "@/lib/listContext";
-import type { Song } from "@/lib/types";
-import { useDebounced } from "@/lib/useDebounced";
+import type { CatalogSong } from "@/lib/types";
+import { useSongSearchTerm } from "@/lib/useSongSearchTerm";
+import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
 import { Link, useNavigationKey, usePathname, useRouter } from "@/lib/navigation";
 
 /** How many songs the panel offers before deferring to the catalog. */
 const PANEL_SIZE = 6;
+const quickFilters = (q: string) => ({ q, sort: "relevance" as const, limit: PANEL_SIZE });
 
 /** The chrome of the panel's one-line answers, which differ only in what they say. */
 const noteChrome = "px-4 py-3 text-sm";
@@ -92,11 +94,11 @@ export function SongSearchBox({
   }
 
   const typed = draft.trim();
-  const query = useDebounced(typed);
+  const query = useSongSearchTerm(typed, keys.songs(quickFilters(typed)));
   const open = typed !== "" && !dismissed;
 
   const { data, isLoading, isError } = useSongs(
-    { q: query, sort: "relevance", limit: PANEL_SIZE },
+    quickFilters(query),
     // An absent `q` returns the whole catalog, not an empty result.
     open && query === typed,
   );
@@ -129,7 +131,7 @@ export function SongSearchBox({
    * The address carries no list; see `SongOption`.
    */
   const here = songRefFromPath(pathname);
-  const step = (song: Song) => ({
+  const step = (song: CatalogSong) => ({
     href: songHref(song),
     replace: here !== null && songMatchesRef(song, here),
   });
@@ -331,18 +333,31 @@ const SongOption = memo(function SongOption({
   href: string;
   /** Set for the song already open; see `step`. */
   replace: boolean;
-  song: Song;
+  song: CatalogSong;
   active: boolean;
 }) {
   const credits = songByline(song);
+  const { prefetch } = useRouter();
+  const warm = useCallback(() => {
+    if (!replace) prefetch(href);
+  }, [href, prefetch, replace]);
+  const intent = useIntentPrefetch(warm);
+  // Arrow keys move the highlight while focus remains in the search field.
+  useEffect(() => {
+    if (!active) return;
+    intent.onFocus();
+    return intent.onBlur;
+  }, [active, intent.onFocus, intent.onBlur]);
 
   return (
     <Link
+      {...intent}
       id={id}
       role="option"
       aria-selected={active}
       tabIndex={-1}
       href={href}
+      prefetch={false}
       replace={replace}
       className={cn("block px-4 py-2.5 transition-colors", litFill(active))}
     >

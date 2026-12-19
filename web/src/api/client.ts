@@ -94,12 +94,6 @@ export interface RequestOptions {
   /** Skip the Authorization header even when a session exists. */
   anonymous?: boolean;
   signal?: AbortSignal;
-  /**
-   * Server only (Next's `fetch` extension): seconds this response may be reused.
-   * Omitted, nothing is cached. Per call site, since staleness is wrong for the
-   * app. A segment `revalidate` export does nothing on a dynamic route.
-   */
-  revalidate?: number;
 }
 
 /**
@@ -139,8 +133,6 @@ async function send(
     headers,
     body: payload?.body ?? null,
     signal: options.signal ?? null,
-    // Spread so an uncached request carries no `next` key at all.
-    ...(options.revalidate === undefined ? {} : { next: { revalidate: options.revalidate } }),
   });
 }
 

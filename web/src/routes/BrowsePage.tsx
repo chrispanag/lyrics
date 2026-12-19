@@ -1,13 +1,11 @@
 "use client";
 
-import { CatalogEditor } from "@/components/CatalogEditor";
-
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { Plus, SixteenthNotes, SlidersHorizontal } from "lucide-react";
 
 import { errorMessage } from "@/api/client";
-import { useGenres, usePerson, useSongPages } from "@/api/hooks";
-import { useAuth } from "@/auth/useAuth";
+import { keys, useGenreDescription, useGenres, usePerson, useSongPages } from "@/api/hooks";
+import { UserContext } from "@/auth/context";
 import { ButtonLink } from "@/components/ButtonLink";
 import { InfiniteScrollTrigger } from "@/components/InfiniteScrollTrigger";
 import { PaneHeading, ReaderPane } from "@/components/ReaderSplit";
@@ -30,7 +28,7 @@ import {
   Skeletons,
   Tally,
 } from "@/components/ui";
-import { useDebounced } from "@/lib/useDebounced";
+import { useSongSearchTerm } from "@/lib/useSongSearchTerm";
 import { LANGUAGE_LABELS, hasRole } from "@/lib/types";
 import {
   browseHref,
@@ -42,9 +40,53 @@ import {
   isCatalogHome,
   viewGenre,
 } from "@/lib/browse";
-import { useCatalogPaneShown, useSongOpen } from "@/lib/catalogPane";
+import { useSongOpen } from "@/lib/catalogPane";
 import { songCount } from "@/lib/format";
 import { useSearchParams, useSetSearchParams } from "@/lib/navigation";
+
+const CatalogEditor = lazy(() =>
+  import("@/components/CatalogEditor").then((m) => ({ default: m.CatalogEditor })),
+);
+
+function applyQuery(params: URLSearchParams, query: string) {
+  params.delete("page");
+  if (query) params.set("q", query);
+  else params.delete("q");
+}
+
+// Keep individual keystrokes local to the field, even on a long catalog.
+function CatalogSearch({ query }: { query: string }) {
+  const params = useSearchParams();
+  const setParams = useSetSearchParams();
+  const [draft, setDraft] = useState(query);
+
+  // Re-synced to the URL during render, not in an effect: an effect leaves the
+  // stale query for one render, and the push effect below writes it back over
+  // a Back navigation (with `replace`), so Back appears to do nothing.
+  const [syncedQuery, setSyncedQuery] = useState(query);
+  if (query !== syncedQuery) {
+    setSyncedQuery(query);
+    setDraft(query);
+  }
+
+  const pending = new URLSearchParams(params.toString());
+  applyQuery(pending, draft);
+  const debounced = useSongSearchTerm(draft, keys.songPages(catalogView(pending).filters));
+
+  // Pushes the debounced input into the URL, replacing history per keystroke.
+  // Both guards are load-bearing: the first skips a debounce still catching up;
+  // the second stops this rewriting the address after every param write, since
+  // `setParams` is not referentially stable.
+  useEffect(() => {
+    if (debounced !== draft) return;
+    if (debounced === query) return;
+
+    // biome-ignore lint/nursery/useReactCompiler: syncing the debounced input out to the URL is what this effect is for.
+    setParams((next) => applyQuery(next, debounced), { replace: true });
+  }, [debounced, draft, query, setParams]);
+
+  return <SearchField value={draft} onChange={setDraft} {...{ [CATALOG_SEARCH_ATTRIBUTE]: "" }} />;
+}
 
 /** What an empty result suggests, by what narrowed it. */
 function emptyHint(searched: boolean, filtered: boolean): string {
@@ -58,7 +100,7 @@ function emptyHint(searched: boolean, filtered: boolean): string {
 export function BrowsePage() {
   const params = useSearchParams();
   const setParams = useSetSearchParams();
-  const { user } = useAuth();
+  const user = useContext(UserContext);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Derived as the server route derives it (`app/(shell)/(reader)/catalogPage.tsx`), so the
@@ -68,44 +110,8 @@ export function BrowsePage() {
   const songOpen = useSongOpen();
   const home = !songOpen && isCatalogHome(view);
   const { query, genreSlug, language, personId, activeSort, filters } = view;
-  const [draft, setDraft] = useState(query);
-
-  // Re-synced to the URL during render, not in an effect: an effect leaves the
-  // stale query for one render, and the push effect below writes it back over
-  // a Back navigation (with `replace`), so Back appears to do nothing.
-  const [syncedQuery, setSyncedQuery] = useState(query);
-  if (query !== syncedQuery) {
-    setSyncedQuery(query);
-    setDraft(query);
-  }
-
-  const debounced = useDebounced(draft, 250);
-
-  // Pushes the debounced input into the URL, replacing history per keystroke.
-  // Both guards are load-bearing: the first skips a debounce still catching up;
-  // the second stops this rewriting the address after every param write, since
-  // `setParams` is not referentially stable.
-  useEffect(() => {
-    if (debounced !== draft) return;
-    if (debounced === query) return;
-
-    // biome-ignore lint/nursery/useReactCompiler: syncing the debounced input out to the URL is what this effect is for.
-    setParams(
-      (next) => {
-        next.delete("page");
-        if (debounced) next.set("q", debounced);
-        else next.delete("q");
-      },
-      { replace: true },
-    );
-  }, [debounced, draft, query, setParams]);
-
-  // Every read here takes it, so a list not yet shown asks for nothing.
-  const shown = useCatalogPaneShown();
   const {
     data,
-    // Not `isLoading`: a list held back while hidden has nothing loading, but
-    // when it shows it must show the skeletons, not "0 songs".
     isPending,
     isError,
     error,
@@ -114,8 +120,8 @@ export function BrowsePage() {
     isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
-  } = useSongPages(filters, shown);
-  const { data: genres } = useGenres(shown);
+  } = useSongPages(filters);
+  const { data: genres } = useGenres();
 
   // The sort is not a filter, so only the sheet's "Clear all" takes it too.
   const clearFilters = ({ sort = false } = {}) =>
@@ -134,8 +140,11 @@ export function BrowsePage() {
   };
 
   const activeGenre = viewGenre(view, genres?.data);
+  const { data: genreDescription } = useGenreDescription(
+    view.subject === "genre" ? activeGenre?.id : undefined,
+  );
   // Fetched by id so the chip can show a name rather than a UUID.
-  const { data: activePerson } = usePerson(personId, shown);
+  const { data: activePerson } = usePerson(personId);
   // The button and its badge count the same keys the clears lift.
   const filterCount = FILTER_KEYS.filter((key) => filters[key]).length;
   const hasFilters = filterCount > 0;
@@ -143,7 +152,7 @@ export function BrowsePage() {
   const songs = data?.songs ?? [];
 
   // Keep the on-screen heading in the language of the controls.
-  const records = { person: activePerson, genre: activeGenre };
+  const records = { person: activePerson, genre: activeGenre, genreDescription };
   const named = catalogName(view, records);
   const name = view.page === 1 ? (named ?? "Browse") : `${named ?? "Browse"} – Page ${view.page}`;
   // A person's or a genre's page is a place of its own, linked to and indexed,
@@ -213,7 +222,7 @@ export function BrowsePage() {
           }
         >
           {/* Marked for the phone's Search button, which comes here. */}
-          <SearchField value={draft} onChange={setDraft} {...{ [CATALOG_SEARCH_ATTRIBUTE]: "" }} />
+          <CatalogSearch query={query} />
         </SearchHeader>
       }
     >
@@ -224,12 +233,16 @@ export function BrowsePage() {
       )}
       {landing && view.subject === "genre" && activeGenre && (
         <>
-          {activeGenre.description && (
+          {genreDescription && (
             <p className="my-3 whitespace-pre-wrap break-words leading-relaxed">
-              {activeGenre.description}
+              {genreDescription}
             </p>
           )}
-          <CatalogEditor key={activeGenre.id} genre={activeGenre} />
+          {hasRole(user?.role, "admin") && (
+            <Suspense fallback={null}>
+              <CatalogEditor key={activeGenre.id} genre={activeGenre} />
+            </Suspense>
+          )}
         </>
       )}
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -287,7 +300,10 @@ export function BrowsePage() {
         </a>
       )}
 
-      <div className={cn(songStackBleed, songStack)}>
+      <div
+        data-public-ready={data ? "" : undefined}
+        className={cn("catalog-rows", songStackBleed, songStack)}
+      >
         {songs.map((song) => (
           <SongCard key={song.id} song={song} search={cardSearch} />
         ))}

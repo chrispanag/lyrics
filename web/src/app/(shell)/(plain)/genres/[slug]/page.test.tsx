@@ -16,11 +16,11 @@ beforeEach(() =>
   server.use(
     http.get(`${API}/api/v1/genres`, () =>
       HttpResponse.json(
-        list([
-          makeGenre({ song_count: 42, description: "Στα ρεμπέτικα" }),
-          makeGenre({ slug: "empty", song_count: 0 }),
-        ]),
+        list([makeGenre({ song_count: 42 }), makeGenre({ slug: "empty", song_count: 0 })]),
       ),
+    ),
+    http.get(`${API}/api/v1/genres/:id/description`, () =>
+      HttpResponse.json({ description: "Στα ρεμπέτικα" }),
     ),
     http.get(`${API}/api/v1/genres/rempetiko/artists`, () =>
       HttpResponse.json(list([makePerson({ slug: "artist", song_count: 9 })])),

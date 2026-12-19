@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 
 import { stubAuth, testQueryClient } from "./providers";
-import { AuthContext, type AuthContextValue } from "@/auth/context";
+import { AuthContext, UserContext, type AuthContextValue } from "@/auth/context";
 import { TestRouter } from "@/lib/navigation";
 import type { User } from "@/lib/types";
 
@@ -34,7 +34,9 @@ export function TestProviders({
   return (
     <QueryClientProvider client={client}>
       <TestRouter entries={Array.isArray(route) ? route : [route]}>
-        <AuthContext.Provider value={authValue}>{children}</AuthContext.Provider>
+        <AuthContext value={authValue}>
+          <UserContext value={authValue.user}>{children}</UserContext>
+        </AuthContext>
       </TestRouter>
     </QueryClientProvider>
   );

@@ -69,7 +69,7 @@ func (s *Store) SongsInList(ctx context.Context, listID uuid.UUID) ([]Song, erro
 		FROM list_items li
 		JOIN songs s ON s.id = li.song_id
 		WHERE li.list_id = $1
-		ORDER BY li.position ASC, li.added_at ASC, li.song_id ASC`, []any{listID}, false)
+		ORDER BY li.position ASC, li.added_at ASC, li.song_id ASC`, []any{listID}, songPage{})
 }
 
 // CreateList adds a named list for a user.

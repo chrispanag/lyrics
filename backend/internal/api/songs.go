@@ -453,6 +453,20 @@ func (s *Server) handleListSongs(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
+	if q.Get("view") == "card" {
+		ctx := r.Context()
+		key := ""
+		if filter == (store.SongFilter{Sort: store.SortNewest, Limit: 20}) {
+			key = "home"
+		}
+		return s.catalog.serve(w, key, func() (any, error) {
+			cards, total, err := s.store.ListSongCards(ctx, filter)
+			if err != nil {
+				return nil, storeError(err, "Songs")
+			}
+			return httpx.NewListResponse(cards, total, limit, offset), nil
+		})
+	}
 	songs, total, err := s.store.ListSongs(r.Context(), filter)
 	if err != nil {
 		return storeError(err, "Songs")
@@ -510,6 +524,7 @@ func (s *Server) handleCreateSong(w http.ResponseWriter, r *http.Request) error 
 		return songWriteError(err)
 	}
 
+	s.catalog.invalidate()
 	httpx.JSON(w, http.StatusCreated, song)
 	return nil
 }
@@ -566,6 +581,7 @@ func (s *Server) handleUpdateSong(w http.ResponseWriter, r *http.Request) error 
 		if err != nil {
 			return songWriteError(err)
 		}
+		s.catalog.invalidate()
 		httpx.JSON(w, http.StatusOK, song)
 		return nil
 	}
@@ -580,6 +596,7 @@ func (s *Server) handleDeleteSong(w http.ResponseWriter, r *http.Request) error 
 	if err := s.store.DeleteSong(r.Context(), id); err != nil {
 		return storeError(err, "Song")
 	}
+	s.catalog.invalidate()
 	httpx.NoContent(w)
 	return nil
 }

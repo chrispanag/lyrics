@@ -79,3 +79,7 @@ export interface AuthContextValue {
 
 /** Here, not in AuthProvider.tsx, so that file exports only a component (fast refresh). */
 export const AuthContext = createContext<AuthContextValue | null>(null);
+
+// Navigation and catalog controls depend on the displayed user alone.
+// Finishing guest session restoration should not redraw them.
+export const UserContext = createContext<User | null>(null);

@@ -143,6 +143,14 @@ export interface RelatedSong {
   name: string;
 }
 
+/** Old API servers and list pages still return full summaries. */
+export type CatalogSong = Song | SongPreview;
+export interface SongPreview
+  extends Pick<Song, "id" | "slug" | "title" | "language" | "release_year" | "snippet"> {
+  byline: string;
+  genres: Pick<Genre, "id" | "slug" | "name">[];
+}
+
 export interface Song {
   /** Optional on detail reads only, in recommendation order. */
   related?: RelatedSong[];

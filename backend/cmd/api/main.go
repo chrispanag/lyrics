@@ -53,7 +53,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	st, err := store.New(ctx, cfg.DatabaseURL)
+	st, err := store.NewWithPool(ctx, cfg.DatabaseURL, cfg.DatabasePool)
 	if err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
@@ -92,11 +92,25 @@ func run() error {
 			"and roles can only be changed by an admin")
 	}
 
-	select {
-	case err := <-serverErr:
-		return fmt.Errorf("http server: %w", err)
-	case <-ctx.Done():
-		slog.Info("shutdown signal received")
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	previous := st.Pool().Stat()
+running:
+	for {
+		select {
+		case <-ticker.C:
+			current := st.Pool().Stat()
+			slog.Info("database pool", "max", current.MaxConns(), "acquired", current.AcquiredConns(), "idle", current.IdleConns(),
+				"waits", current.EmptyAcquireCount()-previous.EmptyAcquireCount(),
+				"wait_ms", (current.EmptyAcquireWaitTime() - previous.EmptyAcquireWaitTime()).Milliseconds(),
+				"canceled", current.CanceledAcquireCount()-previous.CanceledAcquireCount())
+			previous = current
+		case err := <-serverErr:
+			return fmt.Errorf("http server: %w", err)
+		case <-ctx.Done():
+			slog.Info("shutdown signal received")
+			break running
+		}
 	}
 
 	// Give in-flight requests a bounded window to finish before dropping them.

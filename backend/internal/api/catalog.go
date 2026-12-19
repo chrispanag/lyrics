@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -77,12 +78,18 @@ func (s *Server) handleListPeople(w http.ResponseWriter, r *http.Request) error 
 		}
 	}
 
-	people, total, err := s.store.ListPeople(r.Context(), filter)
-	if err != nil {
-		return storeError(err, "People")
+	key := ""
+	// Directory walks use 100 rows. Bound the number of cached pages per role.
+	if filter.Query == "" && limit == 100 && offset%100 == 0 && offset < 2000 {
+		key = fmt.Sprintf("people/%s/%t/%d", filter.Role, filter.Performs, offset)
 	}
-	httpx.JSON(w, http.StatusOK, httpx.NewListResponse(people, total, limit, offset))
-	return nil
+	return s.catalog.serve(w, key, func() (any, error) {
+		people, total, err := s.store.ListPeople(r.Context(), filter)
+		if err != nil {
+			return nil, storeError(err, "People")
+		}
+		return httpx.NewListResponse(people, total, limit, offset), nil
+	})
 }
 
 // handleCreditedPeople enumerates the id and slug of every person on at least one song,
@@ -135,6 +142,7 @@ func (s *Server) handleCreatePerson(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return storeError(err, "Person")
 	}
+	s.catalog.invalidate()
 	httpx.JSON(w, http.StatusCreated, person)
 	return nil
 }
@@ -156,6 +164,7 @@ func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) erro
 		}
 		return storeError(err, "Person")
 	}
+	s.catalog.invalidate()
 	httpx.JSON(w, http.StatusOK, person)
 	return nil
 }
@@ -173,17 +182,19 @@ func (s *Server) handleDeletePerson(w http.ResponseWriter, r *http.Request) erro
 		}
 		return storeError(err, "Person")
 	}
+	s.catalog.invalidate()
 	httpx.NoContent(w)
 	return nil
 }
 
 func (s *Server) handleListGenres(w http.ResponseWriter, r *http.Request) error {
-	genres, err := s.store.ListGenres(r.Context())
-	if err != nil {
-		return storeError(err, "Genres")
-	}
-	httpx.JSON(w, http.StatusOK, httpx.NewListResponse(genres, len(genres), len(genres), 0))
-	return nil
+	return s.catalog.serve(w, "genres", func() (any, error) {
+		genres, err := s.store.ListGenres(r.Context())
+		if err != nil {
+			return nil, storeError(err, "Genres")
+		}
+		return httpx.NewListResponse(genres, len(genres), len(genres), 0), nil
+	})
 }
 
 func (s *Server) handleCreateGenre(w http.ResponseWriter, r *http.Request) error {
@@ -205,6 +216,7 @@ func (s *Server) handleCreateGenre(w http.ResponseWriter, r *http.Request) error
 		}
 		return storeError(err, "Genre")
 	}
+	s.catalog.invalidate()
 	httpx.JSON(w, http.StatusCreated, genre)
 	return nil
 }
@@ -227,6 +239,7 @@ func (s *Server) handleUpdateGenre(w http.ResponseWriter, r *http.Request) error
 		}
 		return storeError(err, "Genre")
 	}
+	s.catalog.invalidate()
 	httpx.JSON(w, http.StatusOK, genre)
 	return nil
 }
@@ -239,6 +252,7 @@ func (s *Server) handleDeleteGenre(w http.ResponseWriter, r *http.Request) error
 	if err := s.store.DeleteGenre(r.Context(), id); err != nil {
 		return storeError(err, "Genre")
 	}
+	s.catalog.invalidate()
 	httpx.NoContent(w)
 	return nil
 }

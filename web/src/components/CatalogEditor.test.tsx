@@ -16,7 +16,7 @@ const person = makePerson({
   birth_date: "1910",
   photo_updated_at: "2026-01-01",
 });
-const genre = makeGenre({ slug: "jazz", description: "Early recordings" });
+const genre = makeGenre({ slug: "jazz" });
 
 describe("Catalog editors", () => {
   it.each([null, makeUser({ role: "contributor" }), makeUser({ role: "user" })])(
@@ -126,10 +126,31 @@ describe("Catalog editors", () => {
     expect(await screen.findByText(/Choose a readable photo/)).toBeInTheDocument();
     expect(screen.getByAltText("Profile preview")).toHaveAttribute("src", original);
   });
-  it("updates the public genre page after saving", async () => {
-    let description = genre.description;
+  it("loads the description only when editing and prevents a failed read from clearing it", async () => {
+    let reads = 0;
     server.use(
-      http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list([{ ...genre, description }]))),
+      http.get(`${API}/api/v1/genres/${genre.id}/description`, () => {
+        reads++;
+        return reads === 1
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json({ description: "Existing text" });
+      }),
+    );
+    renderWithProviders(<CatalogEditor genre={genre} compact />, { user: admin });
+    expect(reads).toBe(0);
+    await userEvent.click(screen.getByRole("button", { name: /Edit description/ }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    await userEvent.click(retry);
+    expect(await screen.findByLabelText("Description")).toHaveValue("Existing text");
+  });
+  it("updates the public genre page after saving", async () => {
+    let description = "Early recordings";
+    server.use(
+      http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list([genre]))),
+      http.get(`${API}/api/v1/genres/${genre.id}/description`, () =>
+        HttpResponse.json({ description }),
+      ),
       http.put(`${API}/api/v1/genres/${genre.id}/description`, async ({ request }) => {
         description = ((await request.json()) as { description: string }).description;
         return new HttpResponse(null, { status: 204 });
@@ -137,7 +158,7 @@ describe("Catalog editors", () => {
     );
     renderWithProviders(<BrowsePage />, { user: admin, route: "/?genre_slug=jazz" });
     await userEvent.click(await screen.findByRole("button", { name: "Edit description" }));
-    await userEvent.type(screen.getByLabelText("Description"), " in Athens");
+    await userEvent.type(await screen.findByLabelText("Description"), " in Athens");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(
       await screen.findByText("Early recordings in Athens", { selector: "p" }),

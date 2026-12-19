@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/christos/lyrics/backend/internal/config"
 )
 
 // Sentinel errors the service layer maps onto HTTP status codes. Handlers must
@@ -48,13 +50,22 @@ type Store struct {
 // New opens a pool and verifies connectivity, so a bad DATABASE_URL fails at
 // startup rather than on the first request.
 func New(ctx context.Context, databaseURL string) (*Store, error) {
+	return NewWithPool(ctx, databaseURL, config.DefaultDatabasePool())
+}
+
+// NewWithPool opens a store with the API's validated per-process limits.
+func NewWithPool(ctx context.Context, databaseURL string, options config.DatabasePool) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 
-	cfg.MaxConns = 10
-	cfg.MinConns = 1
+	cfg.MaxConns = options.MaxConns
+	cfg.MinConns = options.MinConns
+	if options.SlowQuery > 0 {
+		cfg.ConnConfig.Tracer = slowQueryTracer{threshold: options.SlowQuery}
+	}
+	cfg.MaxConnLifetimeJitter = 5 * time.Minute
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 30 * time.Minute
 	cfg.HealthCheckPeriod = time.Minute

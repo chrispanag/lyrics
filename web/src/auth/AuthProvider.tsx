@@ -12,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch, setUnauthorizedHandler } from "@/api/client";
 import {
   AuthContext,
+  UserContext,
   PASSWORD_CHANGE_UNAVAILABLE_ERROR,
   RESET_UNCONFIGURED_ERROR,
   namedError,
@@ -464,5 +465,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext value={value}>
+      <UserContext value={user}>{children}</UserContext>
+    </AuthContext>
+  );
 }

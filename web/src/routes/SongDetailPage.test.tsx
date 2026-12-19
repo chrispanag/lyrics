@@ -147,6 +147,30 @@ function swipe(
 }
 
 describe("SongDetailPage popularity", () => {
+  it.each([
+    { list_adds: 5, list_users: 3, score: 35 },
+    { list_adds: 4, list_users: 1, score: 24 },
+  ])("refreshes list statistics on a repeat visit with $list_users list owners", async (stats) => {
+    const queryClient = testQueryClient();
+    const key = keys.song("song-1");
+    const previous = makePopularity({
+      anonymous_clicks: 3,
+      authenticated_clicks: 1,
+      list_adds: 4,
+      list_users: 2,
+      score: 27,
+    });
+    const latest = { ...previous, ...stats };
+    server.use(
+      http.get(`${API}/api/v1/songs/:id`, () =>
+        HttpResponse.json(makeSong({ popularity: previous })),
+      ),
+      http.post(`${API}/api/v1/songs/:id/clicks`, () => HttpResponse.json(latest)),
+    );
+    renderDetail({ queryClient });
+    await waitFor(() => expect(queryClient.getQueryData<Song>(key)?.popularity).toEqual(latest));
+  });
+
   it.each([41, 43])(
     "keeps hydrated lyrics and the latest tally when a slow prefetch returns %i views",
     async (views) => {
@@ -823,6 +847,39 @@ describe("SongDetailPage from a cached card", () => {
     });
     return queryClient;
   }
+
+  it("uses a compact title while waiting for lyrics and stats", async () => {
+    const [held, release] = deferred();
+    const queryClient = testQueryClient();
+    queryClient.setQueryData(keys.songPages({}), {
+      pages: [
+        {
+          data: [
+            {
+              id: "song-1",
+              slug: "thalassa-platia",
+              language: "el",
+              title: "Compact heading",
+              byline: "Name",
+              genres: [],
+              release_year: null,
+            },
+          ],
+        },
+      ],
+    });
+    server.use(
+      http.get(`${API}/api/v1/songs/:id`, async () => {
+        await held;
+        return HttpResponse.json(makeSong());
+      }),
+    );
+    renderDetail({ queryClient });
+    expect(screen.getByRole("heading", { name: "Compact heading" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stats" })).toBeDisabled();
+    release();
+    expect(await screen.findByText(/Στης θάλασσας τα βάθη/)).toBeVisible();
+  });
 
   it("paints the header from the card before the song arrives", async () => {
     const [held, release] = deferred();

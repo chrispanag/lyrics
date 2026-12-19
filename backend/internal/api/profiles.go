@@ -29,12 +29,15 @@ func (s *Server) handleArtistProfile(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return err
 	}
-	var req struct {
+	var req *struct {
 		store.ArtistProfile
 		Photo []byte `json:"photo"`
 	}
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		return err
+	}
+	if req == nil {
+		return httpx.BadRequest("Supply an artist profile object.")
 	}
 	req.Bio = strings.TrimSpace(req.Bio)
 	if utf8.RuneCountInString(req.Bio) > 10000 {
@@ -76,6 +79,7 @@ func (s *Server) handleArtistProfile(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return storeError(err, "Artist")
 	}
+	s.catalog.invalidate()
 	httpx.JSON(w, http.StatusOK, person)
 	return nil
 }
@@ -90,6 +94,19 @@ func (s *Server) handleArtistPhoto(w http.ResponseWriter, r *http.Request) error
 		return storeError(err, "Picture")
 	}
 	return servePicture(w, r, photo)
+}
+
+func (s *Server) handleGetGenreDescription(w http.ResponseWriter, r *http.Request) error {
+	id, err := urlUUID(r)
+	if err != nil {
+		return err
+	}
+	description, err := s.store.GenreDescription(r.Context(), id)
+	if err != nil {
+		return storeError(err, "Genre")
+	}
+	httpx.JSON(w, http.StatusOK, map[string]string{"description": description})
+	return nil
 }
 
 func (s *Server) handleGenreDescription(w http.ResponseWriter, r *http.Request) error {
@@ -109,6 +126,7 @@ func (s *Server) handleGenreDescription(w http.ResponseWriter, r *http.Request) 
 	if err := s.store.SetGenreDescription(r.Context(), id, strings.TrimSpace(*req.Description)); err != nil {
 		return storeError(err, "Genre")
 	}
+	s.catalog.invalidate()
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

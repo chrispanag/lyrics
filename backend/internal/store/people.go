@@ -20,16 +20,20 @@ type PersonFilter struct {
 	Offset   int
 }
 
-// personColumns is the projection shared by every person read. The song count
-// unions credits and performances, so each song counts once.
-const personColumns = `p.id, p.slug, p.name, p.created_at, p.updated_at,
-	(SELECT count(*) FROM (
-		SELECT sc.song_id FROM song_credits sc WHERE sc.person_id = p.id
+// creditedSongIDs starts at the person's credits. UNION counts a song once
+// even when the writer also performed it on several recordings. The argument
+// is a SQL placeholder or a column reference, never a request value.
+func creditedSongIDs(person string) string {
+	return fmt.Sprintf(`
+		SELECT sc.song_id FROM song_credits sc WHERE sc.person_id = %[1]s
 		UNION
 		SELECT r.song_id FROM recording_credits rc
 		JOIN recordings r ON r.id = rc.recording_id
-		WHERE rc.person_id = p.id
-	) AS credited)`
+		WHERE rc.person_id = %[1]s`, person)
+}
+
+var personColumns = `p.id, p.slug, p.name, p.created_at, p.updated_at,
+	(SELECT count(*) FROM (` + creditedSongIDs("p.id") + `) AS credited)`
 
 // scanPerson reads the personColumns projection in order.
 func scanPerson(row pgx.Row, p *Person) error {
@@ -41,7 +45,7 @@ func personFields(p *Person) []any {
 }
 
 // Keep long biographies out of autocomplete and people listings.
-const profileColumns = personColumns + `, p.bio, p.nicknames, p.birth_date, p.death_date, p.photo_updated_at`
+var profileColumns = personColumns + `, p.bio, p.nicknames, p.birth_date, p.death_date, p.photo_updated_at`
 
 func scanProfile(row pgx.Row, p *Person) error {
 	return row.Scan(append(personFields(p), &p.Bio, &p.Nicknames, &p.BirthDate, &p.DeathDate, &p.PhotoUpdatedAt)...)
@@ -266,7 +270,7 @@ func (s *Store) UpdateArtistProfile(ctx context.Context, id uuid.UUID, profile A
 	return &p, nil
 }
 
-// ArtistPhoto returns the normalized JPEG and its cache version.
+// ArtistPhoto returns the public JPEG and its version for cache validation.
 func (s *Store) ArtistPhoto(ctx context.Context, id uuid.UUID) (*Avatar, error) {
 	a := Avatar{ContentType: "image/jpeg"}
 	err := s.pool.QueryRow(ctx, `SELECT photo,photo_updated_at FROM people WHERE id=$1 AND photo IS NOT NULL`, id).Scan(&a.Image, &a.UpdatedAt)

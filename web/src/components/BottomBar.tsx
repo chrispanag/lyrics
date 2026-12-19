@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronUp, ListMusic, Search } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { useSong } from "@/api/hooks";
+import { useQueryClient } from "@tanstack/react-query";
+import { keys } from "@/api/hooks";
 import { useListPosition } from "@/api/useListPosition";
-import { useAuth } from "@/auth/useAuth";
+import { UserContext } from "@/auth/context";
 import { Avatar } from "@/components/Avatar";
 import { CATALOG_SEARCH_ATTRIBUTE } from "@/components/SearchField";
 import { ListPlace } from "@/components/ListPlace";
@@ -15,7 +16,7 @@ import { tabLabelText } from "@/components/textStyles";
 import { Sheet } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { NavLink, useNavigationKey, usePathname, useSearchParams } from "@/lib/navigation";
-import type { User } from "@/lib/types";
+import type { Song, User } from "@/lib/types";
 import { revealChrome, scrollToTop, useChromeScroll } from "@/lib/scrollChrome";
 
 /**
@@ -38,7 +39,7 @@ import { revealChrome, scrollToTop, useChromeScroll } from "@/lib/scrollChrome";
  * `data-chrome-tucked` on <html>, so a tuck re-renders nothing here.
  */
 export function BottomBar() {
-  const { user } = useAuth();
+  const user = useContext(UserContext);
   const pathname = usePathname();
   const current = currentEntry(pathname, useSearchParams(), user, { phone: true });
   const navigationKey = useNavigationKey();
@@ -153,9 +154,11 @@ export function BottomBar() {
 
       {/* Outside the bar, which is `display: none` from `md` up: a sheet left
           open across the breakpoint would otherwise stay modal, unseen. */}
-      <Sheet open={searching} onClose={() => setSearching(false)} title="Search" fullScreen>
-        <SongSearchBox variant="sheet" autoFocus onEscape={() => setSearching(false)} />
-      </Sheet>
+      {searching && (
+        <Sheet open onClose={() => setSearching(false)} title="Search" fullScreen>
+          <SongSearchBox variant="sheet" autoFocus onEscape={() => setSearching(false)} />
+        </Sheet>
+      )}
     </>
   );
 }
@@ -287,16 +290,14 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
  */
 function Whereabouts({ entry }: { entry: NavItem | undefined }) {
   const { ref, list, position } = useListPosition();
-  // The shell can render before the async song page. Creating its query here
-  // would leave HydrationBoundary deferring the lyrics until a client effect.
-  // The title is only visible after the reader scrolls.
-  const mounted = useSyncExternalStore(
-    subscribeToNothing,
-    () => true,
-    () => false,
+  // Observe the page's read without creating a query. An observer mounted
+  // before HydrationBoundary can otherwise race it with a second lyrics GET.
+  const client = useQueryClient();
+  const song = useSyncExternalStore(
+    ref ? client.getQueryCache().subscribe : subscribeToNothing,
+    () => (ref ? client.getQueryData<Song>(keys.song(ref)) : undefined),
+    () => undefined,
   );
-  const { data: song } = useSong(mounted ? ref : undefined, { fromCachedCard: true });
-
   if (position) {
     return (
       <>

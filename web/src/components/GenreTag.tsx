@@ -19,7 +19,7 @@ export function GenreTag({
 }) {
   if (!linked) return <span className={tagChrome}>{genre.name}</span>;
   return (
-    <Link href={genrePageHref(genre.slug)} className={tagLinkChrome}>
+    <Link prefetch={false} href={genrePageHref(genre.slug)} className={tagLinkChrome}>
       {genre.name}
     </Link>
   );

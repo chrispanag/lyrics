@@ -1,9 +1,9 @@
 "use client";
 
 import { LogIn } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useContext, useEffect } from "react";
 
-import { useAuth } from "@/auth/useAuth";
+import { UserContext } from "@/auth/context";
 import { Avatar } from "@/components/Avatar";
 import { BottomBar } from "@/components/BottomBar";
 import {
@@ -13,7 +13,6 @@ import {
   offeredTo,
   useWarmLists,
 } from "@/components/navItems";
-import { stickyBarClasses, useStickyBar } from "@/components/stickyBar";
 import { litFill } from "@/components/cardStyles";
 import { tabLabelText } from "@/components/textStyles";
 import { BrandMark } from "@/components/Wordmark";
@@ -172,7 +171,7 @@ function RailEntry({ item, active }: { item: NavItem; active: boolean }) {
  * is the navigation, and the rail is not drawn.
  */
 function NavRail() {
-  const { user } = useAuth();
+  const user = useContext(UserContext);
   const current = currentEntry(usePathname(), useSearchParams(), user, { phone: false });
 
   // Only a guest, who has no picture to press, keeps the Profile link.
@@ -226,33 +225,5 @@ function NavRail() {
         </div>
       </nav>
     </aside>
-  );
-}
-
-/**
- * A sticky page header that gets out of the way on a phone, together with the
- * rest of the phone's chrome (`stickyBarClasses`, `useStickyBar`).
- *
- * `pinned` holds it still, for a header with something anchored to it.
- */
-export function StickyHeader({
-  children,
-  pinned,
-}: {
-  children: ReactNode;
-  pinned?: boolean | undefined;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  useStickyBar(ref, { tucks: !pinned });
-
-  return (
-    <header
-      ref={ref}
-      // Read by index.css, which keeps focus inside the header from scrolling.
-      data-sticky-header
-      className={stickyBarClasses({ tucks: !pinned })}
-    >
-      {children}
-    </header>
   );
 }

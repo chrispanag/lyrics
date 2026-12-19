@@ -4,7 +4,9 @@ import { HttpResponse, http } from "msw";
 import { Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Layout, StickyHeader } from "./Layout";
+import { keys } from "@/api/hooks";
+import { Layout } from "./Layout";
+import { StickyHeader } from "./SearchHeader";
 import { CATALOG_SEARCH_ATTRIBUTE, SearchField } from "./SearchField";
 import { modalIsOpen } from "@/lib/modal";
 import { Link } from "@/lib/navigation";
@@ -621,8 +623,12 @@ describe("Bottom bar", () => {
     const pill = () => document.querySelector<HTMLElement>(".bottom-bar-pill");
 
     it("names the song being read", async () => {
-      renderWithProviders(<Layout />, { route: "/songs/thalassa-platia" });
-
+      const { queryClient } = renderWithProviders(<Layout />, { route: "/songs/thalassa-platia" });
+      const key = keys.song("thalassa-platia");
+      expect(queryClient.getQueryState(key)).toBeUndefined();
+      act(() => {
+        queryClient.setQueryData(key, makeSong({ title: "Θάλασσα Πλατιά" }));
+      });
       await waitFor(() => expect(pill()).toHaveTextContent("Θάλασσα Πλατιά"));
     });
 

@@ -23,7 +23,10 @@ export function StartupSplash() {
   const { loading } = useAuth();
 
   useEffect(() => {
-    if (!loading) document.documentElement.removeAttribute(STARTUP_ATTRIBUTE);
+    if (!loading) {
+      document.documentElement.removeAttribute(STARTUP_ATTRIBUTE);
+      performance.mark("songfolio-session-ready");
+    }
   }, [loading]);
 
   return (

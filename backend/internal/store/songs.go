@@ -57,12 +57,16 @@ const songSummaryColumns = `s.id, s.title, s.slug, s.alt_title, s.language, s.yo
 // how songScanDest extends songSummaryScanDest.
 const songColumns = songSummaryColumns + `, s.lyrics`
 
+// pgx handles [16]byte and [][16]byte as native UUIDs. For non-null IDs
+// this avoids a database/sql string conversion for every scan and bind.
+func uuidDest(id *uuid.UUID) *[16]byte { return (*[16]byte)(id) }
+
 // songSummaryScanDest returns scan targets in songSummaryColumns order, and
 // songScanDest appends the body as the projection does. A mismatch compiles and
 // silently lands values in the wrong fields.
 func songSummaryScanDest(s *Song) []any {
 	return []any{
-		&s.ID, &s.Title, &s.Slug, &s.AltTitle, &s.Language, &s.YouTubeURL,
+		uuidDest(&s.ID), &s.Title, &s.Slug, &s.AltTitle, &s.Language, &s.YouTubeURL,
 		&s.YouTubeVideoID, &s.ReleaseYear, &s.Notes, &s.CreatedBy, &s.UpdatedBy,
 		&s.CreatedAt, &s.UpdatedAt,
 	}
@@ -78,7 +82,7 @@ func scanSong(row pgx.Row, s *Song) error {
 }
 
 // buildSongFilters renders the WHERE clauses shared by list, search and count.
-// Credit filters are EXISTS, not joins: a join multiplies rows and breaks AND.
+// Membership predicates keep multiple credits from multiplying songs.
 func buildSongFilters(f SongFilter, a *args) []string {
 	var conds []string
 
@@ -91,30 +95,15 @@ func buildSongFilters(f SongFilter, a *args) []string {
 			a.next(*id), a.next(string(role))))
 	}
 
-	// The two places a person can be attached to a song, one spelling each, so
-	// ?person= and ?performer= cannot drift apart. They take a placeholder
-	// because ?person= references one twice. A join inside EXISTS cannot
-	// multiply the outer rows.
-	creditedOn := func(ph string) string {
-		return fmt.Sprintf(
-			`EXISTS (SELECT 1 FROM song_credits sc WHERE sc.song_id = s.id AND sc.person_id = %s)`,
-			ph)
+	if f.PersonID != nil {
+		conds = append(conds, "s.id IN ("+creditedSongIDs(a.next(*f.PersonID))+")")
 	}
-	performedBy := func(ph string) string {
-		return fmt.Sprintf(
+	if f.PerformerID != nil {
+		conds = append(conds, fmt.Sprintf(
 			`EXISTS (SELECT 1 FROM recordings r
 			         JOIN recording_credits rc ON rc.recording_id = r.id
 			         WHERE r.song_id = s.id AND rc.person_id = %s)`,
-			ph)
-	}
-
-	if f.PersonID != nil {
-		// One placeholder, referenced by both arms.
-		p := a.next(*f.PersonID)
-		conds = append(conds, "("+creditedOn(p)+" OR "+performedBy(p)+")")
-	}
-	if f.PerformerID != nil {
-		conds = append(conds, performedBy(a.next(*f.PerformerID)))
+			a.next(*f.PerformerID)))
 	}
 	creditFilter(f.ComposerID, CreditComposer)
 	creditFilter(f.LyricistID, CreditLyricist)
@@ -149,17 +138,18 @@ func buildSongFilters(f SongFilter, a *args) []string {
 // matchClause renders the relevance predicate: an exact full-text hit, or a
 // word-similar title or credit. The `<%` operator, not `word_similarity() >= x`,
 // because only the operator uses the GIN trigram indexes; its threshold is set
-// per connection in New. It returns its placeholders for scoring and snippets.
-func matchClause(a *args, query string) (clause, tsqParam, rawParam string) {
-	tsqParam = a.next(BuildTSQuery(query))
-	rawParam = a.next(query)
-	// The query goes on the left of `<%`; the indexed column on the right.
+// per connection in New. It returns the expressions for scoring and snippets.
+func matchClause(a *args, query string) (clause, tsqParam, normParam string) {
+	// Uncorrelated scalar subqueries become one-time InitPlans, including
+	// when pgx switches to a generic plan. Keep the indexed columns bare.
+	tsqParam = "(SELECT to_tsquery('public.app_simple', " + a.next(BuildTSQuery(query)) + "))"
+	normParam = "(SELECT app_norm(" + a.next(query) + "))"
 	clause = fmt.Sprintf(`(
-		s.search_vector @@ to_tsquery('public.app_simple', %[1]s)
-		OR app_norm(%[2]s) <%% app_norm(s.title)
-		OR app_norm(%[2]s) <%% app_norm(s.credits_text)
-	)`, tsqParam, rawParam)
-	return clause, tsqParam, rawParam
+		s.search_vector @@ %[1]s
+		OR %[2]s <%% s.normalized_title
+		OR %[2]s <%% s.normalized_credits
+	)`, tsqParam, normParam)
+	return clause, tsqParam, normParam
 }
 
 // Valid reports whether the sort is one this package implements. An empty sort
@@ -179,13 +169,13 @@ func (s SongSort) Valid() bool {
 func ordering(sort SongSort) (join, order string) {
 	switch sort {
 	case SortTitle:
-		return "", "app_norm(s.title) ASC, s.id ASC"
+		return "", "s.normalized_title ASC, s.id ASC"
 	case SortOldest:
 		return "", "s.created_at ASC, s.id ASC"
 	case SortPopularity:
 		// Title, then id, so a tie is a total order and pages cannot overlap.
 		return "LEFT JOIN song_popularity pop ON pop.song_id = s.id",
-			"COALESCE(pop.score, 0) DESC, app_norm(s.title) ASC, s.id ASC"
+			"COALESCE(pop.score, 0) DESC, s.normalized_title ASC, s.id ASC"
 	default:
 		return "", "s.created_at DESC, s.id ASC"
 	}
@@ -216,15 +206,19 @@ func searchOrderClause(sort SongSort, prefix string) string {
 // A non-empty Query switches to relevance mode, which additionally computes a
 // blended score and a highlighted lyrics snippet.
 func (s *Store) ListSongs(ctx context.Context, f SongFilter) ([]Song, int, error) {
+	return s.listSongs(ctx, f, false)
+}
+
+func (s *Store) listSongs(ctx context.Context, f SongFilter, cards bool) ([]Song, int, error) {
 	f.Limit = clampLimit(f.Limit)
 	if strings.TrimSpace(f.Query) != "" {
-		return s.searchSongs(ctx, f)
+		return s.searchSongs(ctx, f, cards)
 	}
-	return s.browseSongs(ctx, f)
+	return s.browseSongs(ctx, f, cards)
 }
 
 // browseSongs handles the no-query case: plain filtering and ordering.
-func (s *Store) browseSongs(ctx context.Context, f SongFilter) ([]Song, int, error) {
+func (s *Store) browseSongs(ctx context.Context, f SongFilter, cards bool) ([]Song, int, error) {
 	a := &args{}
 	conds := buildSongFilters(f, a)
 	where := "TRUE"
@@ -232,7 +226,25 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter) ([]Song, int, err
 		where = strings.Join(conds, " AND ")
 	}
 
-	total, err := s.countSongs(ctx, where, a.values)
+	// With just one membership filter the foreign keys guarantee that every
+	// referenced song exists. Avoid visiting the entire songs table to count it.
+	var total int
+	var err error
+	switch {
+	case len(conds) == 0:
+		total, err = s.count(ctx, "count catalog songs", "SELECT total FROM catalog_song_count")
+	case len(conds) == 1 && f.PersonID != nil:
+		total, err = s.count(ctx, "count artist songs",
+			"SELECT count(*) FROM ("+creditedSongIDs("$1")+") AS credited", *f.PersonID)
+	case len(conds) == 1 && f.GenreID != nil:
+		total, err = s.count(ctx, "count genre songs",
+			"SELECT count(*) FROM song_genres WHERE genre_id = $1", *f.GenreID)
+	case len(conds) == 1 && f.GenreSlug != "":
+		total, err = s.count(ctx, "count genre songs",
+			"SELECT count(*) FROM song_genres WHERE genre_id = (SELECT id FROM genres WHERE slug = $1)", f.GenreSlug)
+	default:
+		total, err = s.countSongs(ctx, where, a.values)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -248,9 +260,9 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter) ([]Song, int, err
 		WHERE %s
 		ORDER BY %s
 		LIMIT %s OFFSET %s`,
-		songSummaryColumns, join, where, order, a.next(f.Limit), a.next(f.Offset))
+		listingColumns(cards), join, where, order, a.next(f.Limit), a.next(f.Offset))
 
-	songs, err := s.collectSongs(ctx, query, a.values, false)
+	songs, err := s.collectSongs(ctx, query, a.values, songPage{cards: cards, size: min(f.Limit, total)})
 	if err != nil {
 		return nil, 0, err
 	}
@@ -259,68 +271,74 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter) ([]Song, int, err
 
 // searchSongs handles the relevance case: score and filter, rank and paginate,
 // then snippets. ts_headline re-parses each body, so it runs after the LIMIT.
-func (s *Store) searchSongs(ctx context.Context, f SongFilter) ([]Song, int, error) {
+func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]Song, int, error) {
 	a := &args{}
-	match, tsqParam, rawParam := matchClause(a, f.Query)
+	match, tsqParam, normParam := matchClause(a, f.Query)
 	conds := append([]string{match}, buildSongFilters(f, a)...)
 	where := strings.Join(conds, " AND ")
 
-	total, err := s.countSongs(ctx, where, a.values)
-	if err != nil {
-		return nil, 0, err
-	}
-	if total == 0 {
-		return nil, 0, nil
-	}
+	// Count the matching rows before LIMIT, in the same scan that ranks
+	// them. A page beyond the end has no row to carry its total.
+	filterArgs := a.values
 
-	// Present only for the popularity ordering: the other orderings never read
-	// the column, and the join would be work they do not use. Both pieces have
-	// to be set together, the way ordering keeps its join and its ORDER BY.
-	popularitySelect, popularityJoin, hitsPopularity := "", "", ""
-	if f.Sort == SortPopularity {
-		popularityJoin = "LEFT JOIN song_popularity pop ON pop.song_id = s.id"
-		popularitySelect = ", COALESCE(pop.score, 0) AS popularity"
-		hitsPopularity = ", popularity"
+	// Only relevance needs scores for the entire result set. Other sorts
+	// rank the page after LIMIT, even if the planner considers scoring cheap.
+	creditSimilarity := "word_similarity(" + normParam + ", s.normalized_credits)"
+	score := func(credits string) string {
+		return fmt.Sprintf(`(%v * ts_rank_cd(%s, s.search_vector, %s, 32)
+			+ %v * GREATEST(word_similarity(%s, s.normalized_title), %s))`,
+			textRankWeight, weightArray, tsqParam, trgmWeight, normParam, credits)
+	}
+	var extra, join, materialize, pageScore string
+	if f.Sort == "" || f.Sort == SortRelevance {
+		// Songs often share a lineup. Keep the lateral lookup separate
+		// (OFFSET 0 prevents flattening) so PostgreSQL can memoize it by
+		// normalized credits for this query only. Materialize narrow rows
+		// so the window count doesn't carry every song's search vector.
+		join = "CROSS JOIN LATERAL (SELECT " + creditSimilarity + " AS similarity OFFSET 0) credits"
+		extra = ", " + score("credits.similarity") + " AS score"
+		materialize = "MATERIALIZED"
+		pageScore = "h.score"
+	} else {
+		// Cards omit scores. Keep the shared scan layout without ranking
+		// the page when neither ordering nor the response needs a score.
+		pageScore = "NULL::double precision"
+		if !cards {
+			pageScore = score(creditSimilarity)
+		}
+		if f.Sort == SortPopularity {
+			join = "LEFT JOIN song_popularity pop ON pop.song_id = s.id"
+			extra = ", COALESCE(pop.score, 0) AS popularity"
+		}
 	}
 
 	query := fmt.Sprintf(`
-		WITH scored AS (
-			SELECT s.id,
-			       ts_rank_cd(%[1]s, s.search_vector,
-			                  to_tsquery('public.app_simple', %[2]s), 32) AS text_rank,
-			       GREATEST(
-			           word_similarity(app_norm(%[3]s), app_norm(s.title)),
-			           word_similarity(app_norm(%[3]s), app_norm(s.credits_text))
-			       ) AS trgm_score,
-			       app_norm(s.title) AS sort_title,
-			       s.created_at
-			       %[13]s
+		WITH scored AS %s (
+			SELECT s.id, s.normalized_title AS sort_title, s.created_at%s
 			FROM songs s
-			%[14]s
-			WHERE %[4]s
+			%s
+			WHERE %s
 		),
 		hits AS (
-			SELECT id, sort_title, created_at,
-			       (%[5]v * text_rank + %[6]v * trgm_score) AS score
-			       %[15]s
+			SELECT scored.*, count(*) OVER () AS total
 			FROM scored
-			ORDER BY %[7]s
-			LIMIT %[8]s OFFSET %[9]s
+			ORDER BY %s
+			LIMIT %s OFFSET %s
 		)
-		SELECT %[10]s, h.score,
-		       ts_headline('public.app_simple', s.lyrics,
-		                   to_tsquery('public.app_simple', %[2]s), %[11]s)
+		SELECT %s, h.total, %s,
+		       ts_headline('public.app_simple', s.lyrics, %s, %s)
 		FROM hits h
 		JOIN songs s ON s.id = h.id
-		ORDER BY %[12]s`,
-		weightArray, tsqParam, rawParam, where,
-		textRankWeight, trgmWeight,
-		searchOrderClause(f.Sort, ""),
-		a.next(f.Limit), a.next(f.Offset), songSummaryColumns, a.next(headlineOptions),
-		searchOrderClause(f.Sort, "h."),
-		popularitySelect, popularityJoin, hitsPopularity)
+		ORDER BY %s`,
+		materialize, extra, join, where, searchOrderClause(f.Sort, ""),
+		a.next(f.Limit), a.next(f.Offset), listingColumns(cards), pageScore,
+		tsqParam, a.next(headlineOptions), searchOrderClause(f.Sort, "h."))
 
-	songs, err := s.collectSongs(ctx, query, a.values, true)
+	var total int
+	songs, err := s.collectSongs(ctx, query, a.values, songPage{cards: cards, size: f.Limit, searchTotal: &total})
+	if err == nil && len(songs) == 0 && f.Offset > 0 {
+		total, err = s.countSongs(ctx, where, filterArgs)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -331,113 +349,150 @@ func (s *Store) countSongs(ctx context.Context, where string, values []any) (int
 	return s.count(ctx, "count songs", "SELECT count(*) FROM songs s WHERE "+where, values...)
 }
 
+// The zero value reads full summaries for a list of unknown length.
+type songPage struct {
+	cards       bool
+	size        int
+	searchTotal *int
+}
+
 // collectSongs runs a summary-projection song query and attaches relations.
 // Lyrics stay nil (not loaded), not blank.
-func (s *Store) collectSongs(ctx context.Context, query string, values []any, withRelevance bool) ([]Song, error) {
+func (s *Store) collectSongs(ctx context.Context, query string, values []any, page songPage) ([]Song, error) {
 	rows, err := s.pool.Query(ctx, query, values...)
 	if err != nil {
 		return nil, fmt.Errorf("query songs: %w", translateErr(err))
 	}
 	defer rows.Close()
 
+	// Reuse the scan targets across the page. pgx replaces nullable pointers
+	// on every scan, so previously appended songs keep their own values.
+	var song Song
+	var dest []any
+	if page.cards {
+		dest = []any{uuidDest(&song.ID), &song.Title, &song.Slug, &song.Language, &song.ReleaseYear}
+	} else {
+		dest = songSummaryScanDest(&song)
+	}
+	if page.searchTotal != nil {
+		dest = append(dest, page.searchTotal, &song.Score, &song.Snippet)
+	}
 	var songs []Song
 	for rows.Next() {
-		var song Song
-		var score *float64
-		var snippet *string
-
-		dest := songSummaryScanDest(&song)
-		if withRelevance {
-			dest = append(dest, &score, &snippet)
-		}
-
 		if err := rows.Scan(dest...); err != nil {
 			return nil, fmt.Errorf("scan song: %w", err)
 		}
-		song.Score, song.Snippet = score, snippet
+		if songs == nil && page.size > 0 {
+			if page.searchTotal != nil {
+				page.size = min(page.size, *page.searchTotal)
+			}
+			songs = make([]Song, 0, page.size)
+		}
 		songs = append(songs, song)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate songs: %w", err)
 	}
 
+	if page.cards {
+		return songs, nil
+	}
 	if err := s.attachRelations(ctx, songs); err != nil {
 		return nil, err
 	}
 	return songs, nil
 }
 
-// attachRelations loads credits, genres and recordings for a page of songs, in
-// separate queries so joins cannot multiply rows past LIMIT. Every song read
-// goes through here.
+// Mirrored in refresh_songs_denorm (migration 000009).
+const recordingOrder = "r.is_first DESC, r.release_year ASC NULLS LAST, r.position ASC, r.id"
+
+const genreRowsSQL = `
+		SELECT sg.song_id, g.id, g.name, g.slug
+		FROM song_genres sg
+		JOIN genres g ON g.id = sg.genre_id
+		WHERE sg.song_id = ANY($1)
+		ORDER BY g.name`
+
+// attachRelations fills full songs without multiplying rows before LIMIT.
 func (s *Store) attachRelations(ctx context.Context, songs []Song) error {
 	if len(songs) == 0 {
 		return nil
 	}
 
-	ids := make([]uuid.UUID, len(songs))
+	ids := make([][16]byte, len(songs))
 	index := make(map[uuid.UUID]*Song, len(songs))
 	for i := range songs {
 		ids[i] = songs[i].ID
 		index[songs[i].ID] = &songs[i]
 	}
 
-	creditRows, err := s.pool.Query(ctx, `
+	// Fetch all five result sets in a single trip. Resolve performer rows
+	// through song IDs so the batch doesn't have to wait for recording IDs.
+	batch := &pgx.Batch{}
+	batch.Queue(`
 		SELECT sc.song_id, sc.person_id, p.slug, p.name, sc.role, sc.position
 		FROM song_credits sc
 		JOIN people p ON p.id = sc.person_id
 		WHERE sc.song_id = ANY($1)
 		ORDER BY sc.role, sc.position, p.name`, ids)
+	batch.Queue(genreRowsSQL, ids)
+	batch.Queue(`
+		SELECT r.song_id, r.id, r.label, r.youtube_url, r.youtube_video_id,
+		       r.release_year, r.notes, r.is_first, r.position
+		FROM recordings r
+		WHERE r.song_id = ANY($1)
+		ORDER BY `+recordingOrder, ids)
+	batch.Queue(`
+		SELECT rc.recording_id, rc.person_id, p.slug, p.name, rc.position
+		FROM recording_credits rc
+		JOIN people p ON p.id = rc.person_id
+		WHERE rc.recording_id = ANY(ARRAY(SELECT id FROM recordings WHERE song_id = ANY($1)))
+		ORDER BY rc.position, p.name`, ids)
+	batch.Queue(`
+		SELECT song_id, anon_clicks, user_clicks, list_adds, list_users, score
+		FROM song_popularity
+		WHERE song_id = ANY($1)`, ids)
+	results := s.pool.SendBatch(ctx, batch)
+	defer func() { _ = results.Close() }() // Always drain on scan errors. Check Close below on success.
+	creditRows, err := results.Query()
 	if err != nil {
 		return fmt.Errorf("query credits: %w", translateErr(err))
 	}
-	defer creditRows.Close()
 
-	for creditRows.Next() {
-		var songID uuid.UUID
-		var c Credit
-		if err := creditRows.Scan(&songID, &c.PersonID, &c.PersonSlug, &c.Name, &c.Role, &c.Position); err != nil {
-			return fmt.Errorf("scan credit: %w", err)
-		}
+	var songID uuid.UUID
+	var c Credit
+	_, err = pgx.ForEachRow(creditRows, []any{
+		uuidDest(&songID), uuidDest(&c.PersonID), &c.PersonSlug, &c.Name, &c.Role, &c.Position,
+	}, func() error {
 		if song := index[songID]; song != nil {
 			song.Credits = append(song.Credits, c)
 		}
-	}
-	if err := creditRows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("iterate credits: %w", err)
 	}
-	creditRows.Close()
 
-	genreRows, err := s.pool.Query(ctx, `
-		SELECT sg.song_id, g.id, g.name, g.slug
-		FROM song_genres sg
-		JOIN genres g ON g.id = sg.genre_id
-		WHERE sg.song_id = ANY($1)
-		ORDER BY g.name`, ids)
+	genreRows, err := results.Query()
 	if err != nil {
 		return fmt.Errorf("query genres: %w", translateErr(err))
 	}
-	defer genreRows.Close()
 
-	for genreRows.Next() {
-		var songID uuid.UUID
-		var g Genre
-		if err := genreRows.Scan(&songID, &g.ID, &g.Name, &g.Slug); err != nil {
-			return fmt.Errorf("scan genre: %w", err)
-		}
+	var g Genre
+	_, err = pgx.ForEachRow(genreRows, []any{uuidDest(&songID), uuidDest(&g.ID), &g.Name, &g.Slug}, func() error {
 		if song := index[songID]; song != nil {
 			song.Genres = append(song.Genres, g)
 		}
-	}
-	if err := genreRows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("iterate genres: %w", err)
 	}
-	genreRows.Close()
 
-	if err := s.attachRecordings(ctx, songs, ids, index); err != nil {
+	if err := attachRecordings(results, songs, index); err != nil {
 		return err
 	}
-	if err := s.attachPopularity(ctx, ids, index); err != nil {
+	if err := attachPopularity(results, index); err != nil {
 		return err
 	}
 
@@ -451,15 +506,13 @@ func (s *Store) attachRelations(ctx context.Context, songs []Song) error {
 			songs[i].Genres = []Genre{}
 		}
 	}
-	return nil
+	return results.Close()
 }
 
 // attachRecordings loads each song's recordings and their performers, as two
 // queries so a recording is not repeated per performer.
-func (s *Store) attachRecordings(
-	ctx context.Context,
-	songs []Song,
-	ids []uuid.UUID,
+func attachRecordings(
+	results pgx.BatchResults, songs []Song,
 	index map[uuid.UUID]*Song,
 ) error {
 	// Nil slices become [] for JSON. Deferred to cover both success returns.
@@ -479,70 +532,53 @@ func (s *Store) attachRecordings(
 	// This ORDER BY defines "first recording": index 0 is it. `id` breaks the
 	// remaining ties. Mirrored in refresh_songs_denorm (migration 000009);
 	// TestFirstRecordingRuleHasOneAuthority pins the two together.
-	recordingRows, err := s.pool.Query(ctx, `
-		SELECT r.song_id, r.id, r.label, r.youtube_url, r.youtube_video_id,
-		       r.release_year, r.notes, r.is_first, r.position
-		FROM recordings r
-		WHERE r.song_id = ANY($1)
-		ORDER BY r.is_first DESC, r.release_year ASC NULLS LAST, r.position ASC, r.id`, ids)
+	recordingRows, err := results.Query()
 	if err != nil {
 		return fmt.Errorf("query recordings: %w", translateErr(err))
 	}
-	defer recordingRows.Close()
 
-	var recordingIDs []uuid.UUID
-	for recordingRows.Next() {
-		var songID uuid.UUID
-		var r Recording
-		if err := recordingRows.Scan(&songID, &r.ID, &r.Label, &r.YouTubeURL,
-			&r.YouTubeVideoID, &r.ReleaseYear, &r.Notes, &r.IsFirst, &r.Position); err != nil {
-			return fmt.Errorf("scan recording: %w", err)
-		}
+	var count int
+	var songID uuid.UUID
+	var r Recording
+	_, err = pgx.ForEachRow(recordingRows, []any{
+		uuidDest(&songID), uuidDest(&r.ID), &r.Label, &r.YouTubeURL,
+		&r.YouTubeVideoID, &r.ReleaseYear, &r.Notes, &r.IsFirst, &r.Position,
+	}, func() error {
 		if song := index[songID]; song != nil {
 			song.Recordings = append(song.Recordings, r)
-			recordingIDs = append(recordingIDs, r.ID)
+			count++
 		}
-	}
-	if err := recordingRows.Err(); err != nil {
-		return fmt.Errorf("iterate recordings: %w", err)
-	}
-	recordingRows.Close()
-
-	if len(recordingIDs) == 0 {
 		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("iterate recordings: %w", err)
 	}
 
 	// Indexed only after every append: pointers taken earlier could point into
 	// a reallocated slice, silently losing the performers.
-	byRecording := make(map[uuid.UUID]*Recording, len(recordingIDs))
+	byRecording := make(map[uuid.UUID]*Recording, count)
 	for i := range songs {
 		for j := range songs[i].Recordings {
 			byRecording[songs[i].Recordings[j].ID] = &songs[i].Recordings[j]
 		}
 	}
 
-	performerRows, err := s.pool.Query(ctx, `
-		SELECT rc.recording_id, rc.person_id, p.slug, p.name, rc.position
-		FROM recording_credits rc
-		JOIN people p ON p.id = rc.person_id
-		WHERE rc.recording_id = ANY($1)
-		ORDER BY rc.position, p.name`, recordingIDs)
+	performerRows, err := results.Query()
 	if err != nil {
 		return fmt.Errorf("query performers: %w", translateErr(err))
 	}
-	defer performerRows.Close()
 
-	for performerRows.Next() {
-		var recordingID uuid.UUID
-		var p RecordingPerformer
-		if err := performerRows.Scan(&recordingID, &p.PersonID, &p.PersonSlug, &p.Name, &p.Position); err != nil {
-			return fmt.Errorf("scan performer: %w", err)
-		}
+	var recordingID uuid.UUID
+	var p RecordingPerformer
+	_, err = pgx.ForEachRow(performerRows, []any{
+		uuidDest(&recordingID), uuidDest(&p.PersonID), &p.PersonSlug, &p.Name, &p.Position,
+	}, func() error {
 		if recording := byRecording[recordingID]; recording != nil {
 			recording.Performers = append(recording.Performers, p)
 		}
-	}
-	if err := performerRows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return fmt.Errorf("iterate performers: %w", err)
 	}
 	return nil

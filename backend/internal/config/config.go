@@ -16,6 +16,7 @@ import (
 type Config struct {
 	Port           int
 	DatabaseURL    string
+	DatabasePool   DatabasePool
 	PreludeAppID   string
 	PreludeAPIKey  string
 	PreludeAPIBase string
@@ -81,6 +82,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		Port:                 envInt("PORT", 8080, &problems),
 		DatabaseURL:          os.Getenv("DATABASE_URL"),
+		DatabasePool:         databasePool(&problems),
 		PreludeAppID:         os.Getenv("PRELUDE_APP_ID"),
 		PreludeAPIKey:        os.Getenv("PRELUDE_API_KEY"),
 		PreludeAPIBase:       envString("PRELUDE_API_BASE", "https://api.prelude.dev"),
@@ -173,4 +175,41 @@ func envLevel(key string, fallback slog.Level, problems *[]string) slog.Level {
 		return fallback
 	}
 	return level
+}
+
+// DatabasePool limits apply per API process.
+type DatabasePool struct {
+	MaxConns  int32
+	MinConns  int32
+	SlowQuery time.Duration
+}
+
+const defaultSlowQueryMS = 200
+
+// DefaultDatabasePool supplies connection settings for CLI tools and tests.
+func DefaultDatabasePool() DatabasePool {
+	return DatabasePool{MaxConns: 10, MinConns: 1, SlowQuery: defaultSlowQueryMS * time.Millisecond}
+}
+
+func databasePool(problems *[]string) DatabasePool {
+	read := func(key string, fallback int32) int32 {
+		raw := strings.TrimSpace(os.Getenv(key))
+		if raw == "" {
+			return fallback
+		}
+		value, err := strconv.ParseInt(raw, 10, 32)
+		if err != nil || value < 0 {
+			*problems = append(*problems, key+" must be a non-negative 32-bit integer")
+			return fallback
+		}
+		return int32(value)
+	}
+	pool := DefaultDatabasePool()
+	pool.MaxConns = read("DB_POOL_MAX_CONNS", pool.MaxConns)
+	pool.MinConns = read("DB_POOL_MIN_CONNS", pool.MinConns)
+	pool.SlowQuery = time.Duration(read("DB_SLOW_QUERY_MS", defaultSlowQueryMS)) * time.Millisecond
+	if pool.MaxConns == 0 || pool.MinConns > pool.MaxConns {
+		*problems = append(*problems, "DB_POOL_MAX_CONNS must be positive and at least DB_POOL_MIN_CONNS")
+	}
+	return pool
 }

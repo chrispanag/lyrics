@@ -1,14 +1,15 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SongSearch } from "./SongSearch";
 import { API, apiError, list, makeSong } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";
 import { deferred } from "@/test/deferred";
 import { server } from "@/test/server";
-import { useRouter } from "@/lib/navigation";
+import { recordingBackend } from "@/test/backend";
+import { NavigationProvider, useRouter } from "@/lib/navigation";
 import { CurrentAddress } from "@/test/routes";
 import type { Song } from "@/lib/types";
 
@@ -65,6 +66,31 @@ function searchAnswers(songs: Song[], total?: number) {
 const box = () => screen.getByRole("combobox", { name: /search songs/i });
 
 describe("SongSearch", () => {
+  it("warms only the result the keyboard rests on, skipping the current song", async () => {
+    const backend = recordingBackend({ pathname: "/songs/to-tragoydi-tis-limnis" });
+    searchAnswers(matches);
+    renderWithProviders(
+      <NavigationProvider backend={backend}>
+        <SongSearch />
+      </NavigationProvider>,
+    );
+    await userEvent.type(box(), "τραγ");
+    await screen.findByRole("option", { name: /Λίμνης/ });
+    vi.useFakeTimers();
+    try {
+      const down = () => fireEvent.keyDown(box(), { key: "ArrowDown" });
+      down();
+      act(() => vi.advanceTimersByTime(150));
+      expect(backend.prefetch).not.toHaveBeenCalled();
+      down();
+      expect(backend.prefetch).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(150));
+      expect(backend.prefetch).toHaveBeenCalledExactlyOnceWith("/songs/aspro-poykamiso");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("offers matches as they are typed and opens the one that is pressed", async () => {
     const user = userEvent.setup();
     searchAnswers(matches);

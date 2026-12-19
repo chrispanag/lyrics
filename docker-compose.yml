@@ -25,6 +25,9 @@ services:
       context: ./backend
     environment:
       DATABASE_URL: postgres://lyrics:lyrics@db:5432/lyrics?sslmode=disable
+      DB_POOL_MAX_CONNS: ${DB_POOL_MAX_CONNS:-10}
+      DB_POOL_MIN_CONNS: ${DB_POOL_MIN_CONNS:-1}
+      DB_SLOW_QUERY_MS: ${DB_SLOW_QUERY_MS:-200}
       PORT: "8080"
       # Not `:?`: that fails at parse time, breaking even `docker compose up db`.
       # The API validates its own configuration at boot.
@@ -62,6 +65,7 @@ services:
     # has no ARG/ENV for it). See CLAUDE.md, "Environment".
     environment:
       API_ORIGIN: http://api:8080
+      WEB_VITALS_SAMPLE_RATE: ${WEB_VITALS_SAMPLE_RATE:-0}
     # `next start` listens on 3000; 5173 is what CORS_ORIGINS above names.
     ports:
       - "5173:3000"

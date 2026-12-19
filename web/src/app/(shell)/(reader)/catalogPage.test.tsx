@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { keys } from "@/api/hooks";
 import { SongsPane } from "@/routes/SongsPane";
-import { catalogGenres, catalogSongs } from "@/test/catalog";
+import { catalogGenres, catalogSongs, rempetiko } from "@/test/catalog";
 import { API, apiError, list, makePerson, makeSong, notFound } from "@/test/handlers";
 import { server } from "@/test/server";
 import { hanging, shortenReadBudget } from "@/test/readBudget";
@@ -118,6 +118,24 @@ describe("the catalog's server render", () => {
     expect(await html({ genre_slug: "rempetiko", sort: "title" })).toContain(
       "<title>Ρεμπέτικο – Στίχοι τραγουδιών — Songfolio</title>",
     );
+  });
+
+  it("loads only the selected introduction for the page and its metadata", async () => {
+    const ids: string[] = [];
+    const description = "Selected introduction";
+    server.use(
+      http.get(`${API}/api/v1/genres/:id/description`, ({ params }) => {
+        ids.push(String(params.id));
+        return HttpResponse.json({ description });
+      }),
+    );
+    expect(await html({})).not.toContain(description);
+    await generateMetadata(props({ q: "jazz", genre_slug: rempetiko.slug }));
+    expect(ids).toEqual([]);
+    const search = { genre_slug: rempetiko.slug, sort: "title" };
+    expect(await html(search)).toContain(description);
+    expect((await generateMetadata(props(search))).description).toBe(description);
+    expect(ids).toEqual([rempetiko.id, rempetiko.id]);
   });
 
   it("names a search by its query", async () => {

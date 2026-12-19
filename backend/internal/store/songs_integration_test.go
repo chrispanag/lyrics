@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1041,4 +1042,188 @@ func TestDeletePerformerReportsInUse(t *testing.T) {
 	if !store.IsInUse(err) {
 		t.Errorf("DeletePerson = %v, want ErrInUse", err)
 	}
+}
+
+func TestFullSummaryRowsKeepTheirOwnFields(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	seed := seedCatalog(t, st)
+	// Mix nullable years, recordings, genres and popularity. A reused scan
+	// destination must not leak the next row's values into an earlier one.
+	if _, err := st.RecordSongClick(ctx, seed["sea"].ID, store.AnonymousClickActor(uuid.New()), false); err != nil {
+		t.Fatal(err)
+	}
+	page, total, err := st.ListSongs(ctx, store.SongFilter{Sort: store.SortOldest})
+	if err != nil || len(page) != len(seed) || total != len(seed) {
+		t.Fatalf("page size=%d total=%d err=%v", len(page), total, err)
+	}
+	for _, row := range page {
+		want, err := st.GetSong(ctx, row.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want.Lyrics = nil
+		if !reflect.DeepEqual(row, *want) {
+			t.Errorf("summary for %s = %+v, want %+v", row.ID, row, *want)
+		}
+	}
+}
+
+func TestSongCardsMatchCatalog(t *testing.T) {
+	st := testutil.NewStore(t)
+	songs := seedCatalog(t, st)
+	ctx := t.Context()
+	cards, total, err := st.ListSongCards(ctx, store.SongFilter{Query: "θαλασσα", Limit: 1})
+	if err != nil || total != 2 || len(cards) != 1 {
+		t.Fatalf("first page: %+v total=%d err=%v", cards, total, err)
+	}
+	card := cards[0]
+	if card.ID != songs["sea"].ID || card.Byline != "Γιώργος Νταλάρας · Μίκης Θεοδωράκης" || card.Snippet == nil || len(card.Genres) != 1 || card.Genres[0].Slug != "entechno" {
+		t.Fatalf("wrong first hit: %+v", card)
+	}
+	for _, offset := range []int{1, 2, 20} {
+		f := store.SongFilter{Query: "θαλασσα", Limit: 1, Offset: offset}
+		page, count, err := st.ListSongCards(ctx, f)
+		if err != nil || count != 2 || len(page) != min(1, max(0, 2-offset)) {
+			t.Fatalf("offset=%d: %+v total=%d err=%v", offset, page, count, err)
+		}
+	}
+	cards, _, err = st.ListSongCards(ctx, store.SongFilter{Query: "Arms"})
+	if err != nil || len(cards) != 1 || cards[0].Byline != "Nick Cave" {
+		t.Fatalf("duplicate writer: %+v %v", cards, err)
+	}
+}
+
+func TestCatalogMembershipTotals(t *testing.T) {
+	st := testutil.NewStore(t)
+	songs := seedCatalog(t, st)
+	writer := songs["sea"].Credits[0].PersonID
+	both := songs["arms"].Credits[0].PersonID
+	genre := songs["sea"].Genres[0].ID
+	for _, tc := range []struct {
+		name   string
+		filter store.SongFilter
+		total  int
+	}{
+		{"writer and performer", store.SongFilter{PersonID: &both}, 1},
+		{"artist past last page", store.SongFilter{PersonID: &writer, Offset: 2}, 2},
+		{"genre ID", store.SongFilter{GenreID: &genre}, 1},
+		{"genre slug past last page", store.SongFilter{GenreSlug: "entechno", Offset: 2}, 1},
+		{"missing genre", store.SongFilter{GenreSlug: "absent"}, 0},
+		{"intersection", store.SongFilter{PersonID: &writer, GenreSlug: "entechno", Language: "el"}, 1},
+		{"search intersection", store.SongFilter{Query: "θαλασσα", PersonID: &writer, GenreID: &genre}, 1},
+		{"excluded language", store.SongFilter{PersonID: &writer, Language: "en"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, total, err := st.ListSongCards(t.Context(), tc.filter)
+			if err != nil || total != tc.total || len(rows) != max(0, tc.total-tc.filter.Offset) {
+				t.Fatalf("rows=%d total=%d err=%v, expected %d total", len(rows), total, err, tc.total)
+			}
+		})
+	}
+}
+
+func TestCatalogCountTracksStatements(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	check := func(want int) {
+		t.Helper()
+		rows, total, err := st.ListSongs(ctx, store.SongFilter{Limit: 1})
+		if err != nil || total != want || len(rows) != min(1, want) {
+			t.Fatalf("rows=%d total=%d err=%v, expected %d total", len(rows), total, err, want)
+		}
+	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := st.Pool().Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(0)
+	exec("INSERT INTO songs (title) VALUES ('One'), ('Two'), ('Three')")
+	check(3)
+	exec("INSERT INTO songs (id, title) SELECT id, title FROM songs ON CONFLICT DO NOTHING")
+	check(3)
+	exec("BEGIN; DELETE FROM songs; ROLLBACK")
+	check(3)
+	exec("DELETE FROM songs WHERE title <> 'Two'")
+	check(1)
+	exec("TRUNCATE songs CASCADE")
+	check(0)
+}
+
+func TestCatalogCountConcurrentInserts(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	const writers = 8
+	results := make(chan error, writers)
+	for i := range writers {
+		go func() {
+			_, err := st.Pool().Exec(ctx, "INSERT INTO songs (title) VALUES ('Song ' || $1::integer)", i)
+			results <- err
+		}()
+	}
+	for range writers {
+		if err := <-results; err != nil {
+			t.Errorf("insert: %v", err)
+		}
+	}
+	_, total, err := st.ListSongCards(ctx, store.SongFilter{Limit: 1})
+	if err != nil || total != writers {
+		t.Fatalf("total=%d err=%v, expected %d", total, err, writers)
+	}
+}
+
+func TestSearchPageScoresMatchRelevance(t *testing.T) {
+	st := testutil.NewStore(t)
+	seedCatalog(t, st)
+	ctx := t.Context()
+	const query = "θαλασσα"
+	ranked, total, err := st.ListSongs(ctx, store.SongFilter{Query: query})
+	if err != nil || total != 2 || len(ranked) != 2 {
+		t.Fatalf("relevance results: total=%d err=%v", total, err)
+	}
+	for _, order := range []store.SongSort{store.SortTitle, store.SortNewest, store.SortOldest, store.SortPopularity} {
+		t.Run(string(order), func(t *testing.T) {
+			for offset := range total {
+				filter := store.SongFilter{Query: query, Sort: order, Offset: offset, Limit: 1}
+				rows, count, err := st.ListSongs(ctx, filter)
+				if err != nil || count != total || len(rows) != 1 {
+					t.Fatalf("offset %d: total=%d err=%v", offset, count, err)
+				}
+				got := rows[0]
+				idx := slices.IndexFunc(ranked, func(s store.Song) bool { return s.ID == got.ID })
+				if idx < 0 || got.Score == nil || got.Snippet == nil || !reflect.DeepEqual(got.Score, ranked[idx].Score) || !reflect.DeepEqual(got.Snippet, ranked[idx].Snippet) {
+					t.Fatalf("offset %d: score or snippet differs for %q", offset, got.Title)
+				}
+				cards, count, err := st.ListSongCards(ctx, filter)
+				if err != nil || count != total || len(cards) != 1 || cards[0].ID != got.ID || !reflect.DeepEqual(cards[0].Snippet, got.Snippet) {
+					t.Fatalf("offset %d: card differs from full summary, err=%v", offset, err)
+				}
+			}
+		})
+	}
+}
+
+func TestFuzzySearchFollowsEdits(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	song := seedCatalog(t, st)["sea"]
+	check := func(query string, want int) {
+		t.Helper()
+		rows, total, err := st.ListSongCards(ctx, store.SongFilter{Query: query})
+		if err != nil || total != want || len(rows) != want || (want == 1 && rows[0].ID != song.ID) {
+			t.Fatalf("%q: total=%d want %d err=%v", query, total, want, err)
+		}
+	}
+	// Typos exclude exact token matches, exercising the trigram indexes.
+	check("Θεοδορακης", 2)
+	if _, err := st.UpdatePerson(ctx, song.Credits[0].PersonID, "Νέος Συνθέτης"); err != nil {
+		t.Fatal(err)
+	}
+	check("Θεοδορακης", 0)
+	if _, err := st.Pool().Exec(ctx, "UPDATE songs SET title='Θεοδωράκης' WHERE id=$1", song.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("Θεοδορακης", 1)
 }

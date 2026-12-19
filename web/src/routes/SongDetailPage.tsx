@@ -1,10 +1,19 @@
 "use client";
 
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
-import { ChartColumn, Check, ListPlus, Pencil, Play, SixteenthNotes, Trash, X } from "lucide-react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { ChartColumn, ListPlus, Pencil, Play, SixteenthNotes, Trash, X } from "lucide-react";
 
 import { errorMessage } from "@/api/client";
-import { useDeleteSong, useLists, useSong, useSongLists, useToggleSongInList } from "@/api/hooks";
+import { useDeleteSong, useSong } from "@/api/hooks";
 import { useRecordSongClick } from "@/api/recordSongClick";
 import { useListPosition } from "@/api/useListPosition";
 import { useSignInHref } from "@/auth/returnTo";
@@ -39,12 +48,15 @@ import { canEditSong, hasRole, type Recording, type Song } from "@/lib/types";
 import { BackButton } from "@/components/BackButton";
 import { headerBarPadding } from "@/components/SearchHeader";
 import { linkClasses, subtitleFace, titleFace } from "@/components/textStyles";
-import { recordingCount, songCount } from "@/lib/format";
+import { recordingCount } from "@/lib/format";
 import { Link, useRouter } from "@/lib/navigation";
 import { stickyBarClasses, useStickyBar } from "@/components/stickyBar";
 import { FirstRecordingBadge, RecordingNotes, RecordingsSheet } from "@/components/RecordingsSheet";
 import { RelatedSongs } from "@/components/RelatedSongs";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
+
+// Only signed-in readers need the membership controls and mutations.
+const AddToListSheet = lazy(() => import("@/components/AddToListSheet"));
 
 /**
  * The catalog's search box above a song, from `md` up while the list is put
@@ -141,10 +153,17 @@ function SongArticle() {
   const { user, loading: sessionLoading } = useAuth();
 
   // No `isError`, deliberately; see the guard below.
-  const { data: song, isLoading, isPlaceholderData, error } = useSong(id, { fromCachedCard: true });
+  const {
+    data: song,
+    preview,
+    isLoading,
+    isPlaceholderData,
+    error,
+  } = useSong(id, { fromCachedCard: true });
   // The song read in full. A placeholder is the catalog's card, which carries
   // no lyrics: that is not "no lyrics", and not a song that has loaded.
   const fullSong = isPlaceholderData ? undefined : song;
+  const heading = song ?? preview;
   // After the session settles, so a signed-in reader is not an anonymous click,
   // and after the full read: a cached card is not a song that has loaded.
   useRecordSongClick(id, !sessionLoading && Boolean(fullSong));
@@ -203,6 +222,7 @@ function SongArticle() {
     // not the window's, decides whether the column is held to a line. A phone
     // has no `song` container.
     <article
+      data-public-ready={fullSong ? "" : undefined}
       ref={surface}
       aria-busy={isLoading || isPlaceholderData}
       className={cn(
@@ -211,7 +231,7 @@ function SongArticle() {
         contentWidth,
       )}
     >
-      <PageTitle name={song && songPreviewTitle(song)} />
+      <PageTitle name={song ? songPreviewTitle(song) : preview?.title} />
       <SongToolsBar>
         <div
           className={cn(
@@ -282,7 +302,7 @@ function SongArticle() {
           {/* The column's head. */}
           <div>
             {position && <ListPaging position={position} surface={surface} />}
-            {song ? <SongTitle song={song} /> : <Skeleton className="h-11 w-2/3" />}
+            {heading ? <SongTitle song={heading} /> : <Skeleton className="h-11 w-2/3" />}
           </div>
 
           <SongDetails
@@ -319,34 +339,42 @@ function SongArticle() {
 
         {/* Needs only the id, so Add to list works while the song is loading. */}
         {user && id && (
-          <AddToListSheet
-            songId={song?.id ?? id}
-            open={listSheetOpen}
-            onClose={() => setListSheetOpen(false)}
-          />
+          <Suspense
+            fallback={
+              listSheetOpen ? (
+                <Sheet open onClose={() => setListSheetOpen(false)} title="Add to list">
+                  <Spinner />
+                </Sheet>
+              ) : null
+            }
+          >
+            <AddToListSheet
+              songId={song?.id ?? id}
+              open={listSheetOpen}
+              onClose={() => setListSheetOpen(false)}
+            />
+          </Suspense>
         )}
 
-        {song && (
-          <SongStatsSheet song={song} open={statsOpen} onClose={() => setStatsOpen(false)} />
+        {song && statsOpen && (
+          <SongStatsSheet song={song} open onClose={() => setStatsOpen(false)} />
         )}
 
-        {song && (
+        {song && recordingsOpen && song.recordings.length > 1 && (
           <RecordingsSheet
             recordings={song.recordings}
             language={song.language}
-            // Only reachable past one recording: a refetch that leaves one
-            // closes it rather than stranding it with nothing to return to.
-            open={recordingsOpen && song.recordings.length > 1}
+            open
             onClose={() => setRecordingsOpen(false)}
           />
         )}
 
-        {song && (
+        {song && confirmDelete && (
           <ConfirmSheet
-            open={confirmDelete}
+            open
             onClose={() => {
               setConfirmDelete(false);
-              // The sheet stays mounted, so a stale refusal would show on reopen.
+              // The mutation outlives the sheet. Clear any previous refusal.
               deleteSong.reset();
             }}
             title="Delete this song?"
@@ -418,7 +446,11 @@ const SONG_COLUMN = cn(
  * in `titleFace`, the largest of the titles, so the title and the words read as
  * one printed piece.
  */
-function SongTitle({ song }: { song: Song }) {
+function SongTitle({
+  song,
+}: {
+  song: Pick<Song, "language" | "title"> & Partial<Pick<Song, "alt_title">>;
+}) {
   return (
     <header lang={song.language}>
       <h1 className={cn(titleFace, "text-4xl")}>{song.title}</h1>
@@ -611,81 +643,6 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
   );
 }
 
-function AddToListSheet({
-  songId,
-  open,
-  onClose,
-}: {
-  songId: string;
-  open: boolean;
-  onClose: () => void;
-}) {
-  const lists = useLists(open);
-  const membership = useSongLists(songId, open);
-  const toggle = useToggleSongInList(songId);
-
-  // Rows wait for both answers: drawn from the lists alone, every row reads as
-  // unchecked, and pressing one sends an add for a song already on that list.
-  // A failed refetch keeps the answer in hand and says nothing, as the song
-  // page does; only a failure that leaves nothing to show is reported.
-  const failure = (lists.data ? null : lists.error) ?? (membership.data ? null : membership.error);
-  const memberOf = new Set(membership.data?.list_ids ?? []);
-
-  return (
-    <Sheet open={open} onClose={onClose} title="Add to list">
-      {failure && (
-        <ErrorMessage>{errorMessage(failure, "Your lists could not be loaded.")}</ErrorMessage>
-      )}
-      {toggle.error && (
-        <ErrorMessage>{errorMessage(toggle.error, "That list could not be changed.")}</ErrorMessage>
-      )}
-      {!failure && (!lists.data || !membership.data) && <Spinner />}
-      <ul className="space-y-1">
-        {membership.data &&
-          lists.data?.data.map((list) => {
-            const present = memberOf.has(list.id);
-            return (
-              <li key={list.id}>
-                <button
-                  type="button"
-                  onClick={() => toggle.mutate({ listId: list.id, present })}
-                  // Pending lasts until membership is refetched, so a second
-                  // press cannot act on the stale `present` and re-add.
-                  disabled={toggle.isPending || membership.isFetching}
-                  aria-pressed={present}
-                  className="flex w-full items-center justify-between gap-3 rounded-control px-3 py-3 text-left transition-colors hover:bg-subtle"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{list.name}</span>
-                    <span className="block text-xs text-fg-muted">
-                      {songCount(list.item_count)}
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      "flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                      present ? "border-accent bg-accent text-fg-on-fill" : "border-line-strong",
-                    )}
-                  >
-                    {present && <Check aria-hidden className="size-4" />}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-      </ul>
-
-      <Link
-        href="/lists"
-        onClick={onClose}
-        className="mt-3 block rounded-control border border-dashed border-line-strong px-3 py-3 text-center text-sm text-fg-tertiary hover:border-line-accent hover:text-fg-accent"
-      >
-        Manage lists
-      </Link>
-    </Sheet>
-  );
-}
-
 /**
  * What the recordings sheet would add about a song's only recording, in its
  * place. Its performers, year and video are already on the page, as the song's
@@ -729,7 +686,7 @@ function OnlyRecording({
  * of only spaces is blank too, since its spaces collapse to nothing. Leading
  * and trailing breaks, which a pasted textarea often stores, are dropped.
  */
-function LyricsLines({ lyrics }: { lyrics: string }) {
+const LyricsLines = memo(function LyricsLines({ lyrics }: { lyrics: string }) {
   return lyrics
     .trim()
     .split(/\r?\n/)
@@ -739,4 +696,4 @@ function LyricsLines({ lyrics }: { lyrics: string }) {
         {line.trim() ? line : <br />}
       </span>
     ));
-}
+});

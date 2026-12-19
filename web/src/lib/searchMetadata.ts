@@ -9,7 +9,11 @@ export const HOME_TITLE = "Στίχοι ελληνικών τραγουδιών"
 /** Shared by the document's PageTitle and the server's Open Graph tags. */
 export function catalogPreview(
   view: CatalogView,
-  named: { person?: Person | undefined; genre?: Genre | undefined },
+  named: {
+    person?: Person | undefined;
+    genre?: Genre | undefined;
+    genreDescription?: string | undefined;
+  },
 ) {
   const { person, genre } = named;
   const { page, subject, language } = view;
@@ -26,7 +30,7 @@ export function catalogPreview(
       return artistPreview(person, page);
     }
     if (subject === "genre" && genre) {
-      return genrePreview(genre, page);
+      return genrePreview(genre, page, named.genreDescription);
     }
   }
 
@@ -115,11 +119,11 @@ export function artistPreview(person: Person, page: number) {
   );
 }
 
-export function genrePreview(genre: Genre, page: number) {
+export function genrePreview(genre: Genre, page: number, description = genre.description) {
   return greek(
     page,
     `${genre.name} – Στίχοι τραγουδιών`,
-    excerpt(genre.description) ||
+    excerpt(description) ||
       `${genre.name} – ${greekSongCount(genre.song_count)}. Αναζητήστε στίχους, δημιουργούς και ερμηνευτές σε αυτή την κατηγορία.`,
   );
 }

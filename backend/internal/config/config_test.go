@@ -78,6 +78,7 @@ func requiredEnv(t *testing.T) {
 	t.Setenv("PRELUDE_APP_ID", "ko8zn4d")
 	t.Setenv("PRELUDE_API_KEY", "sk_test")
 	for _, key := range []string{
+		"DB_POOL_MAX_CONNS", "DB_POOL_MIN_CONNS", "DB_SLOW_QUERY_MS",
 		"PORT", "PRELUDE_API_BASE", "PRELUDE_SESSION_DOMAIN", "PRELUDE_JWKS_URL",
 		"PRELUDE_ISSUER", "ADMIN_EMAILS", "CORS_ORIGINS", "CLIENT_IP_HEADER", "LOG_LEVEL",
 	} {
@@ -157,5 +158,28 @@ func TestLoadReportsEveryProblemAtOnce(t *testing.T) {
 		if !strings.Contains(err.Error(), key) {
 			t.Errorf("error does not name %s: %v", key, err)
 		}
+	}
+}
+
+func TestDatabasePool(t *testing.T) {
+	requiredEnv(t)
+	if cfg, err := Load(); err != nil || cfg.DatabasePool != DefaultDatabasePool() {
+		t.Fatalf("defaults: %+v, %v", cfg.DatabasePool, err)
+	}
+	t.Setenv("DB_POOL_MAX_CONNS", "6")
+	t.Setenv("DB_POOL_MIN_CONNS", "0")
+	t.Setenv("DB_SLOW_QUERY_MS", "0")
+	if cfg, err := Load(); err != nil || cfg.DatabasePool != (DatabasePool{MaxConns: 6}) {
+		t.Fatalf("overrides: %+v, %v", cfg.DatabasePool, err)
+	}
+	for _, tc := range []struct{ key, value string }{
+		{"DB_POOL_MAX_CONNS", "0"}, {"DB_POOL_MIN_CONNS", "7"}, {"DB_POOL_MIN_CONNS", "-1"}, {"DB_SLOW_QUERY_MS", "2147483648"}, {"DB_POOL_MAX_CONNS", "many"},
+	} {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Fatalf("expected validation error, got %v", err)
+			}
+		})
 	}
 }

@@ -53,7 +53,6 @@ import {
   Sheet,
   Skeletons,
 } from "@/components/ui";
-import { useCatalogPaneShown } from "@/lib/catalogPane";
 import { cn } from "@/lib/cn";
 import { songCount } from "@/lib/format";
 import { listHref, listInView, songHref, songRefFromPath, songRefHref } from "@/lib/listContext";
@@ -226,7 +225,6 @@ export function ListDetailPage() {
   // The song open beside the list, if any: copying or deleting the list must
   // not close it.
   const openSong = songRefFromPath(pathname);
-  const shown = useCatalogPaneShown();
   const router = useRouter();
   const signIn = useSignInHref();
   const { user, loading: sessionLoading } = useAuth();
@@ -260,12 +258,11 @@ export function ListDetailPage() {
   const { mutate: onReorder } = reorderList;
   const { mutate: removeFromList } = removeSong;
 
-  // Hidden beside a song on a phone, the list is not built until it shows.
   // A disabled query is not `isLoading`, so the session wait is spelled out, or
   // the page reports a list it has not asked for yet as unavailable. A list
   // already in hand (the server's read of a public one) renders at once: the
   // wait only exists so a private list is asked for with its owner's token.
-  if (!shown || (!list && (sessionLoading || isLoading))) return <ListSkeleton />;
+  if (!list && (sessionLoading || isLoading)) return <ListSkeleton />;
 
   if (isError || !list) {
     return (

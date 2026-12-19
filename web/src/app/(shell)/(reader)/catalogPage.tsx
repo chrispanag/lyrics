@@ -46,10 +46,8 @@ interface Props {
  * reuses the first's answer — a success, that is; `readNamed` is what keeps a
  * failure from being asked twice.
  *
- * Not cached across requests (no `revalidate`), unlike a song: every search
- * string is its own address, so a data cache would be keyed by text anyone can
- * type, and a fresh read is what lets the entry be stamped with when it was
- * read rather than as stale, so the browser does not ask again on load.
+ * The API caches a bounded set of public reads. Keep Next's cache out
+ * of this path so arbitrary queries never become persistent cache keys.
  */
 const requestClient = cache(
   () =>
@@ -92,15 +90,31 @@ const readNamed = cache(async (client: QueryClient, personId: string) => {
   };
 });
 
+// Only the selected genre needs its introduction. Share even failed attempts
+// between metadata and rendering so an outage costs one read budget.
+const readDescription = cache(async (client: QueryClient, id: string) => {
+  const query = queries.genreDescription(id, guestRead());
+  await client.prefetchQuery(query);
+  return client.getQueryData(query.queryKey);
+});
+
 /**
  * The genre and the person a view names, which is all its metadata needs, and
  * whether the API said either names nothing. Only the API's own `not_found`
  * counts, as on the song route: an outage must not deindex a page.
  */
-async function namedOf(view: CatalogView) {
-  const { genres, person, personUnknown } = await readNamed(requestClient(), view.personId);
+async function namedOf(view: CatalogView, client = requestClient()) {
+  const { genres, person, personUnknown } = await readNamed(client, view.personId);
   const genre = viewGenre(view, genres);
-  return { genre, person, personUnknown, genreUnknown: Boolean(genres) && !genre };
+  const genreDescription =
+    genre && view.subject === "genre" ? await readDescription(client, genre.id) : undefined;
+  return {
+    genre,
+    genreDescription,
+    person,
+    personUnknown,
+    genreUnknown: Boolean(genres) && !genre,
+  };
 }
 
 type Named = Awaited<ReturnType<typeof namedOf>>;
@@ -197,7 +211,7 @@ export default async function CatalogPage({ searchParams }: Props) {
     if (genre?.song_count) permanentRedirect(catalogPageHref(genrePageHref(genre.slug), view.page));
   }
   const songs = queries.songPages(view.filters, guestRead());
-  await Promise.all([client.prefetchInfiniteQuery(songs), readNamed(client, view.personId)]);
+  await Promise.all([client.prefetchInfiniteQuery(songs), namedOf(view, client)]);
 
   // An empty page beyond the first is missing. A failed read still gets the
   // usual client retry, never a 404 for a temporary outage.

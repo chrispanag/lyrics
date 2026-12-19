@@ -1,4 +1,4 @@
-import type { Credit, CreditRole, RecordingPerformer, Song } from "./types";
+import type { Credit, CreditRole, RecordingPerformer, Song, SongPreview } from "./types";
 
 /**
  * Display order for the authorship credits, shared by the song page's grouping
@@ -38,7 +38,8 @@ export function songPerformers(song: Pick<Song, "recordings">): RecordingPerform
  *
  * The performers lead, then the authorship credits, with each name once.
  */
-export function songByline(song: Pick<Song, "credits" | "recordings">): string {
+export function songByline(song: Pick<Song, "credits" | "recordings"> | SongPreview): string {
+  if ("byline" in song) return song.byline;
   const performers = songPerformers(song).map((performer) => performer.name);
 
   const credited = [...song.credits]
