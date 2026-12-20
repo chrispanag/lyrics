@@ -1,10 +1,13 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { BrowsePage } from "./BrowsePage";
+import { browseHref } from "@/lib/browse";
+import { NavigationProvider } from "@/lib/navigation";
 import type { Genre, ListResponse, Song } from "@/lib/types";
+import { recordingBackend } from "@/test/backend";
 import { API, apiError, list, makeGenre, makeSong, makeUser } from "@/test/handlers";
 import { intersectAll } from "@/test/intersection";
 import { renderWithProviders } from "@/test/render";
@@ -118,6 +121,54 @@ describe("BrowsePage", () => {
     await user.type(screen.getByRole("searchbox", { name: /search songs/i }), "αγάπη");
 
     await waitFor(() => expect(requests.at(-1)?.get("q")).toBe("αγάπη"), { timeout: 3000 });
+  });
+
+  // Next updates location immediately, but the render carrying its new
+  // search params can arrive after the next keystroke.
+  it.each([
+    ["typing", "Φραγκοσυρι"],
+    ["backspacing", "Φραγ"],
+    ["clearing", ""],
+  ])("keeps the latest edit while %s ahead of the previous search", async (_, edit) => {
+    let href = "/";
+    const page = () => (
+      <NavigationProvider
+        backend={{
+          ...recordingBackend(),
+          searchParams: new URL(href, API).searchParams,
+          liveHref: () => href,
+          writeSearch: (next) => {
+            href = next;
+          },
+        }}
+      >
+        <BrowsePage />
+      </NavigationProvider>
+    );
+    const { rerender } = renderWithProviders(page());
+    const field = screen.getByRole("searchbox");
+    fireEvent.change(field, { target: { value: "Φραγκο" } });
+    await waitFor(() => expect(href).toBe(browseHref({ q: "Φραγκο" })));
+
+    fireEvent.change(field, { target: { value: edit } });
+    rerender(page());
+    expect(field).toHaveValue(edit);
+    await waitFor(() => expect(href).toBe(browseHref({ q: edit })));
+    rerender(page());
+
+    // Retyping, including text from a composing keyboard, must work too.
+    fireEvent.compositionStart(field);
+    fireEvent.input(field, { target: { value: "Φραγκοσυριανή" }, isComposing: true });
+    fireEvent.compositionEnd(field);
+    await waitFor(() => expect(href).toBe(browseHref({ q: "Φραγκοσυριανή" })));
+
+    // Back and Forward supersede even a write that hasn't rendered yet.
+    href = browseHref({ q: "αγάπη" });
+    rerender(page());
+    expect(field).toHaveValue("αγάπη");
+    href = browseHref({ q: "Φραγκοσυριανή" });
+    rerender(page());
+    expect(field).toHaveValue("Φραγκοσυριανή");
   });
 
   it("shows an empty state when nothing matches", async () => {
