@@ -4,6 +4,7 @@ export const commonEl: CommonMessages = {
   profile: "Προφίλ",
   admin: "Διαχείριση",
   catalog: "Κατάλογος",
+  myNotes: "Οι σημειώσεις μου",
   lists: "Λίστες",
 
   signIn: "Σύνδεση",

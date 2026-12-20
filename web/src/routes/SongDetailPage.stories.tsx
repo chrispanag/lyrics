@@ -71,6 +71,28 @@ export const Minimal: Story = {
   },
 };
 
+export const PersonalNote: Story = {
+  parameters: { route: "/songs/to-palio-roloi", user: makeUser({ id: "reader-with-note" }) },
+  beforeEach({ msw }) {
+    const { id, title, slug, language } = documented;
+    msw.use(
+      http.get(`${API}/api/v1/users/reader-with-note/notes`, () =>
+        HttpResponse.json([
+          { id, title, slug, language, body: "Capo 2 · Start in Am. Play the intro twice." },
+        ]),
+      ),
+    );
+  },
+  play: async ({ canvas }) => {
+    const note = await canvas.findByRole("button", { name: /^My note/ });
+    await expect(note).toBeVisible();
+    await expect(note.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      canvas.getByRole("region", { name: "Lyrics" }).getBoundingClientRect().top,
+    );
+    await expect(canvas.getByRole("region", { name: "Notes" })).toBeVisible();
+  },
+};
+
 export const Documented: Story = {
   parameters: { route: "/songs/to-palio-roloi" },
   play: async ({ canvas }) => {

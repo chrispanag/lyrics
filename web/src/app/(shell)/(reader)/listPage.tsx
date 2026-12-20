@@ -11,7 +11,7 @@ import { ApiError, apiFetch } from "@/api/client";
 import { keys } from "@/api/hooks";
 import { requestMessages } from "@/i18n/server";
 import { listJsonLd } from "@/lib/jsonLd";
-import { listHref } from "@/lib/listContext";
+import { listHref, NOTES_LIST_ID } from "@/lib/listContext";
 import { OG_BASE, SITE_ORIGIN } from "@/lib/site";
 import type { SongList } from "@/lib/types";
 import { ListDetailPage } from "@/routes/ListsPages";
@@ -57,6 +57,7 @@ const READ_TIMEOUT_MS = 5_000;
  * `/songs/undefined`.
  */
 const loadList = cache(async (id: string): Promise<ServerList> => {
+  if (id === NOTES_LIST_ID) return "hidden";
   try {
     const list = await apiFetch<SongList>(`/api/v1/lists/${encodeURIComponent(id)}`, {
       anonymous: true,

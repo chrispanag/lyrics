@@ -5,6 +5,7 @@ import {
   lazy,
   memo,
   Suspense,
+  type ReactElement,
   type ReactNode,
   useId,
   useLayoutEffect,
@@ -13,6 +14,8 @@ import {
 } from "react";
 import { ChartColumn, ListPlus, Pencil, Play, SixteenthNotes, Trash, X } from "lucide-react";
 
+import { usePersonalNotes } from "@/api/personalNotes";
+import { AddNote, NoteEditor, NotePreview } from "@/components/PersonalNote";
 import { errorMessage } from "@/api/client";
 import { useDeleteSong, useSong } from "@/api/hooks";
 import { useRecordSongClick } from "@/api/recordSongClick";
@@ -210,6 +213,19 @@ function SongArticle() {
   if (videoOpen && song && !song.youtube_video_id) setVideoOpen(false);
   // May run before the song arrives: `canEditSong` answers admins without it.
   const canEdit = canEditSong(user, song);
+  const { notes, ready } = usePersonalNotes();
+  const personal = notes.find((n) => n.id === song?.id);
+  const [editor, setEditor] = useState<{ owner: string; songId: string; initial: string } | null>(
+    null,
+  );
+  if (editor && (editor.songId !== song?.id || editor.owner !== user?.id)) setEditor(null);
+  function openNote() {
+    if (!user) {
+      router.push(signIn);
+      return;
+    }
+    if (song) setEditor({ owner: user.id, songId: song.id, initial: personal?.body ?? "" });
+  }
 
   // Settled with no song (a missing `id` too). Not `isError`: with a song in
   // hand that only means a failed refetch, which must not take the lyrics away.
@@ -315,12 +331,21 @@ function SongArticle() {
 
           <SongDetails
             song={song}
+            addNote={
+              song && !personal ? (
+                <AddNote disabled={sessionLoading || Boolean(user && !ready)} onClick={openNote} />
+              ) : null
+            }
             videoOpen={videoOpen}
             onToggleVideo={() => setVideoOpen((open) => !open)}
             onShowRecordings={() => setRecordingsOpen(true)}
           />
 
           <div>
+            {personal && <NotePreview body={personal.body} onClick={openNote} />}
+            {song && editor && (
+              <NoteEditor song={song} initial={editor.initial} onClose={() => setEditor(null)} />
+            )}
             {/* Named for assistive tech only: on screen the lyrics need no label,
                 and their text size is among the tools above. */}
             <section aria-label={t.lyrics}>
@@ -505,11 +530,13 @@ const GENRE_ROW = "mt-3 flex min-h-11 flex-wrap items-center gap-1.5";
  * (`GENRE_ROW`); change the two together.
  */
 function SongDetails({
+  addNote,
   song,
   videoOpen,
   onToggleVideo,
   onShowRecordings,
 }: {
+  addNote: ReactElement | null;
   song: Song | undefined;
   videoOpen: boolean;
   onToggleVideo: () => void;
@@ -523,18 +550,19 @@ function SongDetails({
 
   // A song with nothing to say gets no band: two rules around nothing, and an
   // empty landmark.
-  if (song && !hasDetails(song)) return null;
+  if (song && !hasDetails(song)) return addNote ? <div className="my-2">{addNote}</div> : null;
 
   return (
     <aside aria-label={t.songDetails} className="mt-3 mb-6 border-y border-line py-3">
       {song ? (
         <>
           <SongFacts song={song} onShowRecordings={onShowRecordings} />
-          {(song.genres.length > 0 || videoId) && (
+          {(song.genres.length > 0 || videoId || addNote) && (
             <div className={GENRE_ROW}>
               {song.genres.map((genre) => (
                 <GenreTag key={genre.id} genre={genre} linked />
               ))}
+              {addNote && <div className="ml-auto">{addNote}</div>}
               {videoId && (
                 // Full size, not `sm`: a phone's thumb reaches for it beside
                 // the genres' links.
@@ -543,7 +571,7 @@ function SongDetails({
                   onClick={onToggleVideo}
                   aria-expanded={videoOpen}
                   aria-controls={videoOpen ? playerId : undefined}
-                  className="ml-auto"
+                  className={addNote ? undefined : "ml-auto"}
                 >
                   {videoOpen ? (
                     <X aria-hidden className="size-4" />

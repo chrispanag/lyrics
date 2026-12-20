@@ -3,6 +3,7 @@ export const commonEn = {
   profile: "Profile",
   admin: "Admin",
   catalog: "Catalog",
+  myNotes: "My notes",
   lists: "Lists",
 
   signIn: "Sign in",

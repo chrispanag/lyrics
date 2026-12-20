@@ -74,10 +74,13 @@ describe("ListsPage", () => {
     expect(within(own).getByText("1 song")).toBeInTheDocument();
   });
 
-  it("says there are no lists yet rather than showing nothing", async () => {
+  it("keeps My notes when the reader has no ordinary lists", async () => {
     renderWithProviders(<ListsPage />, { user: makeUser() });
 
-    expect(await screen.findByText("No lists yet")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /My notes/ })).toHaveAttribute(
+      "href",
+      "/lists/notes",
+    );
   });
 
   it("says the lists could not be loaded rather than showing none", async () => {

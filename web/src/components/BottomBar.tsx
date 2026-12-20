@@ -1,32 +1,23 @@
 "use client";
 
 import { useCommon } from "@/i18n/common";
-import { ChevronUp, ListMusic, Search } from "lucide-react";
-import {
-  lazy,
-  Suspense,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { ChevronUp, Search } from "lucide-react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 
-import { useQueryClient } from "@tanstack/react-query";
-import { keys } from "@/api/hooks";
-import { useListPosition } from "@/api/useListPosition";
 import { UserContext } from "@/auth/context";
 import { Avatar } from "@/components/Avatar";
 import { CATALOG_SEARCH_ATTRIBUTE } from "@/components/SearchField";
-import { ListPlace } from "@/components/ListPlace";
 import { currentEntry, type NavItem, offeredEntries, useNavPrefetch } from "@/components/navItems";
 
 import { tabLabelText } from "@/components/textStyles";
 import { Sheet } from "@/components/ui";
+import { listInView, songRefFromPath } from "@/lib/listContext";
 import { cn } from "@/lib/cn";
 import { NavLink, useNavigationKey, usePathname, useSearchParams } from "@/lib/navigation";
-import type { Song, User } from "@/lib/types";
+import type { User } from "@/lib/types";
 import { revealChrome, scrollToTop, useChromeScroll } from "@/lib/scrollChrome";
+
+const ReaderLocation = lazy(() => import("./ReaderLocation"));
 
 // The catalog uses its own search field. Only a reader on another screen
 // can open the quick search sheet.
@@ -57,7 +48,9 @@ export function BottomBar() {
   const t = useCommon();
   const user = useContext(UserContext);
   const pathname = usePathname();
-  const current = currentEntry(pathname, useSearchParams(), user, { phone: true });
+  const params = useSearchParams();
+  const current = currentEntry(pathname, params, user, { phone: true });
+  const tabLabel = <span className="truncate">{current && t[current.label]}</span>;
   const navigationKey = useNavigationKey();
   const [searching, setSearching] = useState(false);
   const { barRef, navRef, faceRef } = usePillScale();
@@ -160,7 +153,13 @@ export function BottomBar() {
             )}
           >
             <span className="bottom-bar-pill-words relative flex min-w-0 items-center gap-1">
-              <Whereabouts entry={current} />
+              {songRefFromPath(pathname) || listInView(pathname, params) ? (
+                <Suspense fallback={tabLabel}>
+                  <ReaderLocation entry={current} />
+                </Suspense>
+              ) : (
+                tabLabel
+              )}
               {/* Says the pill opens, as Safari's shrunk address bar does. */}
               <ChevronUp aria-hidden className="size-3.5 shrink-0 text-fg-tertiary" />
             </span>
@@ -296,57 +295,4 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
       <span className="max-w-full truncate">{t[item.label]}</span>
     </NavLink>
   );
-}
-
-/**
- * Where the reader is, for the shrunk bar: the list and the place in it on a
- * song read from one ("Ρεμπέτικα · 3 of 20"), the song's title on any other,
- * the list's name on its page, and elsewhere `entry`, the tab the bar lights.
- * The song and the list are the page's own queries, so this asks for nothing
- * the page has not.
- */
-function Whereabouts({ entry }: { entry: NavItem | undefined }) {
-  const t = useCommon();
-
-  const { ref, list, position } = useListPosition();
-  // Observe the page's read without creating a query. An observer mounted
-  // before HydrationBoundary can otherwise race it with a second lyrics GET.
-  const client = useQueryClient();
-  const song = useSyncExternalStore(
-    ref ? client.getQueryCache().subscribe : subscribeToNothing,
-    () => (ref ? client.getQueryData<Song>(keys.song(ref)) : undefined),
-    () => undefined,
-  );
-  if (position) {
-    return (
-      <>
-        <ListMusic aria-hidden className="size-3.5 shrink-0" />
-        <ListPlace position={position} />
-      </>
-    );
-  }
-  // A list's own page.
-  if (list && !ref) {
-    return (
-      <>
-        <ListMusic aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{list.name}</span>
-      </>
-    );
-  }
-  if (ref) {
-    return song ? (
-      <span className="truncate" lang={song.language}>
-        {song.title}
-      </span>
-    ) : (
-      <span className="truncate">{t.song}</span>
-    );
-  }
-  // Undefined only for a song read from a list, which returned above.
-  return <span className="truncate">{entry && t[entry.label]}</span>;
-}
-
-function subscribeToNothing() {
-  return () => {};
 }

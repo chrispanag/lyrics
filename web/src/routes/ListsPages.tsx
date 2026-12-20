@@ -8,12 +8,14 @@ import {
   Globe,
   Link2,
   ListMusic,
+  NotebookPen,
   Lock,
   Plus,
   Share2,
   Trash,
 } from "lucide-react";
 
+import { usePersonalNotes } from "@/api/personalNotes";
 import { ApiError, errorMessage } from "@/api/client";
 import {
   useCopyList,
@@ -31,6 +33,7 @@ import { paneActionLabel } from "@/components/buttonStyles";
 import {
   cardChrome,
   cardHover,
+  litFill,
   songStack,
   songStackBleed,
   songStackBleedStart,
@@ -55,7 +58,16 @@ import {
   Skeletons,
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { listHref, listInView, songHref, songRefFromPath, songRefHref } from "@/lib/listContext";
+
+import {
+  NOTES_LIST_ID,
+  songMatchesRef,
+  listHref,
+  listInView,
+  songHref,
+  songRefFromPath,
+  songRefHref,
+} from "@/lib/listContext";
 import type { Song } from "@/lib/types";
 import { Link, usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 
@@ -117,6 +129,14 @@ export function ListsPage() {
 
   const { data, isLoading, isError, error: loadError } = useLists(true);
   const createList = useCreateList();
+  const { notes, pending, error: notesError } = usePersonalNotes();
+  const myNotes = {
+    id: NOTES_LIST_ID,
+    name: t.myNotes,
+    item_count: notes.length,
+    is_public: false,
+    description: pending ? t.notesPending : null,
+  };
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -155,16 +175,9 @@ export function ListsPage() {
         <ErrorMessage>{errorMessage(t, loadError, t.loadListsFailed)}</ErrorMessage>
       )}
 
-      {!isLoading && data?.data.length === 0 && (
-        <EmptyState
-          icon={<ListMusic className="size-12" />}
-          title={t.noLists}
-          description={t.noListsHint}
-        />
-      )}
-
+      {notesError && <ErrorMessage>{t[notesError]}</ErrorMessage>}
       <ul className="space-y-3">
-        {data?.data.map((list) => (
+        {[myNotes, ...(data?.data ?? [])].map((list) => (
           <li key={list.id}>
             <Link
               href={listHref(list.id)}
@@ -176,7 +189,11 @@ export function ListsPage() {
                 // the tile's own tint and would swallow it.
                 className="flex size-11 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-fg-accent-subtle transition-colors group-hover:bg-surface"
               >
-                <ListMusic className="size-5" />
+                {list.id === NOTES_LIST_ID ? (
+                  <NotebookPen className="size-5" />
+                ) : (
+                  <ListMusic className="size-5" />
+                )}
               </span>
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-semibold">{list.name}</h2>
@@ -224,8 +241,79 @@ function subscribeToNothing() {
  * address's to say (`listInView`).
  */
 export function ListDetailPage() {
-  const t = useMessages();
+  const id = listInView(usePathname(), useSearchParams());
+  return id === NOTES_LIST_ID ? <NotesList /> : <RegularListDetailPage />;
+}
 
+function NotesList() {
+  const t = useMessages();
+  const { user, loading } = useAuth();
+
+  const signIn = useSignInHref();
+  const ref = songRefFromPath(usePathname());
+  const { notes, error, pending, ready } = usePersonalNotes();
+  if (loading || (user && !ready && !error)) return <ListSkeleton />;
+  return (
+    <ReaderPane header={<ListBar />} title={t.myNotes}>
+      <PaneHeading className={pageTitle}>{t.myNotes}</PaneHeading>
+      {!user ? (
+        <Link className={linkClasses("accent")} href={signIn}>
+          {t.signInNotes}
+        </Link>
+      ) : (
+        <>
+          <div className="mt-3 mb-4 flex flex-wrap items-center gap-2 text-sm text-fg-tertiary">
+            {t.songCount(notes.length)} · {pending ? t.notesPending : t.availableOffline}{" "}
+            <VisibilityTag isPublic={false} />
+          </div>
+          {error && <ErrorMessage>{t[error]}</ErrorMessage>}
+          {!notes.length && !error && (
+            <EmptyState
+              icon={<NotebookPen aria-hidden className="size-10" />}
+              title={t.noPersonalNotes}
+              description={t.notesEmptyHint}
+              action={
+                <Link className={linkClasses("accent")} href="/">
+                  {t.browseSongs}
+                </Link>
+              }
+            />
+          )}
+          <ul className="divide-y divide-line">
+            {notes.map((note) => (
+              <li key={note.id}>
+                <Link
+                  href={songHref(note, NOTES_LIST_ID)}
+                  aria-current={ref && songMatchesRef(note, ref) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2 rounded-control px-2 py-3",
+                    litFill(Boolean(ref && songMatchesRef(note, ref))),
+                  )}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className="block truncate font-lyrics text-xl font-semibold"
+                      lang={note.language}
+                    >
+                      {note.title}
+                    </span>
+                    <span className="block truncate text-sm text-fg-tertiary" dir="auto">
+                      {note.body}
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 text-fg-muted" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </ReaderPane>
+  );
+}
+
+function RegularListDetailPage() {
+  const t = useMessages();
   const pathname = usePathname();
   const id = listInView(pathname, useSearchParams()) ?? undefined;
   // The song open beside the list, if any: copying or deleting the list must

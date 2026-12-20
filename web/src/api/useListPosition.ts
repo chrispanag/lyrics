@@ -1,6 +1,8 @@
+import { useCommon } from "@/i18n/common";
+import { usePersonalNotes } from "@/api/personalNotes";
 import { useList } from "@/api/hooks";
 import { useAuth } from "@/auth/useAuth";
-import { listInView, listPosition, songRefFromPath } from "@/lib/listContext";
+import { NOTES_LIST_ID, listInView, listPosition, songRefFromPath } from "@/lib/listContext";
 import { usePathname, useSearchParams } from "@/lib/navigation";
 
 /**
@@ -16,11 +18,18 @@ import { usePathname, useSearchParams } from "@/lib/navigation";
  * `queries` and which must not reach the routing seam or the session.
  */
 export function useListPosition() {
+  const t = useCommon();
   const { loading } = useAuth();
   const pathname = usePathname();
   const params = useSearchParams();
   const ref = songRefFromPath(pathname) ?? undefined;
-  const { data: list } = useList(listInView(pathname, params) ?? undefined, !loading);
+  const id = listInView(pathname, params);
+  const { notes } = usePersonalNotes();
+  const { data: ordinary } = useList(
+    id === NOTES_LIST_ID ? undefined : (id ?? undefined),
+    !loading,
+  );
+  const list = id === NOTES_LIST_ID ? { id, name: t.myNotes, songs: notes } : ordinary;
   const position = list && ref ? listPosition(list, ref) : null;
   return { ref, list, position };
 }

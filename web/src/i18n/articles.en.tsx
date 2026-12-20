@@ -26,6 +26,8 @@ export const articles = {
     preferences:
       "Your browser also remembers settings such as theme and text size. Your language choice is stored in a cookie for one year. Clearing site data removes those local preferences and the guest identifier. Playing an embedded video connects your browser to YouTube.",
     offline: "Offline reading",
+    personalNotes:
+      "Your song notes are private, even on songs in public lists. Offline edits stay in this browser until they sync with your account, including if you sign out first. Clearing site data removes unsynced changes.",
     sync: "When you sign in, Songfolio automatically stores your lists, including private lists, and their lyrics in this browser. Anyone using the device while you’re signed in can read them offline. Sign out before sharing your device. Signing out or switching accounts removes the local copies.",
     accounts: "Accounts and lists",
     profile:
