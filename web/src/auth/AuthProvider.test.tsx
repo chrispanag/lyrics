@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { Profiler, useContext, useEffect } from "react";
@@ -224,7 +224,8 @@ describe("AuthProvider", () => {
     renderProvider();
 
     expect(await screen.findByText("guest")).toBeInTheDocument();
-    expect(storedUser()).toBeNull();
+    // The guest label can commit before the effect clears the saved user.
+    await waitFor(() => expect(storedUser()).toBeNull());
   });
 
   it("forgets a signed-out session", async () => {

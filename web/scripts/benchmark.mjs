@@ -79,9 +79,11 @@ async function load(path) {
   const report = await page.evaluate(() => {
     const fcp = performance.getEntriesByName("first-contentful-paint")[0].startTime;
     const uncovered = performance.getEntriesByName("uncovered")[0].startTime;
-    const scripts = performance
+    const resources = performance
       .getEntriesByType("resource")
-      .filter((r) => new URL(r.name).pathname.endsWith(".js"));
+      .filter((r) => new URL(r.name).origin === location.origin);
+    const scripts = resources.filter((r) => new URL(r.name).pathname.endsWith(".js"));
+    const documentBytes = performance.getEntriesByType("navigation")[0].encodedBodySize;
     return {
       firstPaintMs: fcp,
       ttfbMs: Math.round(performance.getEntriesByType("navigation")[0].responseStart),
@@ -95,7 +97,14 @@ async function load(path) {
           .toFixed(4),
       ),
       visibleMs: Math.round(Math.max(fcp, uncovered)),
-      documentBytes: performance.getEntriesByType("navigation")[0].encodedBodySize,
+      documentBytes,
+      totalRequests: 1 + resources.length,
+      totalBodyBytes: documentBytes + resources.reduce((sum, r) => sum + r.encodedBodySize, 0),
+      routeRequests: resources.filter((r) => new URL(r.name).searchParams.has("_rsc")).length,
+      nextPageGets: resources.filter((r) => {
+        const url = new URL(r.name);
+        return url.pathname === "/api/v1/songs" && Number(url.searchParams.get("offset")) > 0;
+      }).length,
       readerMountedMs: Math.round(
         performance.getEntriesByName("songfolio-reader-mounted")[0].startTime,
       ),

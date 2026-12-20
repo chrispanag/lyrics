@@ -24,6 +24,7 @@ beforeEach(() =>
     ),
     http.get(`${API}/api/v1/songs`, ({ request }) => {
       const q = new URL(request.url).searchParams;
+      expect(q.get("view")).toBe("card");
       expect(q.get("sort")).toBe("title");
       return HttpResponse.json(
         list(

@@ -10,7 +10,7 @@ import { UserContext } from "@/auth/context";
 import { Avatar } from "@/components/Avatar";
 import { CATALOG_SEARCH_ATTRIBUTE } from "@/components/SearchField";
 import { ListPlace } from "@/components/ListPlace";
-import { currentEntry, type NavItem, offeredEntries, useWarmLists } from "@/components/navItems";
+import { currentEntry, type NavItem, offeredEntries, useNavPrefetch } from "@/components/navItems";
 import { SongSearchBox } from "@/components/SongSearch";
 import { tabLabelText } from "@/components/textStyles";
 import { Sheet } from "@/components/ui";
@@ -248,8 +248,7 @@ function LitTabMark({ index, count }: { index: number; count: number }) {
 
 /** One of the bar's tabs. A signed-in reader's Profile is their picture. */
 function BarTab({ item, user, active }: { item: NavItem; user: User | null; active: boolean }) {
-  // Only the Lists tab carries the handlers, and only a signed-in reader has it.
-  const intent = useWarmLists();
+  const intent = useNavPrefetch(item.to, item.warmsLists);
   const Icon = item.barIcon ?? item.icon;
 
   return (
@@ -261,7 +260,7 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
       // a list, or Browse lit on a song or with filters set, still leads back
       // to its own.
       onShowing={scrollToTop}
-      {...(item.warmsLists ? intent : undefined)}
+      {...intent}
       className={({ isActive }) =>
         cn(
           tabChrome,

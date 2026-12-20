@@ -11,7 +11,7 @@ import { songByline } from "@/lib/credits";
 import { songCount } from "@/lib/format";
 import { type NextSearchParams, searchFrom } from "@/lib/listContext";
 import { OG_BASE } from "@/lib/site";
-import type { ListResponse, Song } from "@/lib/types";
+import type { CatalogSong, ListResponse } from "@/lib/types";
 import { ArchiveSongs } from "./ArchiveSongs";
 
 type Period = "years" | "decades";
@@ -63,10 +63,11 @@ export async function ReleaseArchive(period: Period, props: ReleaseProps) {
     year_from: year,
     year_to: single ? year : year + 9,
     sort: "title",
+    view: "card",
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   });
-  const songs = await apiFetch<ListResponse<Song>>(`/api/v1/songs${query}`, guestRead());
+  const songs = await apiFetch<ListResponse<CatalogSong>>(`/api/v1/songs${query}`, guestRead());
   if (!songs.data.length) notFound();
   return (
     <Page width="content">

@@ -11,7 +11,7 @@ import {
   NAV_ITEMS,
   type NavItem,
   offeredTo,
-  useWarmLists,
+  useNavPrefetch,
 } from "@/components/navItems";
 import { litFill } from "@/components/cardStyles";
 import { tabLabelText } from "@/components/textStyles";
@@ -138,19 +138,17 @@ function RailCaption({ children }: { children: ReactNode }) {
 
 /**
  * One of the rail's links. The Lists link starts loading the lists on hover,
- * press or focus (`useWarmLists`). Lit when it is the `currentEntry`.
+ * press or focus (`useNavPrefetch`). Lit when it is the `currentEntry`.
  */
 function RailEntry({ item, active }: { item: NavItem; active: boolean }) {
-  // Only the Lists link carries the handlers (see the spread below), and
-  // `NavRail` shows it only to a signed-in reader.
-  const intent = useWarmLists();
+  const intent = useNavPrefetch(item.to, item.warmsLists);
 
   return (
     <NavLink
       href={item.to}
       active={active}
       data-guest-only={item.identityCard || undefined}
-      {...(item.warmsLists ? intent : undefined)}
+      {...intent}
       className={({ isActive }) => railEntryClass(isActive, "text-fg-tertiary", true)}
     >
       <item.icon aria-hidden className="size-5" />
@@ -172,6 +170,8 @@ function RailEntry({ item, active }: { item: NavItem; active: boolean }) {
  */
 function NavRail() {
   const user = useContext(UserContext);
+  const home = useNavPrefetch("/");
+  const account = useNavPrefetch(user ? "/profile" : "/login");
   const current = currentEntry(usePathname(), useSearchParams(), user, { phone: false });
 
   // Only a guest, who has no picture to press, keeps the Profile link.
@@ -185,7 +185,7 @@ function NavRail() {
     <aside className="sticky top-0 z-sticky hidden h-dvh w-16 shrink-0 flex-col items-center pt-[calc(var(--sheet-inset)+--spacing(3))] pb-4 md:flex">
       {/* Named by its label, as the other entries are. `mb-6` sets it apart
           from the entries under it. */}
-      <Link href="/" className={cn(railEntryClass(false), "mb-6")}>
+      <Link href="/" {...home} className={cn(railEntryClass(false), "mb-6")}>
         <BrandMark />
         <RailLabel>{SITE_NAME}</RailLabel>
       </Link>
@@ -202,6 +202,7 @@ function NavRail() {
           {user ? (
             <NavLink
               href="/profile"
+              {...account}
               active={current?.identityCard === true}
               className={({ isActive }) => railEntryClass(isActive)}
             >
@@ -214,6 +215,7 @@ function NavRail() {
           ) : (
             <Link
               href="/login"
+              {...account}
               data-guest-only
               className={railEntryClass(false, "text-fg-accent", true)}
             >

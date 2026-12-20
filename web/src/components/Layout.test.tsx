@@ -9,7 +9,8 @@ import { Layout } from "./Layout";
 import { StickyHeader } from "./SearchHeader";
 import { CATALOG_SEARCH_ATTRIBUTE, SearchField } from "./SearchField";
 import { modalIsOpen } from "@/lib/modal";
-import { Link } from "@/lib/navigation";
+import { Link, NavigationProvider } from "@/lib/navigation";
+import { recordingBackend } from "@/test/backend";
 import {
   CHROME_PROGRESS_PROPERTY,
   CHROME_SCRUBBING_ATTRIBUTE,
@@ -154,6 +155,25 @@ describe("Layout navigation", () => {
     expect(lit(rail())).toEqual([entry]);
     expect(lit(bar())).toEqual([entry]);
   });
+});
+
+it("warms navigation on intent and skips the current destination", () => {
+  const backend = recordingBackend();
+  renderWithProviders(
+    <NavigationProvider backend={backend}>
+      <Layout />
+    </NavigationProvider>,
+  );
+  expect(backend.prefetch).not.toHaveBeenCalled();
+  for (const nav of [bar(), rail()]) {
+    const press = (name: string) =>
+      fireEvent.pointerDown(within(nav).getByRole("link", { name }), { pointerType: "mouse" });
+    press("Browse");
+    expect(backend.prefetch).not.toHaveBeenCalled();
+    press("Catalog");
+    expect(backend.prefetch).toHaveBeenCalledExactlyOnceWith("/catalog");
+    backend.prefetch.mockClear();
+  }
 });
 
 describe("Lists link prefetch", () => {

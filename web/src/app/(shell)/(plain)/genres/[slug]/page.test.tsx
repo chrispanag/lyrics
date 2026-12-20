@@ -2,6 +2,7 @@
 import { HttpResponse, http } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
+import { deferred } from "@/test/deferred";
 import { API, list, makeGenre, makePerson, makeSong } from "@/test/handlers";
 import { server } from "@/test/server";
 import GenrePage, { generateMetadata } from "./page";
@@ -28,10 +29,24 @@ beforeEach(() =>
     http.get(`${API}/api/v1/songs`, ({ request }) => {
       const q = new URL(request.url).searchParams;
       expect(q.get("genre_slug")).toBe("rempetiko");
+      expect(q.get("view")).toBe("card");
       expect(q.get("sort")).toBe("newest");
       expect(q.get("limit")).toBe("20");
       return HttpResponse.json(
-        list([makeSong({ title: `Song at ${q.get("offset")}` })], { total: 42 }),
+        list(
+          [
+            {
+              id: "s1",
+              slug: "thalassa-platia",
+              title: `Song at ${q.get("offset")}`,
+              language: "el",
+              release_year: 1964,
+              byline: "Compact byline",
+              genres: [],
+            },
+          ],
+          { total: 42 },
+        ),
       );
     }),
   ),
@@ -42,6 +57,7 @@ it("renders an introduction, artist links and paginated lyrics links", async () 
   for (const part of [
     "Στα ρεμπέτικα",
     "42 songs",
+    "Compact byline",
     "9 songs",
     "/artists/artist",
     "/songs/thalassa-platia",
@@ -77,4 +93,36 @@ it("redirects explicit page one and rejects missing and invalid pages", async ()
 it("does not mistake a service outage for a missing genre", async () => {
   server.use(http.get(`${API}/api/v1/genres`, () => HttpResponse.error()));
   await expect(GenrePage(props())).rejects.toThrow(/fetch/i);
+});
+
+it("skips the introduction on redirects and invalid pages", async () => {
+  const read = vi.fn(() => HttpResponse.json({ description: "Text" }));
+  server.use(http.get(`${API}/api/v1/genres/:id/description`, read));
+  await expect(GenrePage(props("1"))).rejects.toThrow(/REDIRECT/);
+  await expect(GenrePage(props("4"))).rejects.toThrow(/404/);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("starts songs and artists without waiting for the optional introduction", async () => {
+  const [intro, release] = deferred();
+  const songs = vi.fn(() => HttpResponse.json(list([makeSong({ title: "Old recording" })])));
+  const artists = vi.fn(() => HttpResponse.json(list([])));
+  server.use(
+    http.get(`${API}/api/v1/songs`, songs),
+    http.get(`${API}/api/v1/genres/rempetiko/artists`, artists),
+    http.get(`${API}/api/v1/genres/:id/description`, async () => {
+      await intro;
+      return HttpResponse.error();
+    }),
+  );
+  const pending = GenrePage(props());
+  try {
+    await vi.waitFor(() => {
+      expect(songs).toHaveBeenCalledOnce();
+      expect(artists).toHaveBeenCalledOnce();
+    });
+  } finally {
+    release();
+  }
+  expect(renderToStaticMarkup(await pending)).toContain("Old recording");
 });

@@ -288,3 +288,32 @@ From `web`, run `pnpm run build` and `pnpm start`. Mount the Go API at `/api` on
 Run `E2E_PRODUCTION=1 E2E_BASE_URL=http://127.0.0.1:3000 pnpm run e2e e2e/performance.spec.ts` to check response equivalence, revalidation, request preconditions, direct visits, resizing and keyboard navigation. Leave `E2E_PRODUCTION` unset when reusing a development server.
 
 The original 150 kB catalog transfer and 350 ms visibility goals remain open. After deployment, check the JavaScript response encoding at the CDN and compare field measurements before extrapolating these mobile lab results.
+
+## Idle requests and archive reads
+
+A cold mobile visit made **five fewer requests on the homepage and six fewer on a direct song link**. The navigation bar and rail wait for a sustained hover, focus or press before fetching a destination. The catalog starts the next page 320 px before the end of the list. A fast scroll on a slow connection can still reach the end before the next page arrives.
+
+| Median per visit | Home before | Home after | Song before | Song after |
+| --- | ---: | ---: | ---: | ---: |
+| Same-origin requests including document | 19 | 14 | 23 | 17 |
+| Next.js route requests before interaction | 4 | 0 | 6 | 0 |
+| Extra catalog pages before interaction | 1 | 0 | 0 | 0 |
+| Encoded response bodies | 253,737 B | 249,070 B | 256,551 B | 252,100 B |
+| Encoded JavaScript | 157,289 B | 157,391 B | 161,930 B | 162,012 B |
+| First title or lyric line visible | 356 ms | 360 ms | 364 ms | 360 ms |
+| Guest session ready | 746 ms | 738 ms | 773 ms | 771 ms |
+| Tap to destination content | 128.5 ms | 129.5 ms | 231.5 ms | 226.5 ms |
+
+The gain was lower request volume. The changes in visible time and tap latency were small and within the spread of runs. A tap from home opened Catalog. A tap from the song opened Browse. Changing the timing of prefetch can affect other navigations or network conditions.
+
+The baseline was the tree of `4bac2b9`. Both local production builds used the same replay of public API responses from a 2,014-song catalog. Each combination of build and route ran in 15 fresh mobile Chromium contexts, alternating build order. The viewport was 393 × 851 with 4× CPU slowdown, 80 ms simulated latency and a 4 Mbps download limit. The test recorded same-origin resource timings 1.25 seconds after the visibility check. Request counts include the document. Body bytes exclude headers. Ten runs per combination also timed a tap from pointer down to a visible destination heading or first song row. These tests exclude CDN effects and live API latency.
+
+Genre, year and decade archives now request compact cards. The first genre page loads its introduction, songs and artists concurrently after validating the page. Artist pages retain detailed song credits. For the first 20 songs on each archive, the live API returned the same IDs, order, titles, years, languages, slugs, bylines and pagination. The figures below measure uncompressed JSON between the web server and API. Browser downloads may differ.
+
+| Archive | Full summaries | Cards | Reduction |
+| --- | ---: | ---: | ---: |
+| `/genres/rempetiko` | 24,154 B | 6,422 B | 73.4% |
+| `/years/1964` | 23,085 B | 5,795 B | 74.9% |
+| `/decades/1960` | 24,178 B | 6,051 B | 75.0% |
+
+The cold-load benchmark above now reports `totalRequests`, `totalBodyBytes`, `routeRequests` and `nextPageGets`. The production browser tests check that idle links stay quiet, focus still warms song links, and scrolling still loads the next page.

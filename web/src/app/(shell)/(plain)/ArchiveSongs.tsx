@@ -3,25 +3,25 @@ import { linkClasses, titleFace } from "@/components/textStyles";
 import { catalogPageHref, PAGE_SIZE } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { songHref } from "@/lib/listContext";
-import type { ListResponse, Song } from "@/lib/types";
+import type { CatalogSong, ListResponse } from "@/lib/types";
 
-type Props = {
-  songs: ListResponse<Song>;
+type Props<T extends CatalogSong> = {
+  songs: ListResponse<T>;
   page: number;
   base: string;
   order: string;
   showYear?: boolean;
-  subtitle: (song: Song) => string;
+  subtitle: (song: T) => string;
 };
 
-export function ArchiveSongs({
+export function ArchiveSongs<T extends CatalogSong>({
   songs: { data, meta },
   page,
   base,
   order,
   showYear = true,
   subtitle,
-}: Props) {
+}: Props<T>) {
   return (
     <>
       <div className="flex items-baseline justify-between border-b border-line pb-3">

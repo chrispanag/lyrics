@@ -14,8 +14,7 @@ test("the public catalog is readable before hydration and only loads a song on i
   const reads: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.pathname.startsWith("/songs/") && url.searchParams.has("_rsc"))
-      routes.add(url.pathname);
+    if (url.searchParams.has("_rsc")) routes.add(url.pathname);
     if (request.method() === "GET" && url.pathname.startsWith("/api/v1/songs/"))
       reads.push(url.pathname);
   });
@@ -45,15 +44,24 @@ test("the public catalog is readable before hydration and only loads a song on i
   await page.keyboard.press("Enter");
   await expect(page.getByRole("region", { name: "Lyrics" })).toBeVisible();
   await expect(page.locator("article")).toHaveAttribute("aria-busy", "false");
+  routes.clear();
   await page.goto(href);
   await page.waitForFunction(
     () => performance.getEntriesByName("songfolio-session-ready").length > 0,
   );
   await expect(page.locator("article")).toHaveAttribute("aria-busy", "false");
+  await page.waitForLoadState("networkidle");
+  expect([...routes]).toEqual([]);
   expect(reads).toEqual([]);
 });
 
 test("Tab reaches deferred rows and returns across a page boundary", async ({ page }) => {
+  const pages: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/songs" && Number(url.searchParams.get("offset")) > 0)
+      pages.push(request.url());
+  });
   await page.goto("/");
   await page.waitForFunction(
     () => performance.getEntriesByName("songfolio-session-ready").length > 0,
@@ -63,6 +71,8 @@ test("Tab reaches deferred rows and returns across a page boundary", async ({ pa
     (await rows.count()) <= 20 && !(await page.locator('a[rel="next"]').count()),
     "Requires at least two catalog pages.",
   );
+  await page.waitForLoadState("networkidle");
+  expect(pages).toEqual([]);
   await rows.nth(19).scrollIntoViewIfNeeded();
   await expect(rows.nth(20)).toBeAttached();
   await rows.first().focus();
