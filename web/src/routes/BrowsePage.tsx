@@ -42,7 +42,7 @@ import {
 } from "@/lib/browse";
 import { useSongOpen } from "@/lib/catalogPane";
 import { songCount } from "@/lib/format";
-import { useSearchParams, useSetSearchParams } from "@/lib/navigation";
+import { useNavigationKey, useSearchParams, useSetSearchParams } from "@/lib/navigation";
 
 const CatalogEditor = lazy(() =>
   import("@/components/CatalogEditor").then((m) => ({ default: m.CatalogEditor })),
@@ -58,32 +58,31 @@ function applyQuery(params: URLSearchParams, query: string) {
 function CatalogSearch({ query }: { query: string }) {
   const params = useSearchParams();
   const setParams = useSetSearchParams();
+  const address = useNavigationKey();
   const [draft, setDraft] = useState(query);
 
-  // Re-synced to the URL during render, not in an effect: an effect leaves the
-  // stale query for one render, and the push effect below writes it back over
-  // a Back navigation (with `replace`), so Back appears to do nothing.
-  const [syncedQuery, setSyncedQuery] = useState(query);
-  if (query !== syncedQuery) {
-    setSyncedQuery(query);
-    setDraft(query);
+  // replaceState moves the URL immediately, but Next renders it in a
+  // transition. The field may already be several letters ahead by then.
+  // Keep the draft for our own write and adopt a different query (Back or
+  // Forward) before the effect can write the old draft over it.
+  const [sync, setSync] = useState({ address, submitted: query });
+  if (address !== sync.address) {
+    setSync({ address, submitted: query });
+    if (query !== sync.submitted) setDraft(query);
   }
 
   const pending = new URLSearchParams(params.toString());
   applyQuery(pending, draft);
   const debounced = useSongSearchTerm(draft, keys.songPages(catalogView(pending).filters));
 
-  // Pushes the debounced input into the URL, replacing history per keystroke.
-  // Both guards are load-bearing: the first skips a debounce still catching up;
-  // the second stops this rewriting the address after every param write, since
-  // `setParams` is not referentially stable.
+  // Allow one write at a time. If the reader edited again in the meantime,
+  // send the latest settled draft once the previous write has rendered.
   useEffect(() => {
-    if (debounced !== draft) return;
-    if (debounced === query) return;
-
+    if (sync.submitted !== query || debounced !== draft || draft === query) return;
     // biome-ignore lint/nursery/useReactCompiler: syncing the debounced input out to the URL is what this effect is for.
-    setParams((next) => applyQuery(next, debounced), { replace: true });
-  }, [debounced, draft, query, setParams]);
+    setParams((next) => applyQuery(next, draft), { replace: true });
+    setSync({ address, submitted: draft });
+  }, [debounced, draft, query, address, sync.submitted, setParams]);
 
   return <SearchField value={draft} onChange={setDraft} {...{ [CATALOG_SEARCH_ATTRIBUTE]: "" }} />;
 }
