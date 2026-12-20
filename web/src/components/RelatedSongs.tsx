@@ -1,14 +1,16 @@
+import { useMessages } from "@/i18n/client";
 import { songHref } from "@/lib/listContext";
 import { Link } from "@/lib/navigation";
 import type { RelatedSong } from "@/lib/types";
 
 export function RelatedSongs({ songs }: { songs: RelatedSong[] }) {
+  const t = useMessages();
   const links = songs.slice(0, 3);
   if (!links.length) return null;
   return (
     <section aria-labelledby="related-songs" className="mt-auto pt-12 pb-4 text-fg-muted">
       <h2 id="related-songs" className="text-xs font-normal">
-        Related songs
+        {t.relatedSongs}
       </h2>
       <p className="mt-1 text-sm leading-7">
         {links.map((song, index) => (

@@ -1,5 +1,7 @@
 "use client";
 
+import type { Locale } from "@/i18n/messages";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 
@@ -34,9 +36,11 @@ function makeQueryClient(): QueryClient {
  */
 export function Providers({
   children,
+  locale,
   reportVitals = false,
 }: {
   children: ReactNode;
+  locale: Locale;
   reportVitals?: boolean;
 }) {
   const [queryClient] = useState(makeQueryClient);
@@ -50,10 +54,12 @@ export function Providers({
       )}
       <NextNavigation>
         {/* Inside the query client: it invalidates caches on sign-in/out. */}
-        <AuthProvider>
-          <StartupSplash />
-          <VerificationGate>{children}</VerificationGate>
-        </AuthProvider>
+        <LocaleProvider locale={locale}>
+          <AuthProvider>
+            <StartupSplash />
+            <VerificationGate>{children}</VerificationGate>
+          </AuthProvider>
+        </LocaleProvider>
       </NextNavigation>
     </QueryClientProvider>
   );

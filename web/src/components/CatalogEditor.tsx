@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { FileText, Pencil } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,18 +19,19 @@ type Target =
   | { genre: Genre; person?: never; compact?: boolean };
 
 export function CatalogEditor(target: Target) {
+  const t = useMessages();
   const { user, loading } = useAuth();
   const [open, setOpen] = useState(false);
   if (loading || !hasRole(user?.role, "admin")) return null;
   const { person, genre, compact } = target;
-  const label = person ? "Edit profile" : "Edit description";
+  const label = person ? t.editProfile : t.editDescription;
   return (
     <>
       <Button
         size="sm"
         variant="ghost"
         className={compact ? "" : "my-2"}
-        aria-label={compact ? `Edit description for ${genre.name}` : label}
+        aria-label={compact ? t.editGenre(genre.name) : label}
         title={label}
         onClick={() => setOpen(true)}
       >
@@ -48,6 +50,7 @@ export function CatalogEditor(target: Target) {
 }
 
 function EditorSheet({ target, close }: { target: Target; close: () => void }) {
+  const t = useMessages();
   const { person, genre } = target;
   const description = useGenreDescription(genre?.id);
   const client = useQueryClient();
@@ -72,7 +75,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
       });
       setPhoto(url);
     } catch {
-      setError(`Choose a readable photo up to ${MAX_SOURCE_MB} MB.`);
+      setError(t.choosePhoto(MAX_SOURCE_MB));
     } finally {
       setPreparing(false);
     }
@@ -110,7 +113,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
       }
       close();
     } catch (caught) {
-      setError(errorMessage(caught, "Changes could not be saved."));
+      setError(errorMessage(t, caught, t.changesFailed));
       setBusy(false);
     }
   }
@@ -118,7 +121,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
   const editor = (
     <Sheet
       open
-      title={`Edit ${person?.name ?? genre?.name}`}
+      title={t.editRecord(person?.name ?? genre?.name ?? "")}
       onClose={() => {
         if (!busy) close();
       }}
@@ -126,8 +129,8 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
       {genre && description.data === undefined ? (
         description.isError ? (
           <>
-            <ErrorMessage>Could not load the description.</ErrorMessage>
-            <Button onClick={() => void description.refetch()}>Try again</Button>
+            <ErrorMessage>{t.loadDescriptionFailed}</ErrorMessage>
+            <Button onClick={() => void description.refetch()}>{t.tryAgain}</Button>
           </>
         ) : (
           <Spinner />
@@ -140,12 +143,12 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
                 <div className="flex items-center gap-3">
                   {preview && (
                     <img
-                      alt="Profile preview"
+                      alt={t.profilePreview}
                       className="size-16 rounded-full grayscale"
                       src={preview}
                     />
                   )}
-                  <Field label="Profile photo" htmlFor="artist-photo">
+                  <Field label={t.profilePhoto} htmlFor="artist-photo">
                     <input
                       type="file"
                       id="artist-photo"
@@ -168,7 +171,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
                     disabled={preparing}
                     onClick={() => setSource(preview)}
                   >
-                    Adjust photo
+                    {t.adjustPhoto}
                   </Button>
                 )}
                 {preview && (
@@ -179,10 +182,10 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
                     disabled={preparing}
                     onClick={() => setPhoto("")}
                   >
-                    Remove photo
+                    {t.removePhoto}
                   </Button>
                 )}
-                <Field label="Bio" htmlFor="artist-bio">
+                <Field label={t.bio} htmlFor="artist-bio">
                   <Textarea
                     id="artist-bio"
                     name="bio"
@@ -191,7 +194,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
                     defaultValue={person.bio}
                   />
                 </Field>
-                <Field label="Nicknames" htmlFor="artist-names" hint="One nickname per line.">
+                <Field label={t.nicknames} htmlFor="artist-names" hint={t.nicknamesHint}>
                   <Textarea
                     id="artist-names"
                     name="nicknames"
@@ -203,14 +206,14 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
                   {(["birth_date", "death_date"] as const).map((field) => (
                     <Field
                       key={field}
-                      label={field === "birth_date" ? "Date of birth" : "Date of death"}
+                      label={field === "birth_date" ? t.birthDate : t.deathDate}
                       htmlFor={field}
                     >
                       <Input
                         id={field}
                         name={field}
                         defaultValue={person[field]}
-                        placeholder="YYYY-MM-DD"
+                        placeholder={t.dateFormat}
                         maxLength={10}
                         aria-describedby="date-format"
                       />
@@ -218,11 +221,11 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
                   ))}
                 </div>
                 <p id="date-format" className="text-sm text-fg-muted">
-                  Use YYYY, YYYY-MM or YYYY-MM-DD. Leave unknown dates blank.
+                  {t.dateHint}
                 </p>
               </>
             ) : (
-              <Field label="Description" htmlFor="genre-description">
+              <Field label={t.description} htmlFor="genre-description">
                 <Textarea
                   id="genre-description"
                   name="description"
@@ -235,7 +238,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
           </fieldset>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <Button type="submit" className="w-full" loading={busy || preparing}>
-            Save changes
+            {t.saveChanges}
           </Button>
         </form>
       )}
@@ -252,7 +255,7 @@ function EditorSheet({ target, close }: { target: Target; close: () => void }) {
           onCancel={() => setSource(undefined)}
           onError={() => {
             setSource(undefined);
-            setError(`Choose a readable photo up to ${MAX_SOURCE_MB} MB.`);
+            setError(t.choosePhoto(MAX_SOURCE_MB));
           }}
         />
       )}

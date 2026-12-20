@@ -13,6 +13,19 @@ App Platform app are all still named `lyrics`.
 Guests can browse and search the whole catalog. Signed-in users build lists,
 contributors add songs, admins manage everything.
 
+The interface defaults to Greek. Guests and signed-in readers can switch
+between Ελληνικά and English in Profile or on the sign-in screens. The
+`songfolio-locale` cookie stores that browser’s choice for a year. It also
+sets the server-rendered language, independently of song filters and lyrics.
+
+The typed translations live in `web/src/i18n/el.ts` and `en.ts`. Use
+`useMessages()` in client components and `await requestMessages()` on the
+server. The shell and catalog use `useCommon()` with `common.el.ts` and
+`common.en.ts` to keep other screens’ copy off the startup path. The offline
+reader caches `web/public/offline.el.js` and `offline.en.js` with its shell.
+Bump the reader version in `sw.js` when changing those files. The longer About, Privacy and API articles are in `articles.el.tsx`
+and `articles.en.tsx` and stay on the server.
+
 ---
 
 ## Quick start

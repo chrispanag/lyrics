@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import {
   memo,
   useCallback,
@@ -17,7 +18,6 @@ import { keys, useSongs } from "@/api/hooks";
 import { browseHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { songByline } from "@/lib/credits";
-import { songCount } from "@/lib/format";
 import { songHref, songMatchesRef, songRefFromPath } from "@/lib/listContext";
 import type { CatalogSong } from "@/lib/types";
 import { useSongSearchTerm } from "@/lib/useSongSearchTerm";
@@ -63,6 +63,8 @@ export function SongSearchBox({
   onEscape?: () => void;
   autoFocus?: boolean;
 }) {
+  const t = useMessages();
+
   const inSheet = variant === "sheet";
   const router = useRouter();
   const pathname = usePathname();
@@ -212,7 +214,7 @@ export function SongSearchBox({
           <div
             id={listboxId}
             role="listbox"
-            aria-label="Song search results"
+            aria-label={t.searchResults}
             // In the sheet, the sheet's body is what scrolls.
             className={cn("py-1", !inSheet && "max-h-[50dvh] overflow-y-auto overscroll-contain")}
           >
@@ -236,7 +238,7 @@ export function SongSearchBox({
               href={browseHref({ q: query })}
               className="block border-t border-line px-4 py-3 text-sm font-medium text-fg-accent hover:bg-subtle"
             >
-              See all {songCount(total)}
+              {t.seeAllSongs(t.songCount(total))}
             </Link>
           )}
         </>
@@ -244,12 +246,12 @@ export function SongSearchBox({
     }
 
     if (isError && query === typed) {
-      return <p className={cn(noteChrome, "text-fg-danger")}>Search is unavailable right now.</p>;
+      return <p className={cn(noteChrome, "text-fg-danger")}>{t.searchUnavailable}</p>;
     }
 
     return (
       <p role="status" className={cn(noteChrome, "text-fg-muted")}>
-        {searching ? "Searching…" : `No songs matched “${query}”.`}
+        {searching ? t.searching : t.queryEmpty(query)}
       </p>
     );
   };

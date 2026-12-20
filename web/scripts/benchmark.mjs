@@ -220,7 +220,7 @@ async function searchAndNavigate(songPath, tap) {
     await search(catalog, rows, "πολη", "πόλη");
     const repeatMs = await search(catalog, rows, "θαλασσα", "θάλασσα");
     await ready(songPath);
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: /^(Search|Αναζήτηση)$/, exact: true }).click();
     const quick = page.locator('input[role="combobox"]:visible').last();
     const quickMs = await search(quick, '[role="option"] mark', "θαλασσα", "θάλασσα");
     if (!tap) await quick.press("ArrowDown");

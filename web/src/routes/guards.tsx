@@ -1,5 +1,6 @@
 "use client";
 
+import { useCommon } from "@/i18n/common";
 import type { ReactNode } from "react";
 
 import { useSignInHref } from "@/auth/returnTo";
@@ -33,9 +34,11 @@ export function RequireAuth({ title, children }: { title: string; children: Reac
  * "Frontend" (the admin console bullet).
  */
 export function RequireAdmin({ children }: { children: ReactNode }) {
+  const t = useCommon();
+
   const { user, loading } = useAuth();
 
-  if (loading) return <Waiting title="Admin" />;
+  if (loading) return <Waiting title={t.admin} />;
   if (!hasRole(user?.role, "admin")) return <Redirect href="/" />;
   return <>{children}</>;
 }

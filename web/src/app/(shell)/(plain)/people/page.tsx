@@ -3,7 +3,7 @@ import { byRole, directories } from "@/lib/directories";
 import { directoryMetadata, renderDirectory } from "../PeopleDirectory";
 
 type Props = { searchParams: Promise<{ role?: string | string[] }> };
-export const metadata = directoryMetadata(byRole.all);
+export const generateMetadata = () => directoryMetadata(byRole.all);
 
 export default async function PeoplePage({ searchParams }: Props) {
   const { role } = await searchParams;

@@ -1,11 +1,12 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { Check } from "lucide-react";
 import { errorMessage } from "@/api/client";
 import { useLists, useSongLists, useToggleSongInList } from "@/api/hooks";
 import { ErrorMessage, Sheet, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { songCount } from "@/lib/format";
+
 import { Link } from "@/lib/navigation";
 
 export default function AddToListSheet({
@@ -17,6 +18,7 @@ export default function AddToListSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useMessages();
   const lists = useLists(open);
   const membership = useSongLists(songId, open);
   const toggle = useToggleSongInList(songId);
@@ -29,12 +31,10 @@ export default function AddToListSheet({
   const memberOf = new Set(membership.data?.list_ids ?? []);
 
   return (
-    <Sheet open={open} onClose={onClose} title="Add to list">
-      {failure && (
-        <ErrorMessage>{errorMessage(failure, "Your lists could not be loaded.")}</ErrorMessage>
-      )}
+    <Sheet open={open} onClose={onClose} title={t.addToList}>
+      {failure && <ErrorMessage>{errorMessage(t, failure, t.loadListsFailed)}</ErrorMessage>}
       {toggle.error && (
-        <ErrorMessage>{errorMessage(toggle.error, "That list could not be changed.")}</ErrorMessage>
+        <ErrorMessage>{errorMessage(t, toggle.error, t.changeListFailed)}</ErrorMessage>
       )}
       {!failure && (!lists.data || !membership.data) && <Spinner />}
       <ul className="space-y-1">
@@ -55,7 +55,7 @@ export default function AddToListSheet({
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{list.name}</span>
                     <span className="block text-xs text-fg-muted">
-                      {songCount(list.item_count)}
+                      {t.songCount(list.item_count)}
                     </span>
                   </span>
                   <span
@@ -77,7 +77,7 @@ export default function AddToListSheet({
         onClick={onClose}
         className="mt-3 block rounded-control border border-dashed border-line-strong px-3 py-3 text-center text-sm text-fg-tertiary hover:border-line-accent hover:text-fg-accent"
       >
-        Manage lists
+        {t.manageLists}
       </Link>
     </Sheet>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { useEffectEvent, useEffect, useRef, useState, type PointerEvent } from "react";
 import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from "lucide-react";
 import { Button, Sheet } from "@/components/ui";
@@ -27,6 +28,7 @@ async function loadPhoto(source: Props["source"]) {
 }
 
 export function PhotoCrop({ source, onApply, onCancel, onError }: Props) {
+  const t = useMessages();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [bitmap, setBitmap] = useState<ImageBitmap>();
   const [frame, setFrame] = useState(centered);
@@ -93,7 +95,7 @@ export function PhotoCrop({ source, onApply, onCancel, onError }: Props) {
   return (
     <Sheet
       open
-      title="Adjust photo"
+      title={t.adjustPhoto}
       onClose={() => {
         if (!saving) onCancel();
       }}
@@ -101,7 +103,7 @@ export function PhotoCrop({ source, onApply, onCancel, onError }: Props) {
       <div className="space-y-5">
         <canvas
           ref={canvas}
-          aria-label="Circular photo preview"
+          aria-label={t.photoPreview}
           className="mx-auto block aspect-square w-full max-w-64 touch-none cursor-grab rounded-full bg-muted object-cover grayscale ring-1 ring-line active:cursor-grabbing"
           onPointerDown={(event) => {
             if (drag.current || event.button !== 0) return;
@@ -113,11 +115,9 @@ export function PhotoCrop({ source, onApply, onCancel, onError }: Props) {
             drag.current = null;
           }}
         />
-        <p className="text-center text-sm text-fg-muted">
-          Drag to reposition. Zoom in for more room to move.
-        </p>
+        <p className="text-center text-sm text-fg-muted">{t.photoHint}</p>
         <label className="flex items-center gap-3 text-sm font-medium">
-          Zoom
+          {t.zoom}
           <input
             className="min-w-0 flex-1 accent-accent"
             type="range"
@@ -144,7 +144,7 @@ export function PhotoCrop({ source, onApply, onCancel, onError }: Props) {
               type="button"
               size="icon"
               variant="secondary"
-              aria-label={`Move photo ${name}`}
+              aria-label={t.movePhoto[name]}
               onClick={() => move(frame, x * 0.05, y * 0.05)}
             >
               <Icon aria-hidden className="size-4" />
@@ -153,10 +153,10 @@ export function PhotoCrop({ source, onApply, onCancel, onError }: Props) {
         </div>
         <div className="flex items-center justify-between gap-2">
           <Button type="button" variant="ghost" onClick={() => setFrame(centered)}>
-            Reset
+            {t.reset}
           </Button>
           <Button type="button" disabled={!bitmap} loading={saving} onClick={() => void apply()}>
-            Use photo
+            {t.usePhoto}
           </Button>
         </div>
       </div>

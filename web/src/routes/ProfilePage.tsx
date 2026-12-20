@@ -1,5 +1,8 @@
 "use client";
 
+import { useFeedback } from "@/i18n/useFeedback";
+import { messages, type Messages } from "@/i18n/messages";
+import { useMessages, useChangeLocale } from "@/i18n/client";
 import { useEffect, useId, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
 import {
   ChevronRight,
@@ -41,13 +44,15 @@ function normalizedName(name: string | null): string | null {
   return name?.trim() || null;
 }
 
-const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
+const THEME_OPTIONS: { value: Theme; icon: typeof Sun }[] = [
+  { value: "light", icon: Sun },
+  { value: "dark", icon: Moon },
+  { value: "system", icon: Monitor },
 ];
 
 export function ProfilePage() {
+  const t = useMessages();
+
   const { user, loading, logout, reload } = useAuth();
   const updateProfile = useUpdateProfile();
   const uploadAvatar = useUploadAvatar();
@@ -62,8 +67,8 @@ export function ProfilePage() {
   // Set when the editor closes, so focus goes back to what opened it; not on
   // the first render, when nothing was open.
   const returnFocus = useRef(false);
-  const [error, setError] = useState("");
-  const [pictureError, setPictureError] = useState("");
+  const [error, setError] = useFeedback("");
+  const [pictureError, setPictureError] = useFeedback("");
   const [source, setSource] = useState<Blob | string | null>(null);
   const [pictureMenu, setPictureMenu] = useState(false);
   const [theme, setTheme] = useStoredState<Theme>("system", storedTheme);
@@ -87,23 +92,23 @@ export function ProfilePage() {
 
   // Every branch needs its own PageTitle: the hoisted title unmounts with the
   // branch, and a branch without one leaves the tab showing the URL.
-  if (loading) return <Waiting title="Profile" />;
+  if (loading) return <Waiting title={t.profile} />;
 
   if (!user) {
     return (
       <ProfileColumn>
-        <PageHeader title="You are browsing as a guest" />
-        <p className="mt-2 text-sm text-fg-muted">Sign in to build lists of songs.</p>
+        <PageHeader title={t.guest} />
+        <p className="mt-2 text-sm text-fg-muted">{t.signInForLists}</p>
         <div className="mt-6 flex flex-col gap-2">
           <ButtonLink href="/login" variant="primary" size="lg">
-            Sign in
+            {t.signIn}
           </ButtonLink>
           <ButtonLink href="/register" variant="secondary" size="lg">
-            Create an account
+            {t.createAnAccount}
           </ButtonLink>
         </div>
 
-        <ThemeToggle theme={theme} onChange={selectTheme} className="mt-10" />
+        <Preferences theme={theme} onChange={selectTheme} className="mt-10" />
         <InstallApp />
       </ProfileColumn>
     );
@@ -121,7 +126,7 @@ export function ProfilePage() {
   // whether canceled or refused, is let go.
   const startEditing = () => {
     setDisplayName(savedName);
-    setError("");
+    setError(null);
     setNameSaved(false);
     setEditing(true);
   };
@@ -134,7 +139,7 @@ export function ProfilePage() {
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
+    setError(null);
     try {
       // The PATCH returns the updated user, saving a GET /me.
       const updated = await updateProfile.mutateAsync({ display_name: nameToSend });
@@ -142,13 +147,13 @@ export function ProfilePage() {
       stopEditing();
       setNameSaved(true);
     } catch (caught) {
-      setError(errorMessage(caught, "Your profile could not be saved."));
+      setError((t) => errorMessage(t, caught, t.profileFailed));
     }
   };
 
   const adjustPicture = (photo: Blob | string | null) => {
     setPictureMenu(false);
-    setPictureError("");
+    setPictureError(null);
     setSource(photo);
   };
 
@@ -157,19 +162,19 @@ export function ProfilePage() {
     try {
       await reload(await uploadAvatar.mutateAsync(jpeg));
     } catch (caught) {
-      setPictureError(pictureFailure(caught));
+      setPictureError((t) => pictureFailure(t, caught));
     }
   };
 
   const busy = uploadAvatar.isPending || removeAvatar.isPending;
 
   const onRemovePicture = async () => {
-    setPictureError("");
+    setPictureError(null);
     setPictureMenu(false);
     try {
       await reload(await removeAvatar.mutateAsync());
     } catch (caught) {
-      setPictureError(errorMessage(caught, "Your picture could not be removed."));
+      setPictureError((t) => errorMessage(t, caught, t.removePictureFailed));
     }
   };
 
@@ -185,7 +190,7 @@ export function ProfilePage() {
               saved name, which the title shows. Always rendered: a live
               region must exist before its text changes. */}
           <span role="status" className="sr-only">
-            {busy ? busyMessage(removeAvatar.isPending) : nameSaved ? "Name saved" : ""}
+            {busy ? busyMessage(t, removeAvatar.isPending) : nameSaved ? t.nameSaved : ""}
           </span>
         </div>
         <div className="min-w-0 flex-1">
@@ -195,7 +200,7 @@ export function ProfilePage() {
           {editing ? (
             <form onSubmit={onSubmit} className="space-y-3">
               {error && <ErrorMessage>{error}</ErrorMessage>}
-              <Field label="Display name" htmlFor="display-name" hint="Shown instead of your email">
+              <Field label={t.displayName} htmlFor="display-name" hint={t.displayNameHint}>
                 <Input
                   // The reader asked for the field, by pressing "Edit name".
                   autoFocus
@@ -205,7 +210,7 @@ export function ProfilePage() {
                     setDisplayName(event.target.value);
                     // A failed save's error belongs to the name it tried; once
                     // the name is back to the stored one there is nothing to retry.
-                    setError("");
+                    setError(null);
                   }}
                   onKeyDown={(event) => {
                     // Not while a save is in flight: its outcome, an error
@@ -216,7 +221,7 @@ export function ProfilePage() {
               </Field>
               <div className="flex gap-2">
                 <Button type="submit" loading={updateProfile.isPending} disabled={nameUnchanged}>
-                  Save
+                  {t.save}
                 </Button>
                 <Button
                   type="button"
@@ -224,13 +229,13 @@ export function ProfilePage() {
                   disabled={updateProfile.isPending}
                   onClick={stopEditing}
                 >
-                  Cancel
+                  {t.cancel}
                 </Button>
               </div>
             </form>
           ) : (
             <p className={cn(pageSubtitle, "flex flex-wrap items-center gap-x-3")}>
-              <span className="capitalize">{user.role}</span>
+              <span className="capitalize">{t.roles[user.role]}</span>
               {/* In the sans and upright: an action beside the subtitle, not
                   part of it. As tall as a thumb, though its text is small. */}
               <button
@@ -242,7 +247,7 @@ export function ProfilePage() {
                   "-my-3 inline-flex min-h-11 items-center font-sans text-sm not-italic",
                 )}
               >
-                Edit name
+                {t.editName}
               </button>
             </p>
           )}
@@ -269,7 +274,7 @@ export function ProfilePage() {
           onCancel={() => setSource(null)}
           onError={(error) => {
             setSource(null);
-            setPictureError(pictureFailure(error));
+            setPictureError((t) => pictureFailure(t, error));
           }}
         />
       )}
@@ -283,14 +288,14 @@ export function ProfilePage() {
           change them as quiet links at the row's end, not filled buttons. */}
       <div className="mb-8 border-y border-line text-sm">
         <FactList layout="justified" className="py-3">
-          <Fact label="Email">
+          <Fact label={t.email}>
             <span className="block truncate" title={user.email}>
               {user.email}
             </span>
           </Fact>
           {/* A link: changing a password is its own emailed-code flow. */}
-          <Fact label="Password">
-            <RowLink href="/change-password">Change password</RowLink>
+          <Fact label={t.password}>
+            <RowLink href="/change-password">{t.changePassword}</RowLink>
           </Fact>
         </FactList>
         {/* A phone's way to the console: its bottom bar has room for the
@@ -300,19 +305,19 @@ export function ProfilePage() {
             the same whether or not CSS hides it. */}
         {offeredTo(ADMIN_ITEM, user) && (
           <FactList layout="justified" className="border-t border-line py-3 md:hidden">
-            <Fact label="Administration">
-              <RowLink href={ADMIN_ITEM.to}>Admin console</RowLink>
+            <Fact label={t.administration}>
+              <RowLink href={ADMIN_ITEM.to}>{t.adminConsole}</RowLink>
             </Fact>
           </FactList>
         )}
       </div>
 
-      <ThemeToggle theme={theme} onChange={selectTheme} className="mt-8" />
+      <Preferences theme={theme} onChange={selectTheme} className="mt-8" />
       <InstallApp />
 
       <Button variant="ghost" className="mt-8 w-full" onClick={() => void logout()}>
         <LogOut aria-hidden className="size-4" />
-        Sign out
+        {t.signOut}
       </Button>
     </ProfileColumn>
   );
@@ -324,9 +329,11 @@ export function ProfilePage() {
  * the song editor's fields do.
  */
 function ProfileColumn({ children }: { children: React.ReactNode }) {
+  const t = useMessages();
+
   return (
     <Page width="form">
-      <PageTitle name="Profile" />
+      <PageTitle name={t.profile} />
       <div className="max-w-md">{children}</div>
     </Page>
   );
@@ -346,6 +353,8 @@ function PictureButton({
   busy: boolean;
   onClick: () => void;
 }) {
+  const t = useMessages();
+
   return (
     <button
       type="button"
@@ -353,7 +362,7 @@ function PictureButton({
       // Not `disabled` while busy: closing the sheet returns focus here, which a
       // disabled element cannot take. The sheet refuses its own controls instead.
       aria-busy={busy}
-      aria-label="Edit picture"
+      aria-label={t.editPicture}
       className={
         // `group`: the badge lights on hover anywhere over the circle.
         // `inline-flex`: `inline-block` leaves a descender gap under the picture.
@@ -402,8 +411,10 @@ function PictureMenu({
   onPick: (event: ChangeEvent<HTMLInputElement>) => void;
   onRemove: () => void;
 }) {
+  const t = useMessages();
+
   return (
-    <Sheet open={open} onClose={onClose} title="Profile picture">
+    <Sheet open={open} onClose={onClose} title={t.profilePicture}>
       <div className="space-y-2">
         {/* A label around an `sr-only` input, so it stays a focusable file picker. */}
         <label
@@ -423,18 +434,18 @@ function PictureMenu({
             onChange={onPick}
           />
           <Upload aria-hidden className="size-4" />
-          {busy ? "Working…" : hasPicture ? "Change picture" : "Add picture"}
+          {busy ? t.working : hasPicture ? t.changePicture : t.addPicture}
         </label>
         {hasPicture && (
           <Button variant="secondary" className="w-full" disabled={busy} onClick={onAdjust}>
-            Adjust picture
+            {t.adjustPicture}
           </Button>
         )}
         {hasPicture && (
           // Ghost, with no color override: `cn` is a plain join, so one would lose.
           <Button variant="ghost" className="w-full" disabled={busy} onClick={onRemove}>
             <Trash aria-hidden className="size-4" />
-            Remove picture
+            {t.removePicture}
           </Button>
         )}
       </div>
@@ -460,29 +471,29 @@ function RowLink({ href, children }: { href: string; children: React.ReactNode }
 }
 
 /** What the live region says while a picture is saving or being removed. */
-function busyMessage(removing: boolean): string {
-  return removing ? "Removing your picture…" : "Saving your picture…";
+function busyMessage(t: Messages, removing: boolean): string {
+  return removing ? t.removingPicture : t.savingPicture;
 }
 
 /**
  * What to say when a picture is not stored. Browser-side failures carry no API
  * message, so they are matched by error name.
  */
-function pictureFailure(caught: unknown): string {
+function pictureFailure(t: Messages, caught: unknown): string {
   if (caught instanceof Error && caught.name === IMAGE_TOO_LARGE_ERROR) {
-    return `That photo is too large to prepare. Use one under ${MAX_SOURCE_MB} MB.`;
+    return t.photoTooLarge(MAX_SOURCE_MB);
   }
   if (caught instanceof Error && caught.name === IMAGE_UNREADABLE_ERROR) {
-    return "That image could not be read. Try a JPEG or PNG photo.";
+    return t.unreadableImage;
   }
 
-  const message = errorMessage(caught, "Your picture could not be saved.");
+  const message = errorMessage(t, caught, t.pictureFailed);
   // No field to hang the `image` detail on, so it joins the message.
-  const detail = errorDetails(caught).image;
+  const detail = errorDetails(t, caught).image;
   return detail ? `${message} ${detail}` : message;
 }
 
-function ThemeToggle({
+function Preferences({
   theme,
   onChange,
   className,
@@ -491,6 +502,8 @@ function ThemeToggle({
   onChange: (theme: Theme) => void;
   className?: string;
 }) {
+  const t = useMessages();
+
   const id = useId();
 
   // Native radios drawn as a segmented control: the browser gives the group one
@@ -500,7 +513,7 @@ function ThemeToggle({
   return (
     <div className={className}>
       <h2 id={`${id}-heading`} className={cn(sectionLabel, "mb-2")}>
-        Appearance
+        {t.appearance}
       </h2>
       <fieldset aria-labelledby={`${id}-heading`} className={segmentedTrack}>
         {THEME_OPTIONS.map((option) => (
@@ -517,7 +530,40 @@ function ThemeToggle({
               className="sr-only"
             />
             <option.icon aria-hidden className="size-4" />
-            {option.label}
+            {t[option.value]}
+          </label>
+        ))}
+      </fieldset>
+      <LanguageToggle />
+    </div>
+  );
+}
+
+function LanguageToggle() {
+  const t = useMessages();
+  const changeLocale = useChangeLocale();
+  const id = useId();
+  return (
+    <div className="mt-6">
+      <h2 id={id} className={cn(sectionLabel, "mb-2")}>
+        {t.interfaceLanguage}
+      </h2>
+      <fieldset aria-labelledby={id} className={segmentedTrack}>
+        {(["el", "en"] as const).map((locale) => (
+          <label
+            key={locale}
+            lang={locale}
+            className={segmentClasses(t.locale === locale, "flex-1 cursor-pointer")}
+          >
+            <input
+              className="sr-only"
+              type="radio"
+              name={id}
+              value={locale}
+              checked={t.locale === locale}
+              onChange={() => changeLocale(locale)}
+            />
+            {messages[locale].nativeName}
           </label>
         ))}
       </fieldset>

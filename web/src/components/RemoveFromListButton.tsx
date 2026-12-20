@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import { LoaderCircle, X } from "lucide-react";
 
 import { rowControlChrome } from "./buttonStyles";
@@ -17,13 +18,15 @@ export function RemoveFromListButton({
   pending: boolean;
   onRemove: () => void;
 }) {
+  const t = useMessages();
+
   return (
     <button
       type="button"
       onClick={onRemove}
       // A second DELETE would 404 and report a removal that worked as failed.
       disabled={pending}
-      aria-label={`Remove ${title} from this list`}
+      aria-label={t.removeFromList(title)}
       className={cn(
         rowControlChrome,
         "hover:bg-danger-subtle hover:text-fg-danger focus-visible:ring-danger disabled:cursor-not-allowed disabled:opacity-50",

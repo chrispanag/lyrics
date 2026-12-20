@@ -22,7 +22,7 @@ function renderMenu({ onDelete = vi.fn(), renameDisabled = false } = {}) {
       <button type="button">Elsewhere</button>
     </>,
   );
-  return { trigger: screen.getByRole("button", { name: "More actions" }), onDelete };
+  return { trigger: screen.getByRole("button", { name: "Περισσότερες ενέργειες" }), onDelete };
 }
 
 const item = (name: string) => screen.getByRole("menuitem", { name });
@@ -45,7 +45,7 @@ describe("MoreActionsMenu", () => {
       </MoreActionsMenu>,
     );
 
-    expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Περισσότερες ενέργειες" })).toBeDisabled();
   });
 
   it("is a closed menu button until pressed", () => {
@@ -63,7 +63,7 @@ describe("MoreActionsMenu", () => {
 
     await user.click(trigger);
 
-    expect(screen.getByRole("menu", { name: "More actions" })).toBeInTheDocument();
+    expect(screen.getByRole("menu", { name: "Περισσότερες ενέργειες" })).toBeInTheDocument();
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(trigger).toHaveFocus();
 
@@ -185,7 +185,9 @@ describe("MoreActionsMenu", () => {
     const user = userEvent.setup();
     const onDelete = vi.fn(() => {
       // What a confirmation records as its opener.
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "More actions" }));
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Περισσότερες ενέργειες" }),
+      );
     });
     const { trigger } = renderMenu({ onDelete });
     await user.click(trigger);

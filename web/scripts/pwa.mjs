@@ -60,7 +60,10 @@ test("production catalog performance", async ({ browser, baseURL }) => {
     const now = () => page.evaluate(() => performance.now());
     let start = await now();
     await page.getByRole("searchbox").fill("Melody");
-    await page.getByText("1 song", { exact: true }).first().waitFor();
+    await page
+      .getByText(process.env.WRITE_BASELINE ? "1 song" : "1 τραγούδι", { exact: true })
+      .first()
+      .waitFor();
     sample.search = (await now()) - start;
     start = await now();
     await page.locator('a[href^="/songs/song-1?"]:visible').first().click();
@@ -152,11 +155,11 @@ for (const device of ["Desktop Chrome", "Pixel 7"]) {
       });
     });
     await page.goto("/profile");
-    const install = page.getByRole("button", { name: "Install Songfolio" });
+    const install = page.getByRole("button", { name: "Εγκατάσταση του Songfolio" });
     await install.click();
-    const help = page.getByRole("dialog", { name: "Install Songfolio" });
+    const help = page.getByRole("dialog", { name: "Εγκατάσταση του Songfolio" });
     await expect(help.getByText("Android")).toBeVisible();
-    await help.getByRole("button", { name: "Close" }).click();
+    await help.getByRole("button", { name: "Κλείσιμο" }).click();
     await expect(install).toBeFocused();
     await page.addInitScript(() => {
       const match = window.matchMedia.bind(window);
@@ -164,9 +167,9 @@ for (const device of ["Desktop Chrome", "Pixel 7"]) {
         query === "(display-mode: standalone)" ? match("all") : match(query);
     });
     await page.reload();
-    await expect(page.getByRole("group", { name: "Appearance" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Εμφάνιση" })).toBeVisible();
     await expect(install).toBeHidden();
-    await page.getByRole("link", { name: "Browse", exact: true }).click();
+    await page.getByRole("link", { name: "Περιήγηση", exact: true }).click();
     await page.locator('a[href="/songs/song-1"]:visible').first().click();
     await expect(page.getByText(/First line/).first()).toBeVisible();
     await page.reload();
@@ -183,11 +186,11 @@ test("Profile remains usable if the guide cannot download", async ({ page }) => 
     });
   });
   await page.goto("/profile");
-  const button = page.getByRole("button", { name: "Install Songfolio" });
+  const button = page.getByRole("button", { name: "Εγκατάσταση του Songfolio" });
   await expect(button).toBeVisible();
   await page.route("**/_next/static/chunks/*.js*", (route) => route.abort());
   await button.click();
-  await expect(page.getByText(/Couldn’t load the guide/)).toBeVisible();
-  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText(/Δεν ήταν δυνατή η φόρτωση του οδηγού/)).toBeVisible();
+  await page.getByRole("button", { name: "Κλείσιμο" }).click();
   await expect(button).toBeFocused();
 });

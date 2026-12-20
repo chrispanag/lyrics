@@ -2,7 +2,7 @@
 export function visibilitySelector(path) {
   return path === "/"
     ? 'a[href^="/songs/"] h2'
-    : 'article[aria-busy="false"] section[aria-label="Lyrics"] .lyrics-size > span:first-child';
+    : 'article[aria-busy="false"] section:is([aria-label="Lyrics"], [aria-label="Στίχοι"]) .lyrics-size > span:first-child';
 }
 
 // Playwright serializes this function into the document before navigation.

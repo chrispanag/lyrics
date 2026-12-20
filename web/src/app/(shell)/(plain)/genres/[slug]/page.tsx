@@ -15,7 +15,7 @@ import {
 } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { songByline } from "@/lib/credits";
-import { songCount } from "@/lib/format";
+import { requestMessages } from "@/i18n/server";
 import { type NextSearchParams, searchFrom } from "@/lib/listContext";
 import { genrePreview } from "@/lib/searchMetadata";
 import { OG_BASE } from "@/lib/site";
@@ -59,7 +59,7 @@ async function genrePage({ params, searchParams }: Props) {
 export async function generateMetadata(props: Props) {
   const { base, page, genre } = await genrePage(props);
   const description = await loadDescription(genre.id, genre.description);
-  const preview = genrePreview(genre, page, description);
+  const preview = genrePreview(await requestMessages(), genre, page, description);
   const canonical = catalogPageHref(base, page);
   return {
     description: preview.description,
@@ -99,7 +99,8 @@ export default async function GenrePage(props: Props) {
     page === 1 ? loadDescription(genre.id, genre.description) : undefined,
   ]);
   if (!songs.data.length) notFound();
-  const preview = genrePreview(genre, page, intro);
+  const t = await requestMessages();
+  const preview = genrePreview(t, genre, page, intro);
   return (
     <Page width="content">
       <PageTitle name={preview.title} />
@@ -108,11 +109,11 @@ export default async function GenrePage(props: Props) {
         className={linkClasses("muted", "inline-flex items-center gap-2 py-2 text-sm")}
       >
         <ArrowLeft aria-hidden className="size-4" />
-        Catalog
+        {t.catalog}
       </a>
       <header className="my-8">
         <h1 className={cn(titleFace, "text-4xl sm:text-5xl")}>{genre.name}</h1>
-        <p className="mt-2 text-fg-muted">{songCount(songs.meta.total)}</p>
+        <p className="mt-2 text-fg-muted">{t.songCount(songs.meta.total)}</p>
         {intro && (
           <p lang="el" className="mt-5 max-w-prose whitespace-pre-wrap break-words leading-relaxed">
             {intro}
@@ -122,7 +123,7 @@ export default async function GenrePage(props: Props) {
       </header>
       {artists.length > 0 && (
         <section className="mb-9">
-          <h2 className={cn(titleFace, "mb-3 text-2xl")}>Artists and writers</h2>
+          <h2 className={cn(titleFace, "mb-3 text-2xl")}>{t.artists}</h2>
           <ul className="grid gap-2 sm:grid-cols-2">
             {artists.map((artist) => (
               <li key={artist.id}>
@@ -134,7 +135,7 @@ export default async function GenrePage(props: Props) {
                     {artist.name}
                   </span>
                   <span className="shrink-0 text-sm text-fg-muted">
-                    {songCount(artist.song_count)}
+                    {t.songCount(artist.song_count)}
                   </span>
                 </a>
               </li>
@@ -143,10 +144,11 @@ export default async function GenrePage(props: Props) {
         </section>
       )}
       <ArchiveSongs
+        t={t}
         songs={songs}
         page={page}
         base={base}
-        order="Newest additions first"
+        order={t.newestFirst}
         subtitle={songByline}
       />
     </Page>

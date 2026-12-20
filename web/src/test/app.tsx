@@ -1,7 +1,9 @@
+import { CatalogHome, EmptyReadingPane } from "@/app/(shell)/(reader)/readingPane";
 import { getURLFromRedirectError } from "next/dist/client/components/redirect";
 import type { ComponentType, ReactNode } from "react";
 
-import NotFound from "@/app/not-found";
+import NotFound from "@/routes/NotFoundPage";
+import { useMessages } from "@/i18n/client";
 import { RouteParams, Redirect, usePathname } from "@/lib/navigation";
 import { VerificationGate } from "@/routes/guards";
 import { ListDetailPage } from "@/routes/ListsPages";
@@ -170,17 +172,24 @@ export function TestApp() {
 }
 
 function Route({ pathname }: { pathname: string }) {
+  const t = useMessages();
   const match = bestMatch(Object.keys(routes), pathname);
   const route = match && routes[match.pattern];
-  if (!match || !route) return <NotFound />;
+  if (!match || !route) return <NotFound t={t} />;
 
-  const tree = layoutsFor(route.file).reduceRight<ReactNode>(
-    (children, layout) => {
-      const Layout = layout.module.default;
-      return <Layout {...slotsFor(layout, pathname)}>{children}</Layout>;
-    },
-    render(match.pattern, route.module.default),
-  );
+  // The reader's page and its parallel catalog slot share the same URL.
+  const page =
+    match.pattern === "/" ? (
+      <CatalogHome t={t} />
+    ) : match.pattern === "/lists/:listId" ? (
+      <EmptyReadingPane t={t} />
+    ) : (
+      render(match.pattern, route.module.default)
+    );
+  const tree = layoutsFor(route.file).reduceRight<ReactNode>((children, layout) => {
+    const Layout = layout.module.default;
+    return <Layout {...slotsFor(layout, pathname)}>{children}</Layout>;
+  }, page);
   return (
     <RouteParams key={match.pattern} params={match.params}>
       {tree}

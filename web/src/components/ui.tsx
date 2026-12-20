@@ -1,5 +1,6 @@
 "use client";
 
+import { useCommon } from "@/i18n/common";
 import { type ComponentProps, createContext, type ReactNode, useContext, useId } from "react";
 import { ChevronDown, LoaderCircle, X } from "lucide-react";
 
@@ -187,6 +188,8 @@ export function Chip({
   active?: boolean;
   onClick?: () => void;
 }) {
+  const t = useCommon();
+
   const classes = cn(
     "inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm transition-colors",
     active ? "bg-accent text-fg-on-fill" : "bg-muted text-fg-secondary",
@@ -209,7 +212,7 @@ export function Chip({
       {onRemove && (
         <button
           type="button"
-          aria-label="Remove filter"
+          aria-label={t.removeFilter}
           onClick={(event) => {
             event.stopPropagation();
             onRemove();
@@ -224,10 +227,12 @@ export function Chip({
 }
 
 export function Spinner({ className }: { className?: string }) {
+  const t = useCommon();
+
   return (
     <div role="status" aria-live="polite" className={cn("flex justify-center py-8", className)}>
       <LoaderCircle aria-hidden className="size-6 animate-spin text-fg-subtle" />
-      <span className="sr-only">Loading</span>
+      <span className="sr-only">{t.loading}</span>
     </div>
   );
 }
@@ -345,6 +350,8 @@ export function Sheet({
   fullScreen?: boolean;
   children: ReactNode;
 }) {
+  const t = useCommon();
+
   const [dialog, shown] = useDialog({ open, onClose });
   const titleId = useId();
 
@@ -397,7 +404,7 @@ export function Sheet({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t.close}
               className="rounded-full p-2 text-fg-muted hover:bg-subtle"
             >
               <X aria-hidden className="size-5" />
@@ -424,7 +431,7 @@ export function ConfirmSheet({
   onClose,
   title,
   children,
-  confirmLabel = "Delete",
+  confirmLabel,
   pending,
   error,
   onConfirm,
@@ -438,6 +445,8 @@ export function ConfirmSheet({
   error?: string | undefined;
   onConfirm: () => void;
 }) {
+  const t = useCommon();
+
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       <div className="text-sm text-fg-tertiary">{children}</div>
@@ -448,10 +457,10 @@ export function ConfirmSheet({
       )}
       <div className="mt-5 flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={onClose}>
-          Cancel
+          {t.cancel}
         </Button>
         <Button variant="danger" className="flex-1" loading={pending} onClick={onConfirm}>
-          {confirmLabel}
+          {confirmLabel ?? t.delete}
         </Button>
       </div>
     </Sheet>

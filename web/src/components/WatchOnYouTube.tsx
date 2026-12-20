@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import { SquarePlay } from "lucide-react";
 import type { ComponentProps } from "react";
 
@@ -15,6 +16,8 @@ export function WatchOnYouTube({
   className,
   ...rest
 }: { videoId: string } & Omit<ComponentProps<"a">, "href" | "target" | "rel" | "children">) {
+  const t = useMessages();
+
   return (
     <a
       {...rest}
@@ -25,10 +28,10 @@ export function WatchOnYouTube({
       className={buttonClasses("secondary", "sm", className)}
     >
       <SquarePlay aria-hidden className="size-4" />
-      Watch on YouTube{" "}
+      {t.watchYoutube}{" "}
       {/* A reader who cannot see the new tab appear needs telling. The space
           stays outside the span, since a name computation may trim it. */}
-      <span className="sr-only">(opens in a new tab)</span>
+      <span className="sr-only">{t.newTab}</span>
     </a>
   );
 }

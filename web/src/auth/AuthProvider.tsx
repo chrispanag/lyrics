@@ -409,12 +409,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const validatePassword = useCallback(async (password: string) => {
     try {
       const result = await (await sessionClient()).validatePassword(password);
-      const { describeCompliancy } = await import("./sdk");
-      const messages = (result?.results ?? []).filter((r) => !r.valid).map(describeCompliancy);
-      return { valid: result?.valid ?? true, messages };
+      const failures = (result?.results ?? []).filter((rule) => !rule.valid);
+      return { valid: result?.valid ?? true, failures };
     } catch {
       // Rules unavailable: let the server judge.
-      return { valid: true, messages: [] };
+      return { valid: true, failures: [] };
     }
   }, []);
 

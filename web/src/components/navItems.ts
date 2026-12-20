@@ -17,7 +17,7 @@ import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
 
 export interface NavItem {
   to: string;
-  label: string;
+  label: "browse" | "profile" | "admin" | "catalog" | "lists";
   icon: typeof Search;
   /** The bottom bar's icon, where the column's would clash with its Search button. */
   barIcon?: typeof Search;
@@ -35,7 +35,7 @@ export interface NavItem {
 
 const BROWSE: NavItem = {
   to: "/",
-  label: "Browse",
+  label: "browse",
   icon: Search,
   // A magnifier beside the bar's Search button would be two of the same mark
   // for two different things. The brand's mark instead, which leads home from
@@ -43,18 +43,18 @@ const BROWSE: NavItem = {
   barIcon: BrandIcon,
 };
 
-const PROFILE: NavItem = { to: "/profile", label: "Profile", icon: UserIcon, identityCard: true };
+const PROFILE: NavItem = { to: "/profile", label: "profile", icon: UserIcon, identityCard: true };
 
 /**
  * The console's entry. The section, not a screen: entries match on prefix, so
  * it stays lit across the console's screens. A phone reaches it from Profile.
  */
-export const ADMIN_ITEM: NavItem = { to: "/admin", label: "Admin", icon: Shield, adminOnly: true };
+export const ADMIN_ITEM: NavItem = { to: "/admin", label: "admin", icon: Shield, adminOnly: true };
 
 export const NAV_ITEMS: NavItem[] = [
   BROWSE,
-  { to: "/catalog", label: "Catalog", icon: Library },
-  { to: "/lists", label: "Lists", icon: ListMusic, authOnly: true, warmsLists: true },
+  { to: "/catalog", label: "catalog", icon: Library },
+  { to: "/lists", label: "lists", icon: ListMusic, authOnly: true, warmsLists: true },
   PROFILE,
   ADMIN_ITEM,
 ];

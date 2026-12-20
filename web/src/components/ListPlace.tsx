@@ -1,5 +1,6 @@
 import { BackButton } from "@/components/BackButton";
-import { type ListPosition, positionLabel } from "@/lib/listContext";
+import { useCommon } from "@/i18n/common";
+import type { ListPosition } from "@/lib/listContext";
 
 /*
  * Where a song sits in the list it is read from, as a book's running head
@@ -13,11 +14,14 @@ import { type ListPosition, positionLabel } from "@/lib/listContext";
  * they sit on (the bar's canvas, Back's hover), as `fg-muted` would not.
  */
 export function ListPlace({ position }: { position: ListPosition }) {
+  const t = useCommon();
   return (
     <>
       <span className="min-w-0 truncate text-fg-secondary">{position.listName}</span>
       <span className="shrink-0 text-fg-tertiary">·</span>
-      <span className="shrink-0 tabular-nums text-fg-tertiary">{positionLabel(position)}</span>
+      <span className="shrink-0 tabular-nums text-fg-tertiary">
+        {t.position(position.index + 1, position.total)}
+      </span>
     </>
   );
 }
@@ -34,10 +38,11 @@ export function BackToList({
   position: ListPosition;
   className?: string;
 }) {
+  const t = useCommon();
   return (
     <BackButton
       className={className}
-      label={`Back to ${position.listName}, ${positionLabel(position)}`}
+      label={t.backToList(position.listName, t.position(position.index + 1, position.total))}
     >
       <ListPlace position={position} />
     </BackButton>

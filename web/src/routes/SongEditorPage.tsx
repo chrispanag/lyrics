@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import { Plus, Trash } from "lucide-react";
 
@@ -131,6 +132,8 @@ function SongForm({
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
   children: ReactNode;
 }) {
+  const t = useMessages();
+
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -141,7 +144,7 @@ function SongForm({
   return (
     <form ref={form} onSubmit={onSubmit} noValidate>
       <fieldset disabled={saving} className="min-w-0 space-y-5">
-        <legend className="sr-only">Song details</legend>
+        <legend className="sr-only">{t.songDetails}</legend>
         {error && (
           <div ref={summary} tabIndex={-1}>
             <ErrorMessage>{error}</ErrorMessage>
@@ -154,6 +157,8 @@ function SongForm({
 }
 
 export function SongEditorPage() {
+  const t = useMessages();
+
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const router = useRouter();
@@ -234,7 +239,7 @@ export function SongEditorPage() {
   }, [dirty]);
 
   // Named after the form, so its history entry differs from the song page.
-  const heading = isEdit ? "Edit song" : "Add a song";
+  const heading = isEdit ? t.editSong : t.newSong;
 
   if (authLoading) return <Waiting title={heading} />;
   if (!hasRole(user?.role, "contributor")) return <Redirect href="/" />;
@@ -245,11 +250,8 @@ export function SongEditorPage() {
   if (isEdit && !existing) {
     return (
       <Page width="form">
-        <PageTitle name="Edit song" />
-        <ErrorMessage>
-          This song could not be loaded, so it cannot be edited right now. Reload the page to try
-          again.
-        </ErrorMessage>
+        <PageTitle name={t.editSong} />
+        <ErrorMessage>{t.editorFailed}</ErrorMessage>
       </Page>
     );
   }
@@ -387,11 +389,11 @@ export function SongEditorPage() {
     } catch (caught) {
       setError(
         isEdit && caught instanceof ApiError && caught.status === 409
-          ? "This song changed while you were editing. Your draft is still here. Copy your changes before reloading the latest version."
-          : errorMessage(caught, "The song could not be saved."),
+          ? t.conflict
+          : errorMessage(t, caught, t.saveSongFailed),
       );
       setSentRows(rows);
-      const details = errorDetails(caught);
+      const details = errorDetails(t, caught);
       setFieldErrors(details);
       if (details.genre_ids) void refetchGenres();
     }
@@ -409,7 +411,7 @@ export function SongEditorPage() {
       <PageHeader title={heading} className="mb-6" />
 
       <SongForm onSubmit={onSubmit} saving={saving} error={error}>
-        <Field label="Title" htmlFor="title" error={fieldErrors.title}>
+        <Field label={t.title} htmlFor="title" error={fieldErrors.title}>
           <Input
             id="title"
             required
@@ -418,11 +420,7 @@ export function SongEditorPage() {
           />
         </Field>
 
-        <Field
-          label="Alternative title"
-          htmlFor="alt-title"
-          hint="Optional — a transliteration or a well-known variant"
-        >
+        <Field label={t.alternativeTitle} htmlFor="alt-title" hint={t.alternativeHint}>
           <Input
             id="alt-title"
             value={altTitle}
@@ -430,7 +428,7 @@ export function SongEditorPage() {
           />
         </Field>
 
-        <Field label="Language" htmlFor="language" error={fieldErrors.language}>
+        <Field label={t.language} htmlFor="language" error={fieldErrors.language}>
           <Select
             id="language"
             className="w-full"
@@ -442,14 +440,14 @@ export function SongEditorPage() {
             )}
             {Object.entries(LANGUAGE_LABELS).map(([code, label]) => (
               <option key={code} value={code}>
-                {label}
+                {t[label]}
               </option>
             ))}
           </Select>
         </Field>
 
         <fieldset className="space-y-2">
-          <legend className={cn(sectionLabel, "mb-1")}>Credits</legend>
+          <legend className={cn(sectionLabel, "mb-1")}>{t.credits}</legend>
 
           {credits.map((credit, index) => {
             const error = creditError(credit);
@@ -461,9 +459,9 @@ export function SongEditorPage() {
                   <div className="flex-1">
                     <Described invalid={Boolean(error.name)} by={error.name ? errorId : undefined}>
                       <PersonAutocomplete
-                        label={`Name for credit ${index + 1}`}
+                        label={t.creditName(index + 1)}
                         value={credit}
-                        placeholder="Name"
+                        placeholder={t.name}
                         onChange={(selection) =>
                           track(setCredits)(
                             // The selection replaces the person whole: spread over
@@ -478,7 +476,7 @@ export function SongEditorPage() {
                   </div>
                   <Described invalid={Boolean(error.role)} by={error.role ? errorId : undefined}>
                     <Select
-                      aria-label={`Role for credit ${index + 1}`}
+                      aria-label={t.creditRole(index + 1)}
                       value={credit.role}
                       onChange={(event) =>
                         track(setCredits)(
@@ -493,7 +491,7 @@ export function SongEditorPage() {
                     >
                       {CREDIT_ROLES.map((role) => (
                         <option key={role} value={role}>
-                          {CREDIT_PICKER_LABELS[role]}
+                          {t[CREDIT_PICKER_LABELS[role]]}
                         </option>
                       ))}
                     </Select>
@@ -503,7 +501,7 @@ export function SongEditorPage() {
                     variant="ghost"
                     // `size="icon"`, not a padding override: `cn` is a plain join.
                     size="icon"
-                    aria-label={`Remove credit ${index + 1}`}
+                    aria-label={t.removeCredit(index + 1)}
                     onClick={() => track(setCredits)(credits.filter((_, i) => i !== index))}
                     className="shrink-0"
                   >
@@ -526,12 +524,12 @@ export function SongEditorPage() {
             }
           >
             <Plus aria-hidden className="size-4" />
-            Add credit
+            {t.addCredit}
           </Button>
         </fieldset>
 
         <fieldset>
-          <legend className={cn(sectionLabel, "mb-2")}>Genres</legend>
+          <legend className={cn(sectionLabel, "mb-2")}>{t.genres}</legend>
           <div className="flex flex-wrap gap-2">
             {genres?.data.map((genre) => (
               <Chip
@@ -549,7 +547,7 @@ export function SongEditorPage() {
               </Chip>
             ))}
             {genres?.data.length === 0 && (
-              <p className="text-sm text-fg-muted">No genres exist yet.</p>
+              <p className="text-sm text-fg-muted">{t.noGenresExist}</p>
             )}
           </div>
           {fieldErrors.genre_ids && <ErrorMessage>{fieldErrors.genre_ids}</ErrorMessage>}
@@ -560,7 +558,7 @@ export function SongEditorPage() {
               size="sm"
               onClick={() => track(setGenreIds)(availableIds)}
             >
-              Remove unavailable genres
+              {t.removeGenres}
             </Button>
           )}
           {genresFailed && (
@@ -571,16 +569,14 @@ export function SongEditorPage() {
               loading={loadingGenres}
               onClick={() => void refetchGenres()}
             >
-              Retry loading genres
+              {t.retryGenres}
             </Button>
           )}
         </fieldset>
 
         <fieldset className="space-y-3">
-          <legend className={cn(sectionLabel, "mb-1")}>Recordings</legend>
-          <p className="text-sm text-fg-muted">
-            Each recording has its own performers, link and year. A song can have none.
-          </p>
+          <legend className={cn(sectionLabel, "mb-1")}>{t.recordings}</legend>
+          <p className="text-sm text-fg-muted">{t.recordingsHint}</p>
 
           {recordings.map((recording, index) => {
             // Mirrors the server's parser; see lib/youtube.ts.
@@ -588,13 +584,15 @@ export function SongEditorPage() {
 
             return (
               <fieldset key={recording.key} className={cn(cardChrome, "space-y-3 p-4")}>
-                <legend className={cn(sectionLabel, "px-1")}>Recording {index + 1}</legend>
+                <legend className={cn(sectionLabel, "px-1")}>
+                  {t.recording} {index + 1}
+                </legend>
 
                 <Field
-                  label="Label"
+                  label={t.recordingLabel}
                   htmlFor={`recording-${index}-label`}
                   error={recordingError(recording, "label")}
-                  hint="Optional — the release or version this recording appeared on"
+                  hint={t.recordingHint}
                 >
                   <Input
                     id={`recording-${index}-label`}
@@ -604,7 +602,7 @@ export function SongEditorPage() {
                 </Field>
 
                 <Field
-                  label="Year"
+                  label={t.year}
                   htmlFor={`recording-${index}-year`}
                   error={recordingError(recording, "release_year")}
                 >
@@ -620,10 +618,10 @@ export function SongEditorPage() {
                 </Field>
 
                 <Field
-                  label="YouTube link"
+                  label={t.youtubeLink}
                   htmlFor={`recording-${index}-youtube`}
                   error={recordingError(recording, "youtube_url")}
-                  hint="A watch, youtu.be, or embed link"
+                  hint={t.youtubeHint}
                 >
                   <Input
                     id={`recording-${index}-youtube`}
@@ -639,7 +637,7 @@ export function SongEditorPage() {
                 {videoId && <WatchOnYouTube videoId={videoId} />}
 
                 <div className="space-y-2">
-                  <span className={cn(sectionLabel, "block")}>Performers</span>
+                  <span className={cn(sectionLabel, "block")}>{t.performers}</span>
                   {recording.performers.map((performer, performerIndex) => {
                     const error = performerError(recording, performer);
                     const errorId = `recording-${index}-performer-${performerIndex}-error`;
@@ -649,9 +647,9 @@ export function SongEditorPage() {
                           <div className="flex-1">
                             <Described invalid={Boolean(error)} by={error ? errorId : undefined}>
                               <PersonAutocomplete
-                                label={`Name of performer ${performerIndex + 1} on recording ${index + 1}`}
+                                label={t.performerName(performerIndex + 1, index + 1)}
                                 value={performer}
-                                placeholder="Name"
+                                placeholder={t.name}
                                 onChange={(selection) =>
                                   editPerformers(index, (performers) =>
                                     performers.map((item, i) =>
@@ -667,7 +665,7 @@ export function SongEditorPage() {
                             variant="ghost"
                             // `size="icon"`, not a padding override: `cn` is a plain join.
                             size="icon"
-                            aria-label={`Remove performer ${performerIndex + 1} from recording ${index + 1}`}
+                            aria-label={t.removePerformer(performerIndex + 1, index + 1)}
                             onClick={() =>
                               editPerformers(index, (performers) =>
                                 performers.filter((_, i) => i !== performerIndex),
@@ -694,15 +692,15 @@ export function SongEditorPage() {
                     }
                   >
                     <Plus aria-hidden className="size-4" />
-                    Add performer
+                    {t.addPerformer}
                   </Button>
                 </div>
 
                 <Field
-                  label="Notes"
+                  label={t.notes}
                   htmlFor={`recording-${index}-notes`}
                   error={recordingError(recording, "notes")}
-                  hint="Optional — anything worth saying about this performance"
+                  hint={t.performanceHint}
                 >
                   <Textarea
                     id={`recording-${index}-notes`}
@@ -720,20 +718,20 @@ export function SongEditorPage() {
                       name="first-recording"
                       checked={recording.isFirst}
                       onChange={() => markFirst(index)}
-                      aria-label={`Mark recording ${index + 1} as the first recording`}
+                      aria-label={t.markFirst(index + 1)}
                       className="size-4"
                     />
-                    First recording
+                    {t.firstRecording}
                   </label>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`Remove recording ${index + 1}`}
+                    aria-label={t.removeRecording(index + 1)}
                     onClick={() => track(setRecordings)(recordings.filter((_, i) => i !== index))}
                   >
                     <Trash aria-hidden className="size-4 text-fg-danger" />
-                    Remove
+                    {t.remove}
                   </Button>
                 </div>
               </fieldset>
@@ -751,7 +749,7 @@ export function SongEditorPage() {
                 onChange={() => markFirst(null)}
                 className="size-4"
               />
-              No recording marked as first
+              {t.noFirst}
             </label>
           )}
 
@@ -764,28 +762,23 @@ export function SongEditorPage() {
             onClick={() => track(setRecordings)([...recordings, emptyRecording()])}
           >
             <Plus aria-hidden className="size-4" />
-            Add recording
+            {t.addRecording}
           </Button>
         </fieldset>
 
-        <Field label="Lyrics" htmlFor="lyrics" error={fieldErrors.lyrics}>
+        <Field label={t.lyrics} htmlFor="lyrics" error={fieldErrors.lyrics}>
           <Textarea
             id="lyrics"
             rows={16}
             value={lyrics}
             onChange={(event) => track(setLyrics)(event.target.value)}
-            placeholder="One line per line. Blank lines separate verses."
+            placeholder={t.lyricsHint}
             // Monospace keeps hand-aligned verses looking the way they were typed.
             className="font-mono text-sm leading-relaxed"
           />
         </Field>
 
-        <Field
-          label="Notes"
-          htmlFor="notes"
-          hint="Optional — context, sources, or variations"
-          error={fieldErrors.notes}
-        >
+        <Field label={t.notes} htmlFor="notes" hint={t.notesHint} error={fieldErrors.notes}>
           <Textarea
             id="notes"
             rows={3}
@@ -800,14 +793,14 @@ export function SongEditorPage() {
             variant="secondary"
             className="flex-1"
             onClick={() => {
-              if (dirty && !confirm("Discard your unsaved changes?")) return;
+              if (dirty && !confirm(t.discardChanges)) return;
               leaveEditor();
             }}
           >
-            Cancel
+            {t.cancel}
           </Button>
           <Button type="submit" className="flex-1" loading={saving}>
-            {isEdit ? "Save changes" : "Add song"}
+            {isEdit ? t.saveChanges : t.addSong}
           </Button>
         </div>
       </SongForm>

@@ -16,15 +16,19 @@ describe("TextSizeControl", () => {
   it("is one named group of two steps", () => {
     render(<TextSizeControl />);
 
-    const group = screen.getByRole("group", { name: "Text size" });
-    expect(group).toContainElement(screen.getByRole("button", { name: "Decrease text size" }));
-    expect(group).toContainElement(screen.getByRole("button", { name: "Increase text size" }));
+    const group = screen.getByRole("group", { name: "Μέγεθος κειμένου" });
+    expect(group).toContainElement(
+      screen.getByRole("button", { name: "Μείωση μεγέθους κειμένου" }),
+    );
+    expect(group).toContainElement(
+      screen.getByRole("button", { name: "Αύξηση μεγέθους κειμένου" }),
+    );
   });
 
   it("draws and remembers each step", async () => {
     render(<TextSizeControl />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Increase text size" }));
+    await userEvent.click(screen.getByRole("button", { name: "Αύξηση μεγέθους κειμένου" }));
 
     expect(drawn()).toBe("2");
     expect(localStorage.getItem("lyrics:font-size")).toBe("2");
@@ -35,7 +39,7 @@ describe("TextSizeControl", () => {
     document.documentElement.setAttribute(FONT_SIZE_ATTRIBUTE, String(FONT_SIZES.length - 2));
     render(<TextSizeControl />);
 
-    const increase = screen.getByRole("button", { name: "Increase text size" });
+    const increase = screen.getByRole("button", { name: "Αύξηση μεγέθους κειμένου" });
     await userEvent.click(increase);
 
     expect(drawn()).toBe(String(FONT_SIZES.length - 1));
@@ -46,7 +50,7 @@ describe("TextSizeControl", () => {
     document.documentElement.setAttribute(FONT_SIZE_ATTRIBUTE, "1");
     render(<TextSizeControl />);
 
-    const decrease = screen.getByRole("button", { name: "Decrease text size" });
+    const decrease = screen.getByRole("button", { name: "Μείωση μεγέθους κειμένου" });
     await userEvent.click(decrease);
 
     expect(drawn()).toBe("0");

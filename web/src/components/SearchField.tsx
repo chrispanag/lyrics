@@ -1,3 +1,4 @@
+import { useCommon } from "@/i18n/common";
 import type { InputHTMLAttributes } from "react";
 import { Search, X } from "lucide-react";
 
@@ -39,6 +40,8 @@ export function SearchField({
   /** The text, not the event. */
   onChange: (value: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
+  const t = useCommon();
+
   return (
     <div className={cn("relative", className)}>
       <Search
@@ -49,8 +52,8 @@ export function SearchField({
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder="Search songs and lyrics"
-        aria-label="Search songs"
+        placeholder={t.searchPlaceholder}
+        aria-label={t.searchSongs}
         className={fieldClasses}
         {...rest}
       />
@@ -58,7 +61,7 @@ export function SearchField({
         <button
           type="button"
           onClick={() => onChange("")}
-          aria-label="Clear search"
+          aria-label={t.clearSearch}
           className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-fg-subtle hover:bg-subtle"
         >
           <X aria-hidden className="size-4" />

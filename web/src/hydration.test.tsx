@@ -153,7 +153,7 @@ describe("hydrating over a server render", () => {
 
     expect(problems).toEqual([]);
     expect(container).toHaveTextContent(catalogSongs[4]?.title ?? "");
-    expect(document.title).toBe(`${person.name} – Τραγούδια και στίχοι — Songfolio`);
+    expect(document.title).toBe(`${person.name} – Songs and lyrics — Songfolio`);
   });
 
   // The font size is stored per device and decides markup; a song read from

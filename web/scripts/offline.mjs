@@ -50,19 +50,30 @@ test("automatic private lists and lyrics survive an offline cold launch", async 
       const cache = await caches.open(names.find((name) => name.startsWith("songfolio-reader-")));
       return (await cache.keys()).map((req) => new URL(req.url).pathname).sort();
     }),
-  ).toEqual(["/list-cache.js", "/offline.css", "/offline.html", "/offline.js"]);
+  ).toEqual([
+    "/list-cache.js",
+    "/offline.css",
+    "/offline.el.js",
+    "/offline.en.js",
+    "/offline.html",
+    "/offline.js",
+  ]);
   await page.close();
   await context.setOffline(true);
   const reader = await context.newPage();
   await reader.goto("/");
-  await expect(reader.getByText(/You’re offline/)).toBeVisible();
+  await expect(reader.getByText(/Είστε εκτός σύνδεσης/)).toBeVisible();
   await expect(reader.getByRole("link", { name: /Second list/ })).toBeVisible();
   await reader.getByRole("link", { name: /Set list/ }).click();
   await reader.getByRole("link", { name: /Melody/ }).click();
   await expect(reader.getByRole("article")).toContainText("First line");
-  await reader.getByRole("link", { name: /Next/ }).click();
+  await reader.getByRole("link", { name: /Επόμενο/ }).click();
   await expect(reader.getByRole("heading", { name: "Τραγούδι 1" })).toBeVisible();
-  await reader.getByRole("link", { name: "Lists", exact: true }).click();
+  await reader.getByRole("link", { name: "Λίστες", exact: true }).click();
+  await context.addCookies([{ url: reader.url(), name: "songfolio-locale", value: "en" }]);
+  await reader.reload();
+  await expect(reader.locator("html")).toHaveAttribute("lang", "en");
+  await expect(reader.getByText(/You’re offline/)).toBeVisible();
   await reader.getByRole("searchbox").fill("ΤΡΑΓΟΥΔΙ");
   await expect(reader.getByRole("link", { name: /Τραγούδι/ })).toBeVisible();
   await reader.getByRole("searchbox").fill("second LINE");
@@ -138,7 +149,7 @@ test("another account or sign-out immediately hides private lyrics in open tabs"
     localStorage.setItem("lyrics:session", "");
   });
   await reader.reload();
-  await expect(reader.getByText(/Connect and sign in/)).toBeVisible();
+  await expect(reader.getByText(/Συνδεθείτε στο διαδίκτυο/)).toBeVisible();
   await expect(reader.getByText(/First line/)).toHaveCount(0);
 });
 

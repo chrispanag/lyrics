@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { HttpResponse, http } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { API, list, makeSong } from "@/test/handlers";
 import { server } from "@/test/server";
 import Catalog from "./catalog/page";
@@ -38,7 +38,7 @@ beforeEach(() =>
 it("groups years into linked decades and paginates only within the selected range", async () => {
   const catalog = renderToStaticMarkup(await Catalog());
   expect(catalog).toContain("/decades/1960");
-  expect(catalog).toContain("25 songs");
+  expect(catalog).toContain("25 τραγούδια");
   const html = renderToStaticMarkup(await Decade(props("1960")));
   for (const part of [
     "1960-1969-0",
@@ -79,4 +79,27 @@ it("keeps the catalog available on a failed read without reporting missing years
   server.use(http.get(endpoint, () => HttpResponse.error()));
   expect(renderToStaticMarkup(await Catalog())).not.toContain("/decades/");
   await expect(Year(props("1964"))).rejects.toThrow(/fetch/i);
+});
+
+let preference: string | undefined;
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => (preference ? { value: preference } : undefined) }),
+}));
+it("keeps English release pages, counts and previews consistent with the language cookie", async () => {
+  preference = "en";
+  try {
+    const decade = renderToStaticMarkup(await Decade(props("1960")));
+    expect(decade).toContain("Songs from the 1960s");
+    expect(decade).toContain("Page 1 of 2");
+    expect(decade).toContain("24 songs");
+    const year = renderToStaticMarkup(await Year(props("1964", "2")));
+    expect(year).toContain("1960s");
+    expect(year).toContain("Songs from 1964 – Lyrics – Page 2");
+    expect((await decadeMeta(props("1960"))).description).toContain(
+      "25 songs released between 1960 and 1969",
+    );
+    expect((await yearMeta(props("1961"))).description).toContain("1 song released in 1961");
+  } finally {
+    preference = undefined;
+  }
 });

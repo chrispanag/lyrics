@@ -1,3 +1,4 @@
+import type { PasswordRule } from "./passwordRules";
 import { createContext } from "react";
 
 import type { User } from "@/lib/types";
@@ -74,7 +75,7 @@ export interface AuthContextValue {
   /** Re-reads the profile from our API, or takes an updated user already in hand. */
   reload(next?: User): Promise<void>;
   /** Checks a password against the app's configured rules. */
-  validatePassword(password: string): Promise<{ valid: boolean; messages: string[] }>;
+  validatePassword(password: string): Promise<{ valid: boolean; failures: PasswordRule[] }>;
 }
 
 /** Here, not in AuthProvider.tsx, so that file exports only a component (fast refresh). */

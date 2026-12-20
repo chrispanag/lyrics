@@ -10,6 +10,7 @@ import { server } from "@/test/server";
 import { generateMetadata as artistMetadata } from "./(shell)/(plain)/artists/[slug]/page";
 import { generateMetadata as genreMetadata } from "./(shell)/(plain)/genres/[slug]/page";
 import sitemap from "./sitemap";
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 // The node environment exercises `api/client.ts`'s server branch, which jsdom
 // never takes.

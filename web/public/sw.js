@@ -1,9 +1,16 @@
 // Bump when changing the reader. A waiting worker replaces the previous
 // version after its tabs close, keeping the HTML, CSS and JS together.
 const prefix = "songfolio-reader-";
-const version = `${prefix}2`;
+const version = `${prefix}3`;
 const reader = "/offline.html";
-const files = [reader, "/offline.css", "/offline.js", "/list-cache.js"];
+const files = [
+  reader,
+  "/offline.css",
+  "/offline.js",
+  "/offline.el.js",
+  "/offline.en.js",
+  "/list-cache.js",
+];
 
 self.addEventListener("install", (event) => {
   // Where supported, skip worker dispatch altogether for Next chunks,

@@ -1,3 +1,4 @@
+import type { CommonMessages } from "@/i18n/common.en";
 import type { Genre, Person, SongFilters } from "@/lib/types";
 
 /*
@@ -164,19 +165,34 @@ export function viewGenre(view: CatalogView, genres: Genre[] | undefined): Genre
   return view.genreSlug ? genres?.find((genre) => genre.slug === view.genreSlug) : undefined;
 }
 
-/** The English interface heading, once the filter's name has resolved. */
+/** The interface heading, once the filter's name has resolved. */
 export function catalogName(
   view: CatalogView,
   named: { person?: Person | undefined; genre?: Genre | undefined },
+  t: CommonMessages,
 ): string | undefined {
   switch (view.subject) {
     case "search":
-      return `Search: ${view.query}`;
+      return t.searchTitle(view.query);
     case "person":
-      return named.person ? `Songs by ${named.person.name}` : undefined;
+      return named.person ? t.songsBy(named.person.name) : undefined;
     case "genre":
-      return named.genre ? `${named.genre.name} songs` : undefined;
+      return named.genre ? t.genreSongs(named.genre.name) : undefined;
     default:
       return undefined;
   }
+}
+
+// Catalog headings are shorter than the title used in the document and previews.
+export function catalogTitle(
+  view: CatalogView,
+  named: { person?: Person | undefined; genre?: Genre | undefined },
+  t: CommonMessages,
+) {
+  if (!view.language) {
+    if (view.subject === "catalog") return t.homeTitle;
+    if (view.subject === "person" && named.person) return t.personTitle(named.person.name);
+    if (view.subject === "genre" && named.genre) return t.genreTitle(named.genre.name);
+  }
+  return catalogName(view, named, t);
 }

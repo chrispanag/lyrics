@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { lazy, memo, Suspense, useState, useSyncExternalStore, type SubmitEvent } from "react";
 import {
   ChevronRight,
@@ -54,7 +55,6 @@ import {
   Skeletons,
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { songCount } from "@/lib/format";
 import { listHref, listInView, songHref, songRefFromPath, songRefHref } from "@/lib/listContext";
 import type { Song } from "@/lib/types";
 import { Link, usePathname, useRouter, useSearchParams } from "@/lib/navigation";
@@ -101,16 +101,20 @@ const StaticSongList = memo(function StaticSongList({
 
 /** Whether anyone but the owner can read a list, said in words and not only an icon. */
 function VisibilityTag({ isPublic }: { isPublic: boolean }) {
+  const t = useMessages();
+
   const Icon = isPublic ? Globe : Lock;
   return (
     <span className={cn(tagChrome, "inline-flex shrink-0 items-center gap-1")}>
       <Icon aria-hidden className="size-3" />
-      {isPublic ? "Public" : "Private"}
+      {isPublic ? t.public : t.private}
     </span>
   );
 }
 
 export function ListsPage() {
+  const t = useMessages();
+
   const { data, isLoading, isError, error: loadError } = useLists(true);
   const createList = useCreateList();
 
@@ -126,20 +130,20 @@ export function ListsPage() {
       setName("");
       setCreating(false);
     } catch (caught) {
-      setError(errorMessage(caught, "The list could not be created."));
+      setError(errorMessage(t, caught, t.createListFailed));
     }
   };
 
   return (
     <Page width="content">
-      <PageTitle name="Your lists" />
+      <PageTitle name={t.yourLists} />
       <PageHeader
-        title="Your lists"
+        title={t.yourLists}
         className="mb-6"
         actions={
           <Button size="sm" onClick={() => setCreating(true)}>
             <Plus aria-hidden className="size-4" />
-            New list
+            {t.newList}
           </Button>
         }
       />
@@ -148,14 +152,14 @@ export function ListsPage() {
 
       {/* A failed refetch keeps the lists in hand and says nothing. */}
       {isError && !data && (
-        <ErrorMessage>{errorMessage(loadError, "Your lists could not be loaded.")}</ErrorMessage>
+        <ErrorMessage>{errorMessage(t, loadError, t.loadListsFailed)}</ErrorMessage>
       )}
 
       {!isLoading && data?.data.length === 0 && (
         <EmptyState
           icon={<ListMusic className="size-12" />}
-          title="No lists yet"
-          description="Create a list to collect the songs you want to come back to."
+          title={t.noLists}
+          description={t.noListsHint}
         />
       )}
 
@@ -177,7 +181,7 @@ export function ListsPage() {
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-semibold">{list.name}</h2>
                 <p className="mt-0.5 truncate text-sm text-fg-muted">
-                  <span>{songCount(list.item_count)}</span>
+                  <span>{t.songCount(list.item_count)}</span>
                   {list.description && <span> · {list.description}</span>}
                 </p>
               </div>
@@ -188,21 +192,21 @@ export function ListsPage() {
         ))}
       </ul>
 
-      <Sheet open={creating} onClose={() => setCreating(false)} title="New list">
+      <Sheet open={creating} onClose={() => setCreating(false)} title={t.newList}>
         <form onSubmit={onCreate} className="space-y-4">
           {error && <ErrorMessage>{error}</ErrorMessage>}
-          <Field label="Name" htmlFor="list-name">
+          <Field label={t.name} htmlFor="list-name">
             <Input
               id="list-name"
               required
               autoFocus
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Rebetika favourites"
+              placeholder={t.listExample}
             />
           </Field>
           <Button type="submit" className="w-full" loading={createList.isPending}>
-            Create list
+            {t.createList}
           </Button>
         </form>
       </Sheet>
@@ -220,6 +224,8 @@ function subscribeToNothing() {
  * address's to say (`listInView`).
  */
 export function ListDetailPage() {
+  const t = useMessages();
+
   const pathname = usePathname();
   const id = listInView(pathname, useSearchParams()) ?? undefined;
   // The song open beside the list, if any: copying or deleting the list must
@@ -266,10 +272,10 @@ export function ListDetailPage() {
 
   if (isError || !list) {
     return (
-      <ReaderPane header={<ListBar />} title="List not available">
-        <ErrorMessage>This list is not available.</ErrorMessage>
+      <ReaderPane header={<ListBar />} title={t.listUnavailable}>
+        <ErrorMessage>{t.unavailableList}</ErrorMessage>
         <Link href="/lists" className={linkClasses("accent", "mt-4 inline-block text-sm")}>
-          Back to lists
+          {t.backToLists}
         </Link>
       </ReaderPane>
     );
@@ -283,8 +289,8 @@ export function ListDetailPage() {
   const pendingRemoval = removeSong.isPending ? removeSong.variables : undefined;
   // The toggle offers the other state, under that state's icon.
   const [VisibilityIcon, visibilityAction] = list.is_public
-    ? [Lock, "Make private"]
-    : [Globe, "Make public"];
+    ? [Lock, t.makePrivate]
+    : [Globe, t.makePublic];
   // From the origin, so no query or hash leaks into the shared link.
   const shareUrl = `${origin}${listHref(list.id)}`;
 
@@ -311,7 +317,7 @@ export function ListDetailPage() {
         setCopyName(name ?? list.name);
         setNaming(true);
       }
-      setCopyError(errorMessage(caught, "The list could not be copied."));
+      setCopyError(errorMessage(t, caught, t.copyListFailed));
     }
   };
 
@@ -339,7 +345,7 @@ export function ListDetailPage() {
           <Copy aria-hidden className="size-4" />
           {/* Shown on a phone too: a reader's one action, and a copy icon
                 alone reads as "copy link". */}
-          Save to my lists
+          {t.saveToLists}
         </Button>
       )}
 
@@ -354,7 +360,7 @@ export function ListDetailPage() {
             }}
           >
             <Share2 aria-hidden className="size-4" />
-            <span className={paneActionLabel}>Share</span>
+            <span className={paneActionLabel}>{t.share}</span>
           </Button>
 
           <Button
@@ -374,7 +380,7 @@ export function ListDetailPage() {
                 nothing else in the menu, it then shows no menu at all. */}
             {!list.is_default && (
               <MenuItem icon={Trash} danger onSelect={() => setConfirmDelete(true)}>
-                Delete list
+                {t.deleteList}
               </MenuItem>
             )}
           </MoreActionsMenu>
@@ -391,7 +397,7 @@ export function ListDetailPage() {
         <PaneHeading className={pageTitle}>{list.name}</PaneHeading>
         {list.description && <p className={pageSubtitle}>{list.description}</p>}
         <div className="mt-3 flex items-center gap-2">
-          <p className="text-sm text-fg-muted">{songCount(list.item_count)}</p>
+          <p className="text-sm text-fg-muted">{t.songCount(list.item_count)}</p>
           <VisibilityTag isPublic={list.is_public} />
         </div>
 
@@ -406,8 +412,8 @@ export function ListDetailPage() {
       {songs.length === 0 ? (
         <EmptyState
           icon={<ListMusic className="size-12" />}
-          title="This list is empty"
-          description={isOwner ? "Open a song and use Add to list to put it here." : undefined}
+          title={t.emptyList}
+          description={isOwner ? t.emptyListHint : undefined}
         />
       ) : /* Sortable only for an owner with two or more songs. The static list
              is the fallback while that chunk loads, and the pane builds no rows
@@ -445,54 +451,43 @@ export function ListDetailPage() {
 
       {reorderList.isError && (
         <div className="mt-3">
-          <ErrorMessage>The new order could not be saved.</ErrorMessage>
+          <ErrorMessage>{t.orderFailed}</ErrorMessage>
         </div>
       )}
 
       {removeSong.isError && (
         <div className="mt-3">
-          <ErrorMessage>
-            {errorMessage(removeSong.error, "The song could not be removed.")}
-          </ErrorMessage>
+          <ErrorMessage>{errorMessage(t, removeSong.error, t.removeSongFailed)}</ErrorMessage>
         </div>
       )}
 
-      <Sheet open={sharing} onClose={() => setSharing(false)} title="Share this list">
+      <Sheet open={sharing} onClose={() => setSharing(false)} title={t.shareList}>
         {list.is_public ? (
           <div className="space-y-4">
-            <p className="text-sm text-fg-tertiary">
-              Anyone with this link can read “{list.name}” and save their own copy of it, and it can
-              show up in search engines.
-            </p>
+            <p className="text-sm text-fg-tertiary">{t.sharedList(list.name)}</p>
             <Input
               readOnly
-              aria-label="Link to this list"
+              aria-label={t.listLink}
               value={shareUrl}
               onFocus={(event) => event.target.select()}
             />
-            {linkState === "failed" && (
-              <ErrorMessage>Copying failed. Select the link above and copy it.</ErrorMessage>
-            )}
+            {linkState === "failed" && <ErrorMessage>{t.copyFailed}</ErrorMessage>}
             <Button className="w-full" onClick={() => void copyLink()}>
               <Link2 aria-hidden className="size-4" />
-              {linkState === "copied" ? "Link copied" : "Copy link"}
+              {linkState === "copied" ? t.linkCopied : t.copyLink}
             </Button>
           </div>
         ) : (
           /* Publishing is asked for, never done quietly behind Share. */
           <div className="space-y-4">
-            <p className="text-sm text-fg-tertiary">
-              “{list.name}” is private. Publishing it lets anyone holding the link read it and save
-              their own copy, and lets search engines find it — the songs stay yours to change, and
-              their copy is separate from this list.
-            </p>
+            <p className="text-sm text-fg-tertiary">{t.privateList(list.name)}</p>
             <Button
               className="w-full"
               loading={updateList.isPending}
               onClick={() => updateList.mutate({ is_public: true })}
             >
               <Globe aria-hidden className="size-4" />
-              Publish and get a link
+              {t.publish}
             </Button>
           </div>
         )}
@@ -505,7 +500,7 @@ export function ListDetailPage() {
           setNaming(false);
           setCopyError("");
         }}
-        title="Name your copy"
+        title={t.nameCopy}
       >
         <form
           className="space-y-4"
@@ -515,7 +510,7 @@ export function ListDetailPage() {
           }}
         >
           {copyError && <ErrorMessage>{copyError}</ErrorMessage>}
-          <Field label="Name" htmlFor="copy-name">
+          <Field label={t.name} htmlFor="copy-name">
             <Input
               id="copy-name"
               required
@@ -525,7 +520,7 @@ export function ListDetailPage() {
             />
           </Field>
           <Button type="submit" className="w-full" loading={copyList.isPending}>
-            Save to my lists
+            {t.saveToLists}
           </Button>
         </form>
       </Sheet>
@@ -533,7 +528,7 @@ export function ListDetailPage() {
       <ConfirmSheet
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
-        title="Delete this list?"
+        title={t.confirmDeleteList}
         pending={deleteList.isPending}
         onConfirm={() =>
           deleteList.mutate(list.id, {
@@ -542,7 +537,7 @@ export function ListDetailPage() {
           })
         }
       >
-        “{list.name}” will be removed. The songs themselves are not affected.
+        {t.removeList(list.name)}
       </ConfirmSheet>
     </ReaderPane>
   );

@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import {
   DndContext,
   KeyboardSensor,
@@ -54,6 +55,9 @@ export const SortableSongList = memo(function SortableSongList({
   /** The song whose removal is in flight, if any. */
   pendingRemoval?: string | undefined;
 }) {
+  const t = useMessages();
+  const position = (id: string | number) =>
+    t.position(songs.findIndex((song) => song.id === id) + 1, songs.length);
   const sensors = useSensors(
     // So a press and release on the handle stays a click.
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -77,6 +81,15 @@ export const SortableSongList = memo(function SortableSongList({
 
   return (
     <DndContext
+      accessibility={{
+        screenReaderInstructions: { draggable: t.dragInstructions },
+        announcements: {
+          onDragStart: () => t.dragStart,
+          onDragOver: ({ over }) => (over ? t.dragPosition(position(over.id)) : undefined),
+          onDragEnd: ({ over }) => (over ? t.dragEnd(position(over.id)) : t.dragCancel),
+          onDragCancel: () => t.dragCancel,
+        },
+      }}
       sensors={sensors}
       collisionDetection={closestCenter}
       modifiers={[verticalWithinList]}
@@ -110,6 +123,8 @@ function SortableRow({
   onRemove: (songId: string) => void;
   pendingRemoval?: string | undefined;
 }) {
+  const t = useMessages();
+
   const {
     attributes,
     listeners,
@@ -137,7 +152,7 @@ function SortableRow({
           <button
             type="button"
             ref={setActivatorNodeRef}
-            aria-label={`Reorder ${song.title}`}
+            aria-label={t.reorder(song.title)}
             className={cn(
               rowControlChrome,
               "cursor-grab touch-none hover:bg-subtle hover:text-fg-secondary focus-visible:ring-focus active:cursor-grabbing",

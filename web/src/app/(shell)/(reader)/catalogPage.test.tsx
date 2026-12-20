@@ -1,4 +1,5 @@
 // @vitest-environment node
+
 import { HttpResponse, http } from "msw";
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -43,7 +44,11 @@ function entries(tree: ReactElement) {
 async function html(search: Record<string, string>) {
   const tree = await CatalogPage(props(search));
   const route = `/?${new URLSearchParams(search)}`;
-  return renderToString(<TestProviders route={route}>{tree}</TestProviders>);
+  return renderToString(
+    <TestProviders locale="el" route={route}>
+      {tree}
+    </TestProviders>,
+  );
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -110,8 +115,8 @@ describe("the catalog's server render", () => {
     }
     // The chip names the person rather than standing in with "Artist".
     expect(page).toMatch(new RegExp(`>${PERSON.name}<`));
-    expect(page).toContain("5 songs");
-    expect(page).not.toContain("Searching…");
+    expect(page).toContain("5 τραγούδια");
+    expect(page).not.toContain("Αναζήτηση…");
   });
 
   it("names a genre's view by the genre", async () => {
@@ -139,7 +144,9 @@ describe("the catalog's server render", () => {
   });
 
   it("names a search by its query", async () => {
-    expect(await html({ q: "θάλασσα" })).toContain("<title>Search: θάλασσα — Songfolio</title>");
+    expect(await html({ q: "θάλασσα" })).toContain(
+      "<title>Αναζήτηση για «θάλασσα» — Songfolio</title>",
+    );
   });
 
   it("serves the page, with nothing handed over, when the API cannot answer", async () => {
@@ -230,7 +237,7 @@ describe("what the catalog tells a crawler", () => {
     const href = address.replace("&", "&amp;");
     const first = await html(filter);
     expect(first).toContain(`href="${href}2"`);
-    expect(first).not.toContain("Previous page");
+    expect(first).not.toContain("Προηγούμενη σελίδα");
     const second = await html({ ...filter, page: "2" });
     expect(second).toContain("/songs/nth-20");
     expect(second).not.toContain("/songs/nth-19");
@@ -243,7 +250,7 @@ describe("what the catalog tells a crawler", () => {
     expect(metadata.description).toMatch(/^Σελίδα 2\./);
     const last = await html({ ...filter, page: "3" });
     expect(last).toContain("/songs/nth-40");
-    expect(last).not.toContain("Next page");
+    expect(last).not.toContain("Επόμενη σελίδα");
     await expect(CatalogPage(props({ ...filter, page: "4" }))).rejects.toThrow(/404/);
   });
 
@@ -328,3 +335,5 @@ describe("what the catalog tells a crawler", () => {
     expect(metadata.openGraph?.title).toBe("Songfolio");
   });
 });
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));

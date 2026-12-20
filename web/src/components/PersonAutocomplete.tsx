@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { usePeople } from "@/api/hooks";
@@ -5,7 +6,6 @@ import { litFill } from "@/components/cardStyles";
 import { Input } from "@/components/ui";
 import { useDebounced } from "@/lib/useDebounced";
 import { cn } from "@/lib/cn";
-import { songCount } from "@/lib/format";
 
 export interface PersonSelection {
   personId?: string;
@@ -36,6 +36,8 @@ export function PersonAutocomplete({
    */
   label: string;
 }) {
+  const t = useMessages();
+
   const inputId = useId();
   const listId = `${inputId}-suggestions`;
 
@@ -173,7 +175,7 @@ export function PersonAutocomplete({
                   // as "12 songs".
                   <span className="ml-2 shrink-0 text-xs text-fg-tertiary">
                     <span aria-hidden>{person.song_count}</span>
-                    <span className="sr-only">{songCount(person.song_count)}</span>
+                    <span className="sr-only">{t.songCount(person.song_count)}</span>
                   </span>
                 )}
               </button>

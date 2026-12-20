@@ -1,10 +1,8 @@
 import { alternativeTitle } from "./alternativeTitle";
 import { type CatalogView, catalogName } from "./browse";
 import { groupCredits, songByline, songPerformers } from "./credits";
-import { SITE_NAME } from "./site";
+import type { Messages } from "@/i18n/messages";
 import type { Genre, Person, Song } from "./types";
-
-export const HOME_TITLE = "Στίχοι ελληνικών τραγουδιών";
 
 /** Shared by the document's PageTitle and the server's Open Graph tags. */
 export function catalogPreview(
@@ -14,48 +12,19 @@ export function catalogPreview(
     genre?: Genre | undefined;
     genreDescription?: string | undefined;
   },
+  t: Messages,
 ) {
-  const { person, genre } = named;
   const { page, subject, language } = view;
-  // Search and combined filters stay in the language of the controls.
+  const { person, genre } = named;
   if (!language) {
-    if (subject === "catalog") {
-      return greek(
-        page,
-        HOME_TITLE,
-        "Βρείτε στίχους ελληνικών τραγουδιών με βάση τον τίτλο, τον καλλιτέχνη ή μια φράση. Ανακαλύψτε τραγούδια ανά μουσικό είδος.",
-      );
-    }
-    if (subject === "person" && person) {
-      return artistPreview(person, page);
-    }
-    if (subject === "genre" && genre) {
-      return genrePreview(genre, page, named.genreDescription);
-    }
+    if (subject === "catalog") return preview(t, page, t.homeTitle, t.homeDescription);
+    if (subject === "person" && person) return artistPreview(t, person, page);
+    if (subject === "genre" && genre) return genrePreview(t, genre, page, named.genreDescription);
   }
-
-  const title = catalogName(view, named);
-  if (!title) return undefined;
-  return {
-    title: page === 1 ? title : `${title} – Page ${page}`,
-    locale: undefined,
-    description:
-      subject === "search"
-        ? `Songs matching “${view.query}” in the ${SITE_NAME} catalog.`
-        : undefined,
-  };
-}
-
-function excerpt(text?: string) {
-  const line = text?.trim().replace(/\s+/g, " ") ?? "";
-  const chars = Array.from(line);
-  if (chars.length <= 160) return line;
-  const start = chars.slice(0, 159).join("");
-  return `${start.replace(/\s+\S*$/, "")}…`;
-}
-
-function greekSongCount(count = 0) {
-  return count === 1 ? "1 τραγούδι" : `${count} τραγούδια`;
+  const title = catalogName(view, named, t);
+  return title
+    ? preview(t, page, title, subject === "search" ? t.searchDescription(view.query) : undefined)
+    : undefined;
 }
 
 // Editorial budget before the site name. Keep the primary title and credits intact.
@@ -102,28 +71,39 @@ export function songPreviewDescription(song: Song) {
   return `${lead} ${title}${year}.${names.length ? ` ${names.join(" · ")}.` : ""}`;
 }
 
-function greek(page: number, title: string, description: string) {
+function excerpt(text?: string) {
+  const line = text?.trim().replace(/\s+/g, " ") ?? "";
+  const chars = Array.from(line);
+  if (chars.length <= 160) return line;
+  const start = chars.slice(0, 159).join("");
+  return `${start.replace(/\s+\S*$/, "")}…`;
+}
+
+function preview(t: Messages, page: number, title: string, description?: string) {
   return {
-    title: page === 1 ? title : `${title} – Σελίδα ${page}`,
-    description: page === 1 ? description : `Σελίδα ${page}. ${description}`,
-    locale: "el_GR",
+    title: page === 1 ? title : t.pageTitle(title, page),
+    description: page === 1 || !description ? description : t.pageDescription(description, page),
+    locale: t.locale === "el" ? "el_GR" : "en_US",
   };
 }
-
-export function artistPreview(person: Person, page: number) {
-  return greek(
+export function artistPreview(t: Messages, person: Person, page: number) {
+  return preview(
+    t,
     page,
-    `${person.name} – Τραγούδια και στίχοι`,
-    excerpt(person.bio) ||
-      `${person.name} – ${greekSongCount(person.song_count)}. Διαβάστε τους στίχους και δείτε τους συνθέτες, τους στιχουργούς και τους ερμηνευτές.`,
+    t.personTitle(person.name),
+    excerpt(person.bio) || t.personDescription(person.name, t.songCount(person.song_count ?? 0)),
   );
 }
-
-export function genrePreview(genre: Genre, page: number, description = genre.description) {
-  return greek(
+export function genrePreview(
+  t: Messages,
+  genre: Genre,
+  page: number,
+  description = genre.description,
+) {
+  return preview(
+    t,
     page,
-    `${genre.name} – Στίχοι τραγουδιών`,
-    excerpt(description) ||
-      `${genre.name} – ${greekSongCount(genre.song_count)}. Αναζητήστε στίχους, δημιουργούς και ερμηνευτές σε αυτή την κατηγορία.`,
+    t.genreTitle(genre.name),
+    excerpt(description) || t.genreDescription(genre.name, t.songCount(genre.song_count ?? 0)),
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCommon } from "@/i18n/common";
 import { LogIn } from "lucide-react";
 import { type ReactNode, useContext, useEffect } from "react";
 
@@ -141,6 +142,7 @@ function RailCaption({ children }: { children: ReactNode }) {
  * press or focus (`useNavPrefetch`). Lit when it is the `currentEntry`.
  */
 function RailEntry({ item, active }: { item: NavItem; active: boolean }) {
+  const t = useCommon();
   const intent = useNavPrefetch(item.to, item.warmsLists);
 
   return (
@@ -152,8 +154,8 @@ function RailEntry({ item, active }: { item: NavItem; active: boolean }) {
       className={({ isActive }) => railEntryClass(isActive, "text-fg-tertiary", true)}
     >
       <item.icon aria-hidden className="size-5" />
-      <RailLabel captioned>{item.label}</RailLabel>
-      <RailCaption>{item.label}</RailCaption>
+      <RailLabel captioned>{t[item.label]}</RailLabel>
+      <RailCaption>{t[item.label]}</RailCaption>
     </NavLink>
   );
 }
@@ -169,6 +171,7 @@ function RailEntry({ item, active }: { item: NavItem; active: boolean }) {
  * is the navigation, and the rail is not drawn.
  */
 function NavRail() {
+  const t = useCommon();
   const user = useContext(UserContext);
   const home = useNavPrefetch("/");
   const account = useNavPrefetch(user ? "/profile" : "/login");
@@ -209,7 +212,9 @@ function NavRail() {
               <Avatar user={user} />
               <RailLabel>
                 <span className="block">{user.display_name ?? user.email}</span>
-                <span className="block font-normal capitalize opacity-75">{user.role}</span>
+                <span className="block font-normal capitalize opacity-75">
+                  {t.roles[user.role]}
+                </span>
               </RailLabel>
             </NavLink>
           ) : (
@@ -220,8 +225,8 @@ function NavRail() {
               className={railEntryClass(false, "text-fg-accent", true)}
             >
               <LogIn aria-hidden className="size-5" />
-              <RailLabel captioned>Sign in</RailLabel>
-              <RailCaption>Sign in</RailCaption>
+              <RailLabel captioned>{t.signIn}</RailLabel>
+              <RailCaption>{t.signIn}</RailCaption>
             </Link>
           )}
         </div>

@@ -40,8 +40,8 @@ describe("artist page", () => {
   it("shows all roles once and links directly to the lyrics", async () => {
     const html = renderToStaticMarkup(await ArtistPage(props()));
     expect(html).toContain(person.name);
-    expect(html).toContain("42 songs");
-    expect(html).toContain("Performer · Composer");
+    expect(html).toContain("42 τραγούδια");
+    expect(html).toContain("Ερμηνευτής · Συνθέτης");
     expect(html).toContain('href="/songs/thalassa-platia"');
     expect(html).toContain(`href="/artists/${slug}?page=2"`);
     expect(html).not.toContain('rel="prev"');
@@ -63,9 +63,9 @@ describe("artist page", () => {
     expect(html).toContain("Artist biography");
     expect((await generateMetadata(props())).description).toBe("Artist biography");
     expect(html).toContain("First · Second");
-    expect(html).toContain("Born 1900 · Died March 1980");
+    expect(html).toContain("Γέννηση 1900 · Θάνατος Μάρτιος 1980");
     expect(html).toContain("/photo?v=2026-01-01");
-    expect(html).not.toContain("Edit profile");
+    expect(html).not.toContain("Επεξεργασία προφίλ");
   });
   it("keeps pages independently addressable", async () => {
     const metadata = await generateMetadata(props("2"));
@@ -89,3 +89,5 @@ describe("artist page", () => {
     await expect(ArtistPage(props())).rejects.toThrow(/fetch/i);
   });
 });
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));

@@ -1,3 +1,4 @@
+import type { Messages } from "@/i18n/messages";
 import { ArrowLeft } from "lucide-react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
@@ -10,7 +11,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { linkClasses, titleFace } from "@/components/textStyles";
 import { catalogPageHref, catalogPageNumber, PAGE_SIZE, personPageHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
-import { songCount } from "@/lib/format";
+import { requestMessages } from "@/i18n/server";
 import { type NextSearchParams, searchFrom } from "@/lib/listContext";
 import { artistPreview } from "@/lib/searchMetadata";
 import { OG_BASE } from "@/lib/site";
@@ -42,7 +43,8 @@ async function artistPage({ params, searchParams }: Props) {
   if (!person.song_count || (page - 1) * PAGE_SIZE >= person.song_count) notFound();
   const base = personPageHref(person.id, slug);
   if (query.get("page") === "1") permanentRedirect(base);
-  return { person, page, base, preview: artistPreview(person, page) };
+  const t = await requestMessages();
+  return { t, person, page, base, preview: artistPreview(t, person, page) };
 }
 
 export async function generateMetadata(props: Props) {
@@ -55,19 +57,19 @@ export async function generateMetadata(props: Props) {
   };
 }
 
-function roles(song: Song, id: string) {
+function roles(t: Messages, song: Song, id: string) {
   const credits = song.credits.filter((c) => c.person_id === id);
   return [
-    song.recordings.some((r) => r.performers.some((p) => p.person_id === id)) && "Performer",
-    credits.some((c) => c.role === "composer") && "Composer",
-    credits.some((c) => c.role === "lyricist") && "Lyricist",
+    song.recordings.some((r) => r.performers.some((p) => p.person_id === id)) && t.performer,
+    credits.some((c) => c.role === "composer") && t.composer,
+    credits.some((c) => c.role === "lyricist") && t.lyricist,
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
 export default async function ArtistPage(props: Props) {
-  const { person, page, base, preview } = await artistPage(props);
+  const { t, person, page, base, preview } = await artistPage(props);
   const query = toQuery({
     person: person.id,
     sort: "newest",
@@ -92,7 +94,7 @@ export default async function ArtistPage(props: Props) {
         className={linkClasses("muted", "inline-flex items-center gap-2 py-2 text-sm")}
       >
         <ArrowLeft aria-hidden className="size-4" />
-        Artists and writers
+        {t.artists}
       </a>
       <header className="my-8 flex items-center gap-5 sm:my-11 sm:gap-7">
         {person.photo_updated_at ? (
@@ -119,19 +121,21 @@ export default async function ArtistPage(props: Props) {
         <div className="min-w-0 break-words">
           <h1 className={cn(titleFace, "text-3xl sm:text-5xl")}>{person.name}</h1>
           {person.nicknames?.length ? (
-            <p className="mt-2">Also known as {person.nicknames.join(" · ")}</p>
+            <p className="mt-2">
+              {t.alsoKnownAs} {person.nicknames.join(" · ")}
+            </p>
           ) : null}
           {(person.birth_date || person.death_date) && (
             <p className="mt-2 text-sm text-fg-muted">
               {[
-                person.birth_date && `Born ${displayDate(person.birth_date)}`,
-                person.death_date && `Died ${displayDate(person.death_date)}`,
+                person.birth_date && `${t.born} ${displayDate(person.birth_date, t.locale)}`,
+                person.death_date && `${t.died} ${displayDate(person.death_date, t.locale)}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
           )}
-          <p className="mt-2 text-fg-muted">{songCount(songs.meta.total)}</p>
+          <p className="mt-2 text-fg-muted">{t.songCount(songs.meta.total)}</p>
           <CatalogEditor person={person} />
         </div>
       </header>
@@ -139,11 +143,12 @@ export default async function ArtistPage(props: Props) {
         <p className="mb-8 whitespace-pre-wrap break-words leading-relaxed">{person.bio}</p>
       )}
       <ArchiveSongs
+        t={t}
         songs={songs}
         page={page}
         base={base}
-        order="Newest additions first"
-        subtitle={(song) => roles(song, person.id)}
+        order={t.newestFirst}
+        subtitle={(song) => roles(t, song, person.id)}
       />
     </Page>
   );

@@ -8,7 +8,7 @@ import { linkClasses, titleFace } from "@/components/textStyles";
 import { catalogPageHref, catalogPageNumber, PAGE_SIZE } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { songByline } from "@/lib/credits";
-import { songCount } from "@/lib/format";
+import { requestMessages } from "@/i18n/server";
 import { type NextSearchParams, searchFrom } from "@/lib/listContext";
 import { OG_BASE } from "@/lib/site";
 import type { CatalogSong, ListResponse } from "@/lib/types";
@@ -40,25 +40,34 @@ async function archive(period: Period, { params, searchParams }: ReleaseProps) {
   if (!count || (page - 1) * PAGE_SIZE >= count) notFound();
   const base = `/${period}/${year}`;
   if (query.get("page") === "1") permanentRedirect(base);
-  const heading = single ? `Τραγούδια του ${year}` : `Τραγούδια της δεκαετίας του ${year}`;
-  const title = `${heading} – Στίχοι${page > 1 ? ` – Σελίδα ${page}` : ""}`;
-  return { base, page, decade, year, single, count, heading, title };
+  const t = await requestMessages();
+  const heading = t.releaseHeading(year, single);
+  const name = `${heading} – ${t.lyrics}`;
+  const title = page > 1 ? t.pageTitle(name, page) : name;
+  return { t, base, page, decade, year, single, count, heading, title };
 }
 
 export async function releaseMetadata(period: Period, props: ReleaseProps) {
-  const { base, page, year, single, title, count } = await archive(period, props);
+  const { t, base, page, year, single, title, count } = await archive(period, props);
   const canonical = catalogPageHref(base, page);
-  const when = single ? `το ${year}` : `από το ${year} έως το ${year + 9}`;
-  const description = `${page > 1 ? `Σελίδα ${page}. ` : ""}${count === 1 ? "1 τραγούδι που κυκλοφόρησε" : `${count} τραγούδια που κυκλοφόρησαν`} ${when}. Βρείτε στίχους, ερμηνευτές και δημιουργούς.`;
+  const intro = t.releaseDescription(year, single, count);
+  const description = page > 1 ? t.pageDescription(intro, page) : intro;
   return {
     description,
     alternates: { canonical },
-    openGraph: { ...OG_BASE, title, description, locale: "el_GR", type: "website", url: canonical },
+    openGraph: {
+      ...OG_BASE,
+      title,
+      description,
+      locale: t.locale === "el" ? "el_GR" : "en_US",
+      type: "website",
+      url: canonical,
+    },
   };
 }
 
 export async function ReleaseArchive(period: Period, props: ReleaseProps) {
-  const { base, page, decade, year, single, title, heading } = await archive(period, props);
+  const { t, base, page, decade, year, single, title, heading } = await archive(period, props);
   const query = toQuery({
     year_from: year,
     year_to: single ? year : year + 9,
@@ -77,15 +86,15 @@ export async function ReleaseArchive(period: Period, props: ReleaseProps) {
         className={linkClasses("muted", "inline-flex items-center gap-2 py-2 text-sm")}
       >
         <ArrowLeft aria-hidden className="size-4" />
-        {single ? `${decade.start}s` : "Catalog"}
+        {single ? t.decade(decade.start) : t.catalog}
       </a>
       <header className="mt-7 mb-6">
-        <h1 lang="el" className={cn(titleFace, "text-3xl sm:text-4xl")}>
+        <h1 lang={t.locale} className={cn(titleFace, "text-3xl sm:text-4xl")}>
           {heading}
         </h1>
-        <p className="mt-2 text-fg-muted">{songCount(songs.meta.total)}</p>
+        <p className="mt-2 text-fg-muted">{t.songCount(songs.meta.total)}</p>
       </header>
-      <nav aria-label="Release years" className="mb-9 grid grid-cols-5 gap-1.5 sm:gap-2">
+      <nav aria-label={t.releaseYears} className="mb-9 grid grid-cols-5 gap-1.5 sm:gap-2">
         {decade.years.map((item) => {
           const active = single && item.year === year;
           return (
@@ -103,18 +112,19 @@ export async function ReleaseArchive(period: Period, props: ReleaseProps) {
               <span className="font-medium">{item.year}</span>
               <span className={cn("text-xs", !active && "text-fg-muted")}>
                 <span className="sr-only">, </span>
-                {item.song_count}
-                <span className="sr-only">{item.song_count === 1 ? " song" : " songs"}</span>
+                <span aria-hidden>{item.song_count}</span>
+                <span className="sr-only">{t.songCount(item.song_count)}</span>
               </span>
             </a>
           );
         })}
       </nav>
       <ArchiveSongs
+        t={t}
         songs={songs}
         page={page}
         base={base}
-        order="Alphabetical"
+        order={t.alphabetical}
         subtitle={songByline}
         showYear={!single}
       />

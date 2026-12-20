@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import {
   Children,
   type ComponentType,
@@ -77,6 +78,8 @@ export function MoreActionsMenu({
   /** `MenuItem`s, each present only for a reader who may use it. */
   children: ReactNode;
 }) {
+  const t = useMessages();
+
   const [open, setOpen] = useState(false);
   // Which item a keyboard open lands on. A pointer open lands nowhere: focus
   // stays on the trigger, and ArrowDown then enters, as in a native menu.
@@ -217,7 +220,7 @@ export function MoreActionsMenu({
         variant="ghost"
         size="sm"
         disabled={disabled}
-        aria-label="More actions"
+        aria-label={t.moreActions}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

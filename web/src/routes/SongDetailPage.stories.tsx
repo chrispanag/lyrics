@@ -536,7 +536,7 @@ export const PhoneSearch: Story = {
 
     const sheet = await canvas.findByRole("dialog", { name: "Search" });
     await expect(sheet).toBeVisible();
-    const field = within(sheet).getByRole("combobox", { name: /search songs/i });
+    const field = await within(sheet).findByRole("combobox", { name: /search songs/i });
     await waitFor(() => expect(field).toHaveFocus());
     // The field sits at the top, clear of where a keyboard rises.
     await expect(field.getBoundingClientRect().top).toBeLessThan(844 / 4);

@@ -772,7 +772,7 @@ describe("Bottom bar", () => {
 
 describe("Search sheet", () => {
   const searchButton = () => within(bar()).getByRole("button", { name: "Search" });
-  const box = () => screen.getByRole("combobox", { name: /search songs/i });
+  const box = () => screen.findByRole("combobox", { name: /search songs/i });
 
   const matches = [
     makeSong({ id: "song-2", slug: "to-tragoydi-tis-limnis", title: "Το Τραγούδι της Λίμνης" }),
@@ -795,7 +795,7 @@ describe("Search sheet", () => {
 
     expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
     expect(modalIsOpen()).toBe(true);
-    expect(box()).toHaveFocus();
+    expect(await box()).toHaveFocus();
   });
 
   it("goes to the song chosen, and closes behind it", async () => {
@@ -804,7 +804,7 @@ describe("Search sheet", () => {
     renderShell();
 
     await user.click(searchButton());
-    await user.type(box(), "λίμν");
+    await user.type(await box(), "λίμν");
     await user.click(await screen.findByRole("option", { name: /Λίμνης/ }));
 
     expect(screen.getByText("Now at /songs/to-tragoydi-tis-limnis")).toBeInTheDocument();
@@ -819,7 +819,7 @@ describe("Search sheet", () => {
     renderShell();
 
     await user.click(searchButton());
-    await user.type(box(), "λίμν");
+    await user.type(await box(), "λίμν");
     await screen.findByRole("listbox");
     fireEvent.pointerDown(screen.getByRole("heading", { name: "Search" }));
 
@@ -831,7 +831,7 @@ describe("Search sheet", () => {
     renderShell();
 
     await user.click(searchButton());
-    await user.type(box(), "λίμν");
+    await user.type(await box(), "λίμν");
     await user.keyboard("{Escape}");
 
     expect(modalIsOpen()).toBe(false);

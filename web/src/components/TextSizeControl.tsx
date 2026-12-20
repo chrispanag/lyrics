@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { Minus, Plus, Type } from "lucide-react";
 
 import { Button } from "@/components/ui";
@@ -24,6 +25,8 @@ import { useStoredState } from "@/lib/useStoredState";
  * `className` may only add non-colliding utilities, such as a margin.
  */
 export function TextSizeControl({ className }: { className?: string }) {
+  const t = useMessages();
+
   const [index, setIndex] = useStoredState(DEFAULT_FONT_SIZE, drawnFontSize);
 
   const step = (by: number) => {
@@ -34,14 +37,14 @@ export function TextSizeControl({ className }: { className?: string }) {
   };
 
   return (
-    <fieldset className={cn("flex items-center", className)} aria-label="Text size">
+    <fieldset className={cn("flex items-center", className)} aria-label={t.textSize}>
       <Type aria-hidden className="mr-1 size-4 text-fg-subtle" />
       <Button
         variant="ghost"
         size="icon-sm"
         onClick={() => step(-1)}
         disabled={index === 0}
-        aria-label="Decrease text size"
+        aria-label={t.decreaseSize}
       >
         <Minus aria-hidden className="size-4" />
       </Button>
@@ -50,7 +53,7 @@ export function TextSizeControl({ className }: { className?: string }) {
         size="icon-sm"
         onClick={() => step(1)}
         disabled={index === FONT_SIZES.length - 1}
-        aria-label="Increase text size"
+        aria-label={t.increaseSize}
       >
         <Plus aria-hidden className="size-4" />
       </Button>

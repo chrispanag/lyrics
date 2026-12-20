@@ -5,9 +5,9 @@ export function artistPhoto(person: Person) {
   return `${base}/api/v1/people/${person.id}/photo?v=${encodeURIComponent(person.photo_updated_at ?? "")}`;
 }
 
-export function displayDate(value: string) {
+export function displayDate(value: string, locale: string) {
   if (value.length === 4) return value;
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(locale === "el" ? "el-GR" : "en-GB", {
     year: "numeric",
     month: "long",
     ...(value.length === 10 ? { day: "numeric" } : {}),

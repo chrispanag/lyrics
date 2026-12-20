@@ -1,5 +1,6 @@
 "use client";
 
+import { useCommon } from "@/i18n/common";
 import {
   type ComponentPropsWithoutRef,
   type ReactNode,
@@ -58,6 +59,8 @@ const FRAME = cn(
 );
 
 export function ReaderSplit({ catalog, children }: { catalog: ReactNode; children: ReactNode }) {
+  const t = useCommon();
+
   const pathname = usePathname();
   const onSong = songRefFromPath(pathname) !== null;
   const frame = useRef<HTMLDivElement>(null);
@@ -111,7 +114,7 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
     <div ref={frame} className={FRAME}>
       {home && readingPane}
       <section
-        aria-label="Songs"
+        aria-label={t.songs}
         className={cn(
           SHEET,
           "@3xl/app:w-80 @3xl/app:shrink-0 @5xl/app:w-96",

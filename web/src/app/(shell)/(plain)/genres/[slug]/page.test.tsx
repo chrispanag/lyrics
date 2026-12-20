@@ -56,9 +56,9 @@ it("renders an introduction, artist links and paginated lyrics links", async () 
   expect((await generateMetadata(props())).description).toBe("Στα ρεμπέτικα");
   for (const part of [
     "Στα ρεμπέτικα",
-    "42 songs",
+    "42 τραγούδια",
     "Compact byline",
-    "9 songs",
+    "9 τραγούδια",
     "/artists/artist",
     "/songs/thalassa-platia",
     "/genres/rempetiko?page=2",
@@ -69,7 +69,7 @@ it("renders an introduction, artist links and paginated lyrics links", async () 
 it("keeps later pages focused on songs and canonical to themselves", async () => {
   const html = renderToStaticMarkup(await GenrePage(props("2")));
   expect(html).toContain("Song at 20");
-  expect(html).not.toContain("Artists and writers");
+  expect(html).not.toContain("Καλλιτέχνες και δημιουργοί");
   expect(html).toContain('href="/genres/rempetiko"');
   expect(html).toContain('href="/genres/rempetiko?page=3"');
   const meta = await generateMetadata(props("2"));
@@ -126,3 +126,5 @@ it("starts songs and artists without waiting for the optional introduction", asy
   }
   expect(renderToStaticMarkup(await pending)).toContain("Old recording");
 });
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));

@@ -1,18 +1,7 @@
+import { useMessages } from "@/i18n/client";
 import { Fact, FactList } from "@/components/FactList";
 import { Sheet } from "@/components/ui";
 import type { Song, SongPopularity } from "@/lib/types";
-
-/* A fixed locale, so the server and the browser format alike. */
-const tally = new Intl.NumberFormat("en-US");
-
-/** `pluralize` takes regular `-s` nouns only, and "person" is not one. */
-function people(n: number): string {
-  return n === 1 ? "1 person" : `${tally.format(n)} people`;
-}
-
-function times(n: number): string {
-  return n === 1 ? "once" : `${tally.format(n)} times`;
-}
 
 /**
  * A song's tallies, as rows, in the Stats sheet. Views are the song page's opens, each
@@ -23,22 +12,23 @@ function times(n: number): string {
  * imported catalog is the import, the same for nearly every song.
  */
 export function SongStats({ popularity }: { popularity: SongPopularity }) {
+  const t = useMessages();
+
+  const tally = new Intl.NumberFormat(t.locale);
   const { anonymous_clicks, authenticated_clicks, list_adds, list_users } = popularity;
 
   return (
     <FactList layout="justified">
       <Fact
-        label="Views"
+        label={t.views}
         detail={
-          authenticated_clicks > 0
-            ? `${tally.format(authenticated_clicks)} by signed-in readers`
-            : undefined
+          authenticated_clicks > 0 ? t.memberViews(tally.format(authenticated_clicks)) : undefined
         }
       >
         {tally.format(anonymous_clicks + authenticated_clicks)}
       </Fact>
-      <Fact label="Added to a list">{times(list_adds)}</Fact>
-      <Fact label="In lists of">{people(list_users)}</Fact>
+      <Fact label={t.addedToList}>{t.times(list_adds)}</Fact>
+      <Fact label={t.inListsOf}>{t.peopleCount(list_users)}</Fact>
     </FactList>
   );
 }
@@ -53,8 +43,10 @@ export function SongStatsSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useMessages();
+
   return (
-    <Sheet open={open} onClose={onClose} title="Stats">
+    <Sheet open={open} onClose={onClose} title={t.stats}>
       <SongStats popularity={song.popularity} />
     </Sheet>
   );

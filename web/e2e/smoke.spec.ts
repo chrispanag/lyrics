@@ -11,6 +11,11 @@ const hasPreludeCredentials = Boolean(
     process.env.E2E_USER_PASSWORD,
 );
 
+// Exercise the English interface. The catalog and locale specs start in Greek.
+test.beforeEach(async ({ context, baseURL }) => {
+  await context.addCookies([{ name: "songfolio-locale", value: "en", url: baseURL! }]);
+});
+
 test.describe("browsing as a guest", () => {
   test("only explicit Markdown requests switch the catalog and missing pages", async ({
     request,
@@ -66,7 +71,7 @@ test.describe("browsing as a guest", () => {
   // in app/layout.tsx would pin every tab, and jsdom cannot see that.
   test("a page's own name reaches the tab", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveTitle("Στίχοι ελληνικών τραγουδιών — Songfolio");
+    await expect(page).toHaveTitle("Greek song lyrics — Songfolio");
 
     await page.goto("/?q=θαλασσα");
     const song = page.getByRole("link").filter({ hasText: "Θάλασσα" }).first();

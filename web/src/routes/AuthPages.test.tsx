@@ -122,6 +122,12 @@ describe("VerifyEmailPage", () => {
     expect(
       await screen.findByText("We could not send a code just now. Try asking for another."),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ελληνικά" }));
+    expect(
+      screen.getByText("Δεν ήταν δυνατή η αποστολή κωδικού αυτή τη στιγμή. Ζητήστε νέο κωδικό."),
+    ).toBeInTheDocument();
+    expect(startEmailVerification).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "English" }));
   });
 
   // After a failed first attempt, resend must be able to open a challenge.
@@ -456,7 +462,7 @@ describe("ForgotPasswordPage", () => {
       );
     const validatePassword = vi
       .fn()
-      .mockResolvedValue({ valid: false, messages: ["Use at least 8 characters."] });
+      .mockResolvedValue({ valid: false, failures: [{ criteria: "min_length", expected: 8 }] });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     await reachPasswordStep({ changePassword, validatePassword });
@@ -686,7 +692,7 @@ describe("ChangePasswordPage", () => {
   // Neither expired nor rejected: no hints are worth fetching, and the form stays.
   it("reports an unexplained save failure on the password form", async () => {
     const changePassword = vi.fn().mockRejectedValue(new Error("network down"));
-    const validatePassword = vi.fn().mockResolvedValue({ valid: true, messages: [] });
+    const validatePassword = vi.fn().mockResolvedValue({ valid: true, failures: [] });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     await reachPasswordStep({ changePassword, validatePassword });
@@ -736,6 +742,12 @@ describe("ChangePasswordPage", () => {
     expect(
       await screen.findByText("We could not send a code just now. Try asking for another."),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ελληνικά" }));
+    expect(
+      screen.getByText("Δεν ήταν δυνατή η αποστολή κωδικού αυτή τη στιγμή. Ζητήστε νέο κωδικό."),
+    ).toBeInTheDocument();
+    expect(startPasswordChange).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "English" }));
 
     await userEvent.click(screen.getByRole("button", { name: "Send another" }));
     await waitFor(() => expect(startPasswordChange).toHaveBeenCalledTimes(2));
@@ -829,7 +841,7 @@ describe("ChangePasswordPage", () => {
       );
     const validatePassword = vi
       .fn()
-      .mockResolvedValue({ valid: false, messages: ["Use at least 8 characters."] });
+      .mockResolvedValue({ valid: false, failures: [{ criteria: "min_length", expected: 8 }] });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     await reachPasswordStep({ changePassword, validatePassword });
@@ -849,8 +861,8 @@ describe("ChangePasswordPage", () => {
   it("still says why after another password was judged in between", async () => {
     const validatePassword = vi.fn(async (password: string) =>
       password === "short"
-        ? { valid: false, messages: ["Use at least 8 characters."] }
-        : { valid: true, messages: [] },
+        ? { valid: false, failures: [{ criteria: "min_length", expected: 8 }] }
+        : { valid: true, failures: [] },
     );
     await reachPasswordStep({ validatePassword });
 
@@ -1055,7 +1067,7 @@ describe("sign-in and sign-up screens", () => {
   it("shows the password rules when the field is left", async () => {
     const validatePassword = vi
       .fn()
-      .mockResolvedValue({ valid: false, messages: ["Use at least 8 characters."] });
+      .mockResolvedValue({ valid: false, failures: [{ criteria: "min_length", expected: 8 }] });
     renderWithProviders(<RegisterPage />, { route: "/register", auth: { validatePassword } });
 
     // Leaving it empty asks nothing: each check is a round trip.
