@@ -9,9 +9,8 @@ import { useEffect, useEffectEvent, useRef } from "react";
  * show the whole page keeps loading until it is filled.
  *
  * The root is the list's own scroller when it has one — the catalog beside
- * the lyrics — and the viewport otherwise. The margin is then a screen of
- * that scroller, which is what "a screen ahead" means once the page itself
- * no longer scrolls.
+ * the lyrics — and the viewport otherwise. A full screen of lookahead can fetch
+ * page two before a reader even starts scrolling on tall phones.
  */
 /** How long the column's width holds still before the scroller is looked for again. */
 const SETTLE_MS = 100;
@@ -39,8 +38,8 @@ export function InfiniteScrollTrigger({ onLoadMore }: { onLoadMore: () => void }
         (entries) => {
           if (entries.some((entry) => entry.isIntersecting)) load();
         },
-        // A screen ahead, so the next page is usually there before it is reached.
-        { root, rootMargin: "100% 0px" },
+        // Start loading roughly four to six rows before the end.
+        { root, rootMargin: "0px 0px 320px" },
       );
       observer.observe(element);
     };

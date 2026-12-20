@@ -19,7 +19,7 @@ import { songCount } from "@/lib/format";
 import { type NextSearchParams, searchFrom } from "@/lib/listContext";
 import { genrePreview } from "@/lib/searchMetadata";
 import { OG_BASE } from "@/lib/site";
-import type { Genre, ListResponse, Person, Song } from "@/lib/types";
+import type { CatalogSong, Genre, ListResponse, Person } from "@/lib/types";
 import { ArchiveSongs } from "../../ArchiveSongs";
 
 type Props = {
@@ -32,11 +32,16 @@ const loadGenre = cache(async (slug: string) => {
   const { data } = await apiFetch<ListResponse<Genre>>("/api/v1/genres", guestRead());
   const genre = data.find((g) => g.slug === slug);
   if (!genre?.song_count) notFound();
+  return { ...genre, song_count: genre.song_count };
+});
+
+// Share the introduction with metadata, without delaying songs and artists.
+const loadDescription = cache(async (id: string, fallback = "") => {
   const { description } = await apiFetch<{ description: string }>(
-    `/api/v1/genres/${genre.id}/description`,
+    `/api/v1/genres/${id}/description`,
     guestRead(),
-  ).catch(() => ({ description: genre.description ?? "" }));
-  return { ...genre, description, song_count: genre.song_count };
+  ).catch(() => ({ description: fallback }));
+  return description;
 });
 
 async function genrePage({ params, searchParams }: Props) {
@@ -48,11 +53,13 @@ async function genrePage({ params, searchParams }: Props) {
   if ((page - 1) * PAGE_SIZE >= genre.song_count) notFound();
   const base = genrePageHref(slug);
   if (query.get("page") === "1") permanentRedirect(base);
-  return { page, genre, base, preview: genrePreview(genre, page) };
+  return { page, genre, base };
 }
 
 export async function generateMetadata(props: Props) {
-  const { base, page, preview } = await genrePage(props);
+  const { base, page, genre } = await genrePage(props);
+  const description = await loadDescription(genre.id, genre.description);
+  const preview = genrePreview(genre, page, description);
   const canonical = catalogPageHref(base, page);
   return {
     description: preview.description,
@@ -78,19 +85,21 @@ async function featuredArtists(slug: string) {
 }
 
 export default async function GenrePage(props: Props) {
-  const { page, genre, base, preview } = await genrePage(props);
+  const { page, genre, base } = await genrePage(props);
   const query = toQuery({
     genre_slug: genre.slug,
     sort: "newest",
+    view: "card",
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   });
-  const [songs, artists] = await Promise.all([
-    apiFetch<ListResponse<Song>>(`/api/v1/songs${query}`, guestRead()),
+  const [songs, artists, intro] = await Promise.all([
+    apiFetch<ListResponse<CatalogSong>>(`/api/v1/songs${query}`, guestRead()),
     page === 1 ? featuredArtists(genre.slug) : [],
+    page === 1 ? loadDescription(genre.id, genre.description) : undefined,
   ]);
   if (!songs.data.length) notFound();
-  const intro = page === 1 && genre.description;
+  const preview = genrePreview(genre, page, intro);
   return (
     <Page width="content">
       <PageTitle name={preview.title} />

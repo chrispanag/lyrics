@@ -5,7 +5,7 @@ import { useCallback } from "react";
 import { queries } from "@/api/hooks";
 import { BrandIcon } from "@/components/brandIcon";
 import { songSection } from "@/lib/listContext";
-import { pathMatches } from "@/lib/navigation";
+import { pathMatches, useCurrentHref, useRouter } from "@/lib/navigation";
 import { hasRole, type User } from "@/lib/types";
 import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
 
@@ -109,15 +109,16 @@ export function currentEntry(
   return section && section !== BROWSE.to ? undefined : BROWSE;
 }
 
-/**
- * Handlers that start loading the reader's lists on hover, press or focus,
- * for a link to them: the lists otherwise wait for the click and show
- * placeholders until they land. Only a signed-in reader is offered such a link.
- */
-export function useWarmLists() {
+// A persistent tab is visible on every page. Only warm its route on intent,
+// including keyboard focus, and keep the signed-in Lists data warm too.
+export function useNavPrefetch(href: string, warmsLists = false) {
+  const router = useRouter();
+  const current = useCurrentHref();
   const queryClient = useQueryClient();
   const prefetch = useCallback(() => {
-    void queryClient.prefetchQuery(queries.lists());
-  }, [queryClient]);
-  return useIntentPrefetch(prefetch);
+    if (href !== current) router.prefetch(href);
+    if (warmsLists) void queryClient.prefetchQuery(queries.lists());
+  }, [router, href, current, warmsLists, queryClient]);
+  const intent = useIntentPrefetch(prefetch);
+  return { prefetch: false as const, ...intent };
 }
