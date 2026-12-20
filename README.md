@@ -443,7 +443,7 @@ Open **Profile → Install Songfolio** as a guest or signed-in reader. Profile
 uses the browser prompt when available and loads instructions on demand if
 the browser already fired the event or does not provide it. Standalone
 windows hide the action. An ordinary browser tab may still show it if the
-browser does not report an existing installation. Reading requires a connection.
+browser does not report an existing installation. Your lists sync automatically after sign-in.
 
 ### Production checks
 
@@ -465,23 +465,31 @@ inside the app, quit and relaunch, then verify the session, a list, a song
 deep link and the return from YouTube. Browser tests simulate standalone
 display and do not exercise the operating system's installation flow.
 
-### Future offline reading
+### Offline reading
 
-Keep server rendering for online visits. Add an offline entry point with
-versioned assets when offline reading ships. Avoid caching dynamic HTML,
-React Server Component responses, authenticated requests or mutations.
-Keep persistence behind the query functions in `web/src/api/hooks.ts`.
+After your first verified sign-in on each device, Songfolio syncs your
+public and private lists and their lyrics in the background. Allow the first
+sync to finish while connected. Installed apps can have separate storage
+from ordinary tabs. Open or reload Songfolio offline to read the last
+complete copy and search list names, titles, credits and lyrics. Edits,
+video and the rest of the catalog require a connection.
 
-For IndexedDB v1, key public song details by immutable song ID and index
-by slug. Store the complete detail payload, `updated_at` and fetch time.
-A summary from Browse omits lyrics and must never replace a detail.
-Revalidate saved details on reconnect, handle deletions explicitly and
-check whether credit or recording edits also advance the song timestamp
-before relying on it for incremental sync. Keep private lists online until
-they have account-scoped storage, with logout and account switches clearing
-it alongside the query cache in `AuthProvider`. Keep edits online until
-conflict handling is defined. Phase one opens no database and registers
-no service worker.
+The online app refreshes on sign-in, successful mutations and reconnect.
+Returning to a visible tab refreshes a copy older than a minute. A sync
+reads at most three details at once, reuses unchanged lyrics by song ID and
+update time, and replaces the account’s IndexedDB snapshot in one transaction.
+Signing out or switching accounts clears the previous copy. Sign out before
+sharing a device. Browser storage limits and eviction can affect availability.
+
+The reader needs HTTPS or localhost. Bump the cache version in `public/sw.js`
+when changing `offline.html`, `offline.css`, `offline.js` or `list-cache.js`.
+Only those four static assets go in Cache Storage. A failed document request
+opens the reader. API traffic, mutations and Next data bypass this fallback.
+
+Run `WITH_WORKER=1 pnpm benchmark -g 'production catalog'` after
+`pnpm build` to measure a browser with the service worker active. The
+ordinary benchmark checks guest startup and uses a local account fixture
+to test sync, offline launch, account isolation and interrupted updates.
 
 ## Roles
 

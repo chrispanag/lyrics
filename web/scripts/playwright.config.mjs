@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testMatch: "pwa.mjs",
+  testMatch: ["pwa.mjs", "offline.mjs"],
   workers: 1,
   timeout: 120000,
   use: { baseURL: "http://127.0.0.1:4197" },

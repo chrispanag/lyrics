@@ -50,8 +50,10 @@ export function hasStoredUser(): boolean {
 /** Records the profile, or forgets it once there is no session behind it. */
 export function storeUser(user: User | null): void {
   try {
+    const previous = storedUser()?.id;
     if (user) localStorage.setItem(KEY, JSON.stringify(user));
     else localStorage.removeItem(KEY);
+    if (previous && previous !== user?.id) indexedDB.deleteDatabase(`songfolio-lists-${previous}`);
   } catch {
     // A browser that will not store it only loses the early paint.
   }

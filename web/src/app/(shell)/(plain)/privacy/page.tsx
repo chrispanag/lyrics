@@ -28,6 +28,13 @@ export default function Privacy() {
           removes those local preferences and the guest identifier. Playing an embedded video
           connects your browser to YouTube.
         </p>
+        <h2 className={`${titleFace} text-2xl`}>Offline reading</h2>
+        <p>
+          When you sign in, Songfolio automatically stores your lists, including private lists, and
+          their lyrics in this browser. Anyone using the device while you’re signed in can read them
+          offline. Sign out before sharing your device. Signing out or switching accounts removes
+          the previous account’s local copy.
+        </p>
         <h2 className={`${titleFace} text-2xl`}>Accounts and lists</h2>
         <p>
           Songfolio uses Prelude for sign-in. Your profile includes your email address and any

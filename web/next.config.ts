@@ -25,6 +25,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/(.*)", headers: securityHeaders },
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache" },
+          { key: "Content-Security-Policy", value: "default-src 'self'" },
+        ],
+      },
       // public/ is served `max-age=0`; these rarely change and can be a day stale.
       {
         source:

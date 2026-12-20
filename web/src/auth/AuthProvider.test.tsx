@@ -60,6 +60,7 @@ vi.mock("./session", () => ({
   },
   getAccessToken: session.getAccessToken,
   markSession: session.markSession,
+  mayHaveSession: () => localStorage.getItem("lyrics:session") !== null,
   sessionClient: async () => ({
     logout: session.logout,
     invalidateCache: session.invalidateCache,
@@ -190,8 +191,7 @@ describe("AuthProvider", () => {
     expect(document.documentElement.hasAttribute(SESSION_ATTRIBUTE)).toBe(false);
   });
 
-  // A session found dead mid-restore must not stay remembered: the write keys
-  // on `user` alone, never waiting for the restore to settle.
+  // A 401 must immediately forget the account, even during restoration.
   it("forgets a session that answers 401 while the restore is in flight", async () => {
     storeUser(makeUser({ display_name: "Νίκος" }));
     session.getAccessToken.mockImplementation(() => new Promise<string | null>(() => {}));
@@ -217,6 +217,18 @@ describe("AuthProvider", () => {
     expect(storedUser()?.email).toBe("singer@example.com");
   });
 
+  it("retains the offline account when profile restoration temporarily fails", async () => {
+    const user = makeUser();
+    localStorage.setItem("lyrics:session", "");
+    storeUser(user);
+    session.getAccessToken.mockResolvedValue("token");
+    server.use(http.get(`${API}/api/v1/me`, () => new HttpResponse(null, { status: 503 })));
+    renderProvider();
+    await screen.findByText("settled");
+    expect(screen.getByText("guest")).toBeInTheDocument();
+    expect(storedUser()?.id).toBe(user.id);
+  });
+
   it("forgets a session that is gone", async () => {
     storeUser(makeUser({ display_name: "Νίκος" }));
     session.getAccessToken.mockResolvedValue(null);
@@ -226,6 +238,35 @@ describe("AuthProvider", () => {
     expect(await screen.findByText("guest")).toBeInTheDocument();
     // The guest label can commit before the effect clears the saved user.
     await waitFor(() => expect(storedUser()).toBeNull());
+  });
+
+  it("only starts list sync after verified restore and cancels it on sign-out", async () => {
+    const sync = vi
+      .spyOn(await import("../../public/list-cache.js"), "watchLists")
+      .mockImplementation(() => {});
+    const remove = vi.fn();
+    vi.stubGlobal("indexedDB", { deleteDatabase: remove });
+    const previous = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+    Object.defineProperty(navigator, "serviceWorker", { value: {}, configurable: true });
+    try {
+      const user = makeUser();
+      storeUser(user);
+      session.getAccessToken.mockResolvedValue("token");
+      const { queryClient } = renderProvider();
+      expect(sync).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(sync).toHaveBeenCalledWith(user.id, queryClient, apiFetch, expect.any(AbortSignal)),
+      );
+      const signal = sync.mock.calls[0]?.[3];
+      expect(remove).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+      expect(signal.aborted).toBe(true);
+      expect(remove).toHaveBeenCalledWith(`songfolio-lists-${user.id}`);
+    } finally {
+      if (previous) Object.defineProperty(navigator, "serviceWorker", previous);
+      else Reflect.deleteProperty(navigator, "serviceWorker");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("forgets a signed-out session", async () => {
