@@ -163,3 +163,44 @@ test("guests see no offline controls and start no worker", async ({ page }) => {
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length),
   ).toBe(0);
 });
+
+test("notes coexist with synced lyrics, survive a cold launch and hide on sign-out", async ({
+  page,
+  context,
+}) => {
+  await signedIn(page);
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "lyrics:notes:reader",
+      JSON.stringify([
+        { id: "a", title: "Το λιμάνι", slug: "limani", language: "el", body: "Am" },
+        { id: "1", title: "Melody", slug: "song-1", language: "el", body: "Capo 2" },
+      ]),
+    ),
+  );
+  await context.setOffline(true);
+  await page.goto("/songs/song-1?list=sample");
+  await expect(page.getByRole("article")).toContainText("First line");
+  await expect(page.getByRole("button", { name: /Capo 2/ })).toBeVisible();
+  await page.goto("/");
+  await page.getByRole("link", { name: /Οι σημειώσεις μου/ }).click();
+  await page.getByRole("link", { name: /Το λιμάνι/ }).click();
+  await page.getByRole("button", { name: /Am/ }).click();
+  await page.getByRole("textbox").fill("Am · Capo 2");
+  await page.getByRole("button", { name: "Αποθήκευση" }).click();
+  await expect(page.getByRole("status")).toContainText("Αποθηκεύτηκε");
+  await page.close();
+  const reader = await context.newPage();
+  await reader.goto("/songs/limani");
+  await expect(reader.getByRole("button", { name: /Am · Capo 2/ })).toBeVisible();
+  expect(
+    await reader.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem("lyrics:notes:reader")).find((n) => n.id === "a").pending,
+    ),
+  ).toBe(true);
+  await reader.evaluate(() => localStorage.removeItem("lyrics:session"));
+  await reader.reload();
+  await expect(reader.getByText("Am · Capo 2")).toHaveCount(0);
+  await expect(reader.getByText(/Συνδεθείτε στο διαδίκτυο/)).toBeVisible();
+});

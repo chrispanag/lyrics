@@ -5,6 +5,7 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 
+import { PersonalNotesProvider } from "@/api/PersonalNotesProvider";
 import { shouldRetry } from "@/api/client";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { NextNavigation } from "@/lib/nextNavigation";
@@ -57,7 +58,9 @@ export function Providers({
         <LocaleProvider locale={locale}>
           <AuthProvider>
             <StartupSplash />
-            <VerificationGate>{children}</VerificationGate>
+            <VerificationGate>
+              <PersonalNotesProvider>{children}</PersonalNotesProvider>
+            </VerificationGate>
           </AuthProvider>
         </LocaleProvider>
       </NextNavigation>

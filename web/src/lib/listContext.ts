@@ -1,5 +1,5 @@
 import { catalogQuery } from "@/lib/browse";
-import type { Song, SongList } from "@/lib/types";
+import type { Song } from "@/lib/types";
 
 /*
  * Song addresses, and reading a song from inside a list.
@@ -11,6 +11,7 @@ import type { Song, SongList } from "@/lib/types";
 
 /** The query parameter naming the list a song is being read from. */
 export const LIST_PARAM = "list";
+export const NOTES_LIST_ID = "notes";
 
 /**
  * A song's URL, carrying the list it is being read from if there is one. Takes
@@ -206,21 +207,24 @@ export interface ListPosition {
 /** A neighbor in a list: its address, which keeps `?list=`, and the song. */
 export interface ListStep {
   href: string;
-  song: Song;
+  song: Pick<Song, "id" | "slug" | "title" | "language">;
 }
 
 /**
  * Locates a song in a list, as the addresses around it. Null when the song is
  * not in the list, which leaves the page without list navigation, not an error.
  */
-export function listPosition(list: SongList, ref: string): ListPosition | null {
+export function listPosition(
+  list: { id: string; name: string; songs?: ListStep["song"][] | undefined },
+  ref: string,
+): ListPosition | null {
   // `songs` carries `omitempty` on the Go side, so an empty list arrives with
   // the key absent rather than as [].
   const songs = list.songs ?? [];
   const index = songs.findIndex((song) => songMatchesRef(song, ref));
   if (index < 0) return null;
 
-  const step = (song: Song | undefined): ListStep | undefined =>
+  const step = (song: ListStep["song"] | undefined): ListStep | undefined =>
     song ? { href: songHref(song, list.id), song } : undefined;
 
   return {

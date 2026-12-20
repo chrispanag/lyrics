@@ -22,6 +22,7 @@ export default async function Privacy() {
         <p>{copy.preferences}</p>
         <h2 className={`${titleFace} text-2xl`}>{copy.offline}</h2>
         <p>{copy.sync}</p>
+        <p>{copy.personalNotes}</p>
         <h2 className={`${titleFace} text-2xl`}>{copy.accounts}</h2>
         <p>{copy.profile}</p>
         <p>{copy.lists}</p>

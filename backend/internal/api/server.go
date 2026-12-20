@@ -115,6 +115,10 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/me/avatar", httpx.Handler(s.handleUploadAvatar))
 				r.Delete("/me/avatar", httpx.Handler(s.handleDeleteAvatar))
 
+				r.Get("/users/{owner}/notes", httpx.Handler(s.handlePersonalNotes))
+				r.Put("/users/{owner}/notes/{id}", httpx.Handler(s.handlePersonalNotes))
+				r.Delete("/users/{owner}/notes/{id}", httpx.Handler(s.handlePersonalNotes))
+
 				r.Get("/lists", httpx.Handler(s.handleListLists))
 				r.Post("/lists", httpx.Handler(s.handleCreateList))
 				// Copying reads someone else's list and writes the caller's own,

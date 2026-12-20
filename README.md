@@ -28,6 +28,19 @@ and `articles.en.tsx` and stay on the server.
 
 ---
 
+## Personal notes
+
+Signed-in readers can add a private note to a song. **Lists → My notes** is a
+permanent view of those songs, separate from ordinary lists and popularity
+counts. The API checks that `{owner}` matches the verified account on every
+request, including retries of offline changes.
+
+After the first online sync, the browser keeps notes and song titles for offline
+use. On HTTPS or localhost a service worker also makes the notes reader available
+on a cold start. Songs in ordinary synced lists also include lyrics.
+Changes sync on reconnect or the next signed-in visit. The last write received
+by the server wins if the same song was edited on two devices.
+
 ## Quick start
 
 ```bash
@@ -484,8 +497,7 @@ After your first verified sign-in on each device, Songfolio syncs your
 public and private lists and their lyrics in the background. Allow the first
 sync to finish while connected. Installed apps can have separate storage
 from ordinary tabs. Open or reload Songfolio offline to read the last
-complete copy and search list names, titles, credits and lyrics. Edits,
-video and the rest of the catalog require a connection.
+complete copy and search list names, titles, credits and lyrics. You can edit personal notes offline. List changes, video and the rest of the catalog require a connection.
 
 The online app refreshes on sign-in, successful mutations and reconnect.
 Returning to a visible tab refreshes a copy older than a minute. A sync
@@ -623,6 +635,9 @@ POST   /auth/verify-email                ┘ (no body; reads the step-up grant)
 PATCH  /me                               ┐
 POST   /me/avatar        (image bytes)   │
 DELETE /me/avatar        (no body)       │
+GET    /users/{owner}/notes              │ personal notes with song titles and slugs
+PUT    /users/{owner}/notes/{id}         │ { "body": "…" } up to 12,000 characters
+DELETE /users/{owner}/notes/{id}         │
 GET    /lists                            │ signed in, address verified
 POST   /lists                            │
 PATCH  /lists/{id}                       │

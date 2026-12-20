@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 
+import { PersonalNotesProvider } from "@/api/PersonalNotesProvider";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { Locale } from "@/i18n/messages";
 import { stubAuth, testQueryClient } from "./providers";
@@ -40,7 +41,9 @@ export function TestProviders({
       <TestRouter entries={Array.isArray(route) ? route : [route]}>
         <LocaleProvider locale={locale}>
           <AuthContext value={authValue}>
-            <UserContext value={authValue.user}>{children}</UserContext>
+            <UserContext value={authValue.user}>
+              <PersonalNotesProvider>{children}</PersonalNotesProvider>
+            </UserContext>
           </AuthContext>
         </LocaleProvider>
       </TestRouter>

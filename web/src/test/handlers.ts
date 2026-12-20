@@ -188,6 +188,7 @@ export function notFound(message: string) {
 
 /** Default handlers. Individual tests override these with server.use(). */
 export const handlers = [
+  http.get(`${API}/api/v1/users/:owner/notes`, () => HttpResponse.json([])),
   http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list([makeSong()]))),
   http.get(`${API}/api/v1/songs/:id`, () => HttpResponse.json(makeSong())),
   http.get(`${API}/api/v1/release-years`, () => HttpResponse.json(list([]))),
