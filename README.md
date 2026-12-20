@@ -437,6 +437,52 @@ Two behaviors here are easy to break and are pinned by tests:
 
 ---
 
+## Installing Songfolio
+
+Open **Profile → Install Songfolio** as a guest or signed-in reader. Profile
+uses the browser prompt when available and loads instructions on demand if
+the browser already fired the event or does not provide it. Standalone
+windows hide the action. An ordinary browser tab may still show it if the
+browser does not report an existing installation. Reading requires a connection.
+
+### Production checks
+
+From `web/`, run `pnpm build && pnpm benchmark` with Playwright Chromium
+installed. Leave ports 4197 and 4198 free and `NEXT_PUBLIC_API_BASE_URL` unset.
+The benchmark serves a fixed guest catalog, discards a warm-up and reports
+medians over five fresh contexts. Set `SAMPLES=11` for a longer comparison.
+Each context loads Browse twice, searches, then opens a song. JS and CSS
+are decoded resource bytes. Search includes debounce. Interaction is the
+longest observed event duration during that short flow, a lab proxy for INP.
+Compare the same machine and browser. CI checks the payload and API budgets
+and uses wider timing limits for shared runners. Pull requests also run the
+same benchmark on the base commit to account for platform differences in
+layout shift. The median must stay below 0.003 and within 0.0002 of the base.
+
+Before releasing, install from Safari on iPhone and Chrome on Android.
+Check the icon, splash, status bar and safe areas in both themes. Sign in
+inside the app, quit and relaunch, then verify the session, a list, a song
+deep link and the return from YouTube. Browser tests simulate standalone
+display and do not exercise the operating system's installation flow.
+
+### Future offline reading
+
+Keep server rendering for online visits. Add an offline entry point with
+versioned assets when offline reading ships. Avoid caching dynamic HTML,
+React Server Component responses, authenticated requests or mutations.
+Keep persistence behind the query functions in `web/src/api/hooks.ts`.
+
+For IndexedDB v1, key public song details by immutable song ID and index
+by slug. Store the complete detail payload, `updated_at` and fetch time.
+A summary from Browse omits lyrics and must never replace a detail.
+Revalidate saved details on reconnect, handle deletions explicitly and
+check whether credit or recording edits also advance the song timestamp
+before relying on it for incremental sync. Keep private lists online until
+they have account-scoped storage, with logout and account switches clearing
+it alongside the query cache in `AuthProvider`. Keep edits online until
+conflict handling is defined. Phase one opens no database and registers
+no service worker.
+
 ## Roles
 
 | | Guest | User | Contributor | Admin |

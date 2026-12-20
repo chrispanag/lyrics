@@ -197,13 +197,32 @@ jobs:
         working-directory: web
         run: pnpm run test:stories
 
-      # No `next build` here: the Web image job runs the same build inside the
-      # Dockerfile, which is the one that ships.
+      # Font metrics and layout shifts vary across runners. Exercise both
+      # builds in the same Chromium with the same catalog fixture.
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: performance-base
+          persist-credentials: false
 
-  # Each image is built but not pushed: this proves the Dockerfiles still work,
-  # which a `go build` alone does not, and the web image's build is the only
-  # `next build` CI runs. One job per image, so
-  # each is gated once and a green check names the image it actually built.
+      - name: Measure base catalog
+        if: github.event_name == 'pull_request'
+        working-directory: performance-base/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          cp ../../web/scripts/{benchmark-server,playwright.config,pwa}.mjs scripts/
+          WRITE_BASELINE="$RUNNER_TEMP/catalog.json" pnpm exec playwright test --config scripts/playwright.config.mjs -g 'production catalog'
+          echo "CATALOG_BASELINE=$RUNNER_TEMP/catalog.json" >> "$GITHUB_ENV"
+
+      - name: Production performance and installation
+        working-directory: web
+        run: |
+          pnpm run build
+          pnpm run benchmark
+
+  # Each image is built but not pushed, with a separate check per Dockerfile.
   docker-api:
     name: API image
     needs: changes

@@ -56,6 +56,7 @@ describe("ProfilePage", () => {
       "/register",
     );
     expect(screen.getByRole("group", { name: "Appearance" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Install Songfolio" })).toBeVisible();
   });
 
   // Until the restore settles, `user` may be null for someone who is signed in.
@@ -67,6 +68,7 @@ describe("ProfilePage", () => {
 
   it("applies the chosen theme at once and remembers it for the next load", async () => {
     renderWithProviders(<ProfilePage />, { user: makeUser() });
+    expect(screen.getByRole("button", { name: "Install Songfolio" })).toBeVisible();
 
     await userEvent.click(screen.getByRole("radio", { name: "Dark" }));
 

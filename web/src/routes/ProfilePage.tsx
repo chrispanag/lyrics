@@ -17,6 +17,7 @@ import { errorDetails, errorMessage } from "@/api/client";
 import { useRemoveAvatar, useUpdateProfile, useUploadAvatar } from "@/api/hooks";
 import { useAuth } from "@/auth/useAuth";
 import { Avatar } from "@/components/Avatar";
+import { InstallApp } from "@/components/InstallApp";
 import { Button, ErrorMessage, Field, Input, Sheet } from "@/components/ui";
 import { ButtonLink } from "@/components/ButtonLink";
 import { buttonClasses, segmentClasses, segmentedTrack } from "@/components/buttonStyles";
@@ -103,6 +104,7 @@ export function ProfilePage() {
         </div>
 
         <ThemeToggle theme={theme} onChange={selectTheme} className="mt-10" />
+        <InstallApp />
       </ProfileColumn>
     );
   }
@@ -306,6 +308,7 @@ export function ProfilePage() {
       </div>
 
       <ThemeToggle theme={theme} onChange={selectTheme} className="mt-8" />
+      <InstallApp />
 
       <Button variant="ghost" className="mt-8 w-full" onClick={() => void logout()}>
         <LogOut aria-hidden className="size-4" />
