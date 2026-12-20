@@ -1,8 +1,5 @@
 import { createContext, useContext } from "react";
 
-/** The slug we navigated directly from, if the last page was a song. */
-export const PreviousSongSlug = createContext<string | null>(null);
-
 /**
  * Whether a song is open beside the pane, which then names neither the tab nor
  * the page: the song does. Defaults to none, so a pane with no `ReaderSplit`

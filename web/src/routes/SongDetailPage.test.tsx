@@ -11,7 +11,7 @@ import { setTokenProvider } from "@/api/client";
 import { keys } from "@/api/hooks";
 import { returnDestination } from "@/auth/returnTo";
 import { BackButton } from "@/components/BackButton";
-import { ReaderSplit } from "@/components/ReaderSplit";
+import SongsLayout from "@/app/(shell)/(reader)/songs/layout";
 import { RouteParams, useRouter, useSearchParams } from "@/lib/navigation";
 import { deferred } from "@/test/deferred";
 import {
@@ -435,9 +435,9 @@ describe("SongDetailPage", () => {
       ),
     );
     renderWithProviders(
-      <ReaderSplit catalog={null}>
+      <SongsLayout>
         <SongDetailPage />
-      </ReaderSplit>,
+      </SongsLayout>,
       { route: "/songs/song-1" },
     );
 

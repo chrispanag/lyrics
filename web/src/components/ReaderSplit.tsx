@@ -1,7 +1,6 @@
 "use client";
 
 import { useCommon } from "@/i18n/common";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   type ComponentPropsWithoutRef,
   type ReactNode,
@@ -11,16 +10,14 @@ import {
   useState,
 } from "react";
 
-import { keys } from "@/api/hooks";
 import { sheetChrome, sheetFrame } from "@/components/cardStyles";
 import { contentWidth } from "@/components/Page";
 import { PageTitle } from "@/components/PageTitle";
 import { catalogView, isCatalogHome } from "@/lib/browse";
-import { PreviousSongSlug, SongOpenContext, useSongOpen } from "@/lib/catalogPane";
+import { SongOpenContext, useSongOpen } from "@/lib/catalogPane";
 import { cn } from "@/lib/cn";
 import { songRefFromPath } from "@/lib/listContext";
 import { usePathname, useSearchParams } from "@/lib/navigation";
-import type { Song } from "@/lib/types";
 
 /**
  * The catalog, or a list, on the left and the lyrics on the right, once the
@@ -65,20 +62,7 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
   const t = useCommon();
 
   const pathname = usePathname();
-  const songRef = songRefFromPath(pathname);
-  const onSong = songRef !== null;
-
-  // The reader stays mounted across song pages. A song opened by ID still
-  // needs its slug for comparison with the next page's related links.
-  const client = useQueryClient();
-  const [currentRef, setCurrentRef] = useState(songRef);
-  const [previousSlug, setPreviousSlug] = useState<string | null>(null);
-  if (currentRef !== songRef) {
-    const previous = currentRef && client.getQueryData<Song>(keys.song(currentRef));
-    setPreviousSlug(previous ? previous.slug : currentRef);
-    setCurrentRef(songRef);
-  }
-
+  const onSong = songRefFromPath(pathname) !== null;
   const frame = useRef<HTMLDivElement>(null);
   // A direct song link starts without a catalog on both server and client.
   // Mount it only if the column is wide enough or the reader opens it.
@@ -122,7 +106,7 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
         home ? "@3xl/app:order-last" : !onSong && "@max-3xl/app:hidden",
       )}
     >
-      <PreviousSongSlug value={previousSlug}>{children}</PreviousSongSlug>
+      {children}
     </div>
   );
 
