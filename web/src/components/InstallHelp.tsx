@@ -2,7 +2,8 @@ export default function InstallHelp() {
   return (
     <div className="space-y-4 text-sm">
       <p>
-        Open Songfolio from your home screen or desktop. You’ll still need an internet connection.
+        Open Songfolio from your home screen or desktop. Your lists sync automatically for offline
+        reading when you sign in.
       </p>
       <p>
         <strong>iPhone or iPad</strong>

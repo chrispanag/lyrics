@@ -221,6 +221,7 @@ jobs:
         run: |
           pnpm run build
           pnpm run benchmark
+          WITH_WORKER=1 pnpm run benchmark -g 'production catalog'
 
   # Each image is built but not pushed, with a separate check per Dockerfile.
   docker-api:

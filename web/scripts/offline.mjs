@@ -1,0 +1,154 @@
+import { test, expect } from "@playwright/test";
+
+// Use the real reader, sync module and IndexedDB with a local account fixture.
+// The provider's verified-session gate is tested separately in AuthProvider.test.
+async function signedIn(page) {
+  await page.goto("/offline.html");
+  await page.evaluate(async () => {
+    localStorage.setItem("lyrics:session", "");
+    localStorage.setItem(
+      "lyrics:last-user",
+      JSON.stringify({ id: "reader", email_verified_at: "2025-01-01" }),
+    );
+    const { watchLists, savedLists } = await import("/list-cache.js");
+    const client = {
+      getMutationCache: () => ({
+        subscribe(callback) {
+          window.mutated = () => callback({ type: "updated", action: { type: "success" } });
+          return () => {};
+        },
+      }),
+    };
+    window.snapshot = () => savedLists("reader");
+    window.reads = [];
+    watchLists(
+      "reader",
+      client,
+      async (path, options) => {
+        window.reads.push(path);
+        const response = await fetch(path, options);
+        if (!response.ok) throw new Error("Offline");
+        return response.json();
+      },
+      new AbortController().signal,
+    );
+  });
+  await expect
+    .poll(() => page.evaluate(async () => (await window.snapshot())?.lists.length))
+    .toBe(2);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+}
+
+test("automatic private lists and lyrics survive an offline cold launch", async ({
+  page,
+  context,
+}) => {
+  await signedIn(page);
+  expect(
+    await page.evaluate(async () => {
+      const names = await caches.keys();
+      const cache = await caches.open(names.find((name) => name.startsWith("songfolio-reader-")));
+      return (await cache.keys()).map((req) => new URL(req.url).pathname).sort();
+    }),
+  ).toEqual(["/list-cache.js", "/offline.css", "/offline.html", "/offline.js"]);
+  await page.close();
+  await context.setOffline(true);
+  const reader = await context.newPage();
+  await reader.goto("/");
+  await expect(reader.getByText(/You’re offline/)).toBeVisible();
+  await expect(reader.getByRole("link", { name: /Second list/ })).toBeVisible();
+  await reader.getByRole("link", { name: /Set list/ }).click();
+  await reader.getByRole("link", { name: /Melody/ }).click();
+  await expect(reader.getByRole("article")).toContainText("First line");
+  await reader.getByRole("link", { name: /Next/ }).click();
+  await expect(reader.getByRole("heading", { name: "Τραγούδι 1" })).toBeVisible();
+  await reader.getByRole("link", { name: "Lists", exact: true }).click();
+  await reader.getByRole("searchbox").fill("ΤΡΑΓΟΥΔΙ");
+  await expect(reader.getByRole("link", { name: /Τραγούδι/ })).toBeVisible();
+  await reader.getByRole("searchbox").fill("second LINE");
+  await expect(reader.getByRole("link", { name: /Melody/ })).toBeVisible();
+  await reader.goto("/songs/song-1");
+  await expect(reader.getByRole("article")).toContainText("Second line");
+  await context.setOffline(false);
+  await reader.goto("/");
+  await expect(reader.getByRole("link", { name: "Melody" }).first()).toBeVisible();
+});
+
+test("changes refresh automatically, reuse unchanged lyrics and drop deleted lists", async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.route("**/api/v1/lists", (route) =>
+    route.fulfill({ json: { data: [{ id: "sample", owner_id: "reader", item_count: 1 }] } }),
+  );
+  await page.route("**/api/v1/lists/sample", (route) =>
+    route.fulfill({
+      json: {
+        id: "sample",
+        name: "Renamed",
+        owner_id: "reader",
+        item_count: 1,
+        songs: [{ id: "2", updated_at: "2025-01-01T00:00:00Z" }],
+      },
+    }),
+  );
+  await page.evaluate(() => {
+    window.reads = [];
+    window.mutated();
+  });
+  await expect
+    .poll(() => page.evaluate(async () => (await window.snapshot()).lists.length))
+    .toBe(1);
+  const state = await page.evaluate(async () => ({
+    snapshot: await window.snapshot(),
+    reads: window.reads,
+  }));
+  expect(state.snapshot.lists).toEqual([{ id: "sample", name: "Renamed", ids: ["2"] }]);
+  expect(state.snapshot.songs).toHaveLength(1);
+  expect(state.reads).toEqual(["/api/v1/lists", "/api/v1/lists/sample"]);
+});
+
+test("an interrupted sync preserves the previous complete snapshot", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/v1/lists/sample", (route) => route.fulfill({ status: 503 }));
+  const failed = page.waitForResponse((response) => response.status() === 503);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await failed;
+  await expect
+    .poll(() => page.evaluate(async () => (await window.snapshot()).songs.length))
+    .toBe(2);
+});
+
+test("another account or sign-out immediately hides private lyrics in open tabs", async ({
+  page,
+  context,
+}) => {
+  await signedIn(page);
+  await context.setOffline(true);
+  const reader = await context.newPage();
+  await reader.goto("/songs/song-1");
+  await expect(reader.getByRole("article")).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem("lyrics:session"));
+  await expect(reader.getByRole("article")).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "lyrics:last-user",
+      JSON.stringify({ id: "another", email_verified_at: "yes" }),
+    );
+    localStorage.setItem("lyrics:session", "");
+  });
+  await reader.reload();
+  await expect(reader.getByText(/Connect and sign in/)).toBeVisible();
+  await expect(reader.getByText(/First line/)).toHaveCount(0);
+});
+
+test("guests see no offline controls and start no worker", async ({ page }) => {
+  for (const path of ["/profile", "/songs/song-1"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(page.getByText(/Save song offline|Offline library/)).toHaveCount(0);
+  }
+  expect(
+    await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length),
+  ).toBe(0);
+});

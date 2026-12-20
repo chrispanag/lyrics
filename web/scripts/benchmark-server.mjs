@@ -44,13 +44,39 @@ const server = createServer((req, res) => {
     req.pipe(upstream);
     return;
   }
+  if (pathname === "/api/v1/lists") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        data: [
+          { id: "sample", owner_id: "reader", item_count: 2 },
+          { id: "other", name: "Second list", owner_id: "reader", item_count: 0 },
+        ],
+      }),
+    );
+    return;
+  }
+  if (pathname === "/api/v1/lists/sample") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        id: "sample",
+        name: "Set list",
+        is_public: false,
+        owner_id: "reader",
+        item_count: 2,
+        songs: songs.slice(0, 2).map(({ lyrics: _lyrics, ...summary }) => summary),
+      }),
+    );
+    return;
+  }
   const data =
     pathname === "/api/v1/songs" ? (searchParams.has("q") ? songs.slice(0, 1) : songs) : [];
   res.setHeader("Content-Type", "application/json");
   res.end(
     JSON.stringify(
-      pathname === "/api/v1/songs/song-1"
-        ? songs[0]
+      /^\/api\/v1\/songs\/(?:song-)?[12]$/.test(pathname)
+        ? songs[Number(pathname.at(-1)) - 1]
         : { data, meta: { total: data.length, limit: 20, offset: 0 } },
     ),
   );

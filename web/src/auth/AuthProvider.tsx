@@ -18,7 +18,13 @@ import {
   namedError,
   type AuthContextValue,
 } from "./context";
-import { OTP_LOGIN_CONFIG_ID, getAccessToken, markSession, sessionClient } from "./session";
+import {
+  OTP_LOGIN_CONFIG_ID,
+  getAccessToken,
+  markSession,
+  mayHaveSession,
+  sessionClient,
+} from "./session";
 import { SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
 import type { User } from "@/lib/types";
 
@@ -34,30 +40,6 @@ const EMAIL_VERIFY_SCOPE = "email:verify";
  * CLAUDE.md, "Password reset".
  */
 const PASSWORD_WRITE_SCOPE = "prld:pwd:write";
-
-/**
- * Turns a failed compliancy check into a sentence. Criteria are configured per
- * application, so unknown ones get a generic phrasing.
- */
-function describeCompliancy(result: { criteria: string; expected: number }): string {
-  const { criteria, expected } = result;
-  switch (criteria) {
-    case "min_length":
-      return `Use at least ${expected} characters.`;
-    case "max_length":
-      return `Use at most ${expected} characters.`;
-    case "min_uppercase":
-      return `Include at least ${expected} uppercase letter${expected === 1 ? "" : "s"}.`;
-    case "min_lowercase":
-      return `Include at least ${expected} lowercase letter${expected === 1 ? "" : "s"}.`;
-    case "min_digits":
-      return `Include at least ${expected} number${expected === 1 ? "" : "s"}.`;
-    case "min_symbols":
-      return `Include at least ${expected} symbol${expected === 1 ? "" : "s"}.`;
-    default:
-      return `Does not meet the ${criteria.replace(/_/g, " ")} requirement.`;
-  }
-}
 
 /**
  * Drives the Prelude session and exposes the local user. The session client
@@ -103,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // here. This handler needs React state, and no 401 can arrive before effects.
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      storeUser(null);
       setUser(null);
       // Same cleanup as `logout`: otherwise the next user sees the last one's
       // cached lists while refetching.
@@ -140,12 +123,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfile]);
 
-  // One effect, not a write per call site: a forgotten site would remember an
-  // account that has signed out. The first commit's guest erases the snapshot
-  // the layout effect has just read, and the next commit writes it back.
+  // Initial guest rendering must not clear the previous account before
+  // session restoration. Never sync from the speculative stored profile.
   useEffect(() => {
-    storeUser(user);
-  }, [user]);
+    // A transient token or profile failure leaves the session hint intact.
+    // Keep the offline copy without granting access to the online app.
+    if (!loading && (user || !mayHaveSession())) storeUser(user);
+  }, [loading, user]);
+
+  const owner = !loading && user?.email_verified_at && user.id;
+  useEffect(() => {
+    if (!owner || !navigator.serviceWorker) return;
+    const controller = new AbortController();
+    void import("../../public/list-cache.js")
+      .then(({ watchLists }) => watchLists(owner, queryClient, apiFetch, controller.signal))
+      .catch(() => {}); // Offline support must not block an online session.
+    return () => controller.abort();
+  }, [owner, queryClient]);
 
   // Everything after Prelude mints a session, whichever credential opened it
   // (password reset's code included); skipping a step leaves it half signed in.
@@ -157,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const profile = await loadProfile();
     setUser(profile);
+    if (!profile) storeUser(null);
     // Cached responses were fetched as a guest and may now differ.
     await queryClient.invalidateQueries();
   }, [loadProfile, queryClient]);
@@ -414,6 +409,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const validatePassword = useCallback(async (password: string) => {
     try {
       const result = await (await sessionClient()).validatePassword(password);
+      const { describeCompliancy } = await import("./sdk");
       const messages = (result?.results ?? []).filter((r) => !r.valid).map(describeCompliancy);
       return { valid: result?.valid ?? true, messages };
     } catch {

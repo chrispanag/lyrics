@@ -47,7 +47,7 @@ export function markSession(open: boolean): void {
   }
 }
 
-function mayHaveSession(): boolean {
+export function mayHaveSession(): boolean {
   if (unstoredSession) return true;
   try {
     return localStorage.getItem(SESSION_HINT) !== null;
@@ -58,13 +58,13 @@ function mayHaveSession(): boolean {
 }
 
 // Sessions opened before the hint existed left only the profile snapshot.
-// Read at import, before `AuthProvider`'s first commit erases it. Presence,
+// Read at import, before the provider checks the session. Presence,
 // not a valid profile: an older release's shape still means a session.
 if (typeof window !== "undefined" && hasStoredUser()) markSession(true);
 
 let client: Promise<PrldSessionClient> | undefined;
 
-const loadSdk = () => import("@prelude.so/js-sdk/session");
+const loadSdk = () => import("./sdk");
 
 // Overlap session restoration with hydration. Guests who only browse never
 // need the SDK or its embedded WASM core.
@@ -124,6 +124,7 @@ export async function getAccessToken(forceRefresh?: boolean): Promise<string | n
       await sdk.invalidateCache();
     }
     const { user: session } = await sdk.refresh();
+    if (!session) markSession(false);
     return session?.accessToken ?? null;
   } catch (error) {
     // No session, or the refresh token has been revoked. Only the session

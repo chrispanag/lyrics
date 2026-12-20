@@ -5,7 +5,18 @@ import { readFile, writeFile } from "node:fs/promises";
 test("production catalog performance", async ({ browser, baseURL }) => {
   const samples = [];
   for (let i = 0; i <= Number(process.env.SAMPLES ?? 5); i++) {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    if (process.env.WITH_WORKER === "1") {
+      const page = await context.newPage();
+      await page.goto(new URL("/offline.html", baseURL).href);
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+      });
+      await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+      await page.close();
+    }
+    const page = await context.newPage();
     page.setDefaultTimeout(5000);
     await page.addInitScript(() => {
       window.metrics = { lcp: 0, cls: 0, interaction: 0 };
@@ -60,7 +71,7 @@ test("production catalog performance", async ({ browser, baseURL }) => {
     sample.song = (await now()) - start;
     await page.waitForTimeout(150);
     sample.interaction = await page.evaluate(() => window.metrics.interaction);
-    await page.close();
+    await context.close();
     if (i) samples.push(sample);
   }
   const median = Object.fromEntries(
