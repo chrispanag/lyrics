@@ -1,11 +1,15 @@
+import { useContext } from "react";
+
 import { useMessages } from "@/i18n/client";
+import { PreviousSongSlug } from "@/lib/catalogPane";
 import { songHref } from "@/lib/listContext";
 import { Link } from "@/lib/navigation";
 import type { RelatedSong } from "@/lib/types";
 
 export function RelatedSongs({ songs }: { songs: RelatedSong[] }) {
   const t = useMessages();
-  const links = songs.slice(0, 3);
+  const previousSlug = useContext(PreviousSongSlug);
+  const links = songs.filter((song) => song.slug !== previousSlug).slice(0, 3);
   if (!links.length) return null;
   return (
     <section aria-labelledby="related-songs" className="mt-auto pt-12 pb-4 text-fg-muted">

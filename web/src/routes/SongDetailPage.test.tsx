@@ -11,6 +11,7 @@ import { setTokenProvider } from "@/api/client";
 import { keys } from "@/api/hooks";
 import { returnDestination } from "@/auth/returnTo";
 import { BackButton } from "@/components/BackButton";
+import { ReaderSplit } from "@/components/ReaderSplit";
 import { RouteParams, useRouter, useSearchParams } from "@/lib/navigation";
 import { deferred } from "@/test/deferred";
 import {
@@ -409,6 +410,48 @@ describe("SongDetailPage", () => {
     expect(section.getByRole("link", { name: "One" })).toHaveAttribute("href", "/songs/one");
     expect(section.getByRole("link", { name: "Two" })).toHaveAttribute("href", "/songs/two");
   });
+  it("skips only the song just left and fills the three links in rank order", async () => {
+    const user = userEvent.setup();
+    const related = (slug: string) => ({
+      slug,
+      title: slug,
+      match: "genre" as const,
+      name: "Folk",
+      language: "en",
+      release_year: null,
+    });
+    const songs = [
+      makeSong({ slug: "one", related: [related("two")] }),
+      makeSong({
+        id: "song-2",
+        slug: "two",
+        related: ["three", "one", "four", "five"].map(related),
+      }),
+      makeSong({ id: "song-3", slug: "three", related: ["two", "one"].map(related) }),
+    ];
+    server.use(
+      http.get(`${API}/api/v1/songs/:id`, ({ params }) =>
+        HttpResponse.json(songs.find((song) => songMatchesRef(song, String(params.id)))),
+      ),
+    );
+    renderWithProviders(
+      <ReaderSplit catalog={null}>
+        <SongDetailPage />
+      </ReaderSplit>,
+      { route: "/songs/song-1" },
+    );
+
+    await user.click(await screen.findByRole("link", { name: "two" }));
+    await screen.findByRole("link", { name: "three" });
+    const links = () =>
+      within(screen.getByRole("region", { name: "Related songs" })).getAllByRole("link");
+    expect(links().map((link) => link.textContent)).toEqual(["three", "four", "five"]);
+
+    await user.click(screen.getByRole("link", { name: "three" }));
+    await screen.findByRole("link", { name: "one" });
+    expect(links().map((link) => link.textContent)).toEqual(["one"]);
+  });
+
   it("keeps only the first three related songs in ranking order", async () => {
     const a = {
       title: "One",
