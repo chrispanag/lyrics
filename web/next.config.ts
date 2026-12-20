@@ -28,7 +28,7 @@ const nextConfig: NextConfig = {
       // public/ is served `max-age=0`; these rarely change and can be a day stale.
       {
         source:
-          "/:file(favicon.ico|favicon.svg|apple-touch-icon.png|og-card.png|manifest.json|llms.txt)",
+          "/:file(favicon.ico|favicon.svg|apple-touch-icon.png|icon-192.png|icon-512.png|icon-512-maskable.png|og-card.png|manifest.json|llms.txt)",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
       },
     ];
