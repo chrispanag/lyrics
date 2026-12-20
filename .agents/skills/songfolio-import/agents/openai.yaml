@@ -1,0 +1,4 @@
+interface:
+  display_name: "Songfolio Import"
+  short_description: "Review artists and import verified Rebetiko batches"
+  default_prompt: "Use $songfolio-import to review the next artist against Songfolio and stage a duplicate-checked batch."
