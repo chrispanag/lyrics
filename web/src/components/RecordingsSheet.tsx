@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import { PersonLinks } from "@/components/PersonLinks";
 import { Sheet } from "@/components/ui";
 import { WatchOnYouTube } from "@/components/WatchOnYouTube";
@@ -5,16 +6,18 @@ import type { Recording } from "@/lib/types";
 
 /**
  * The mark a recording carries when it is the first, in the sheet and on a song
- * with only one. The brand ramp stops at 900, so no `brand-950` here. English
- * even inside the song's `lang`, where the lone recording places it.
+ * with only one. The brand ramp stops at 900, so no `brand-950` here. It keeps the
+ * interface language even inside the song’s own language block.
  */
 export function FirstRecordingBadge() {
+  const t = useMessages();
+
   return (
     <span
-      lang="en"
+      lang={t.locale}
       className="rounded-full bg-accent-subtle px-2 py-0.5 text-xs font-medium text-fg-accent-subtle"
     >
-      First recording
+      {t.firstRecording}
     </span>
   );
 }
@@ -41,6 +44,8 @@ export function RecordingList({
   language: string;
   onNavigate?: (() => void) | undefined;
 }) {
+  const t = useMessages();
+
   return (
     <ul className="divide-y divide-line">
       {recordings.map((recording) => {
@@ -60,7 +65,9 @@ export function RecordingList({
                 ) : (
                   // Falls back to the label, then the year: never a blank line.
                   <p className="font-medium">
-                    {recording.label ?? recording.release_year ?? "Recording"}
+                    {recording.label ?? recording.release_year ?? (
+                      <span lang={t.locale}>{t.recording}</span>
+                    )}
                   </p>
                 )}
                 {recording.label && hasPerformers && (
@@ -104,8 +111,10 @@ export function RecordingsSheet({
   open: boolean;
   onClose: () => void;
 }) {
+  const t = useMessages();
+
   return (
-    <Sheet open={open} onClose={onClose} title="Recordings">
+    <Sheet open={open} onClose={onClose} title={t.recordings}>
       <RecordingList recordings={recordings} language={language} onNavigate={onClose} />
     </Sheet>
   );

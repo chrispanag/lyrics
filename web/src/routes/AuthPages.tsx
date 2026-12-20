@@ -1,5 +1,10 @@
 "use client";
 
+import { describeCompliancy, type PasswordRule } from "@/auth/passwordRules";
+import { useFeedback } from "@/i18n/useFeedback";
+import { Languages } from "lucide-react";
+import { messages, type Messages } from "@/i18n/messages";
+import { useMessages, useChangeLocale } from "@/i18n/client";
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
 
 import { errorDetails, errorMessage } from "@/api/client";
@@ -25,6 +30,9 @@ function AuthShell({
   subtitle: string;
   children: React.ReactNode;
 }) {
+  const t = useMessages();
+  const change = useChangeLocale();
+  const other = t.locale === "el" ? "en" : "el";
   return (
     <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10">
       {/* Titled per step, so a reset's steps (state, not routes) differ in history. */}
@@ -35,6 +43,18 @@ function AuthShell({
         <p className="mt-1 text-sm text-fg-muted">{subtitle}</p>
       </div>
       {children}
+      <button
+        type="button"
+        className={linkClasses(
+          "muted",
+          "mt-4 inline-flex min-h-11 items-center gap-2 mx-auto text-sm",
+        )}
+        lang={other}
+        onClick={() => change(other)}
+      >
+        <Languages aria-hidden className="size-4" />
+        {messages[other].nativeName}
+      </button>
     </div>
   );
 }
@@ -48,12 +68,14 @@ function AuthFooter({ children }: { children: React.ReactNode }) {
 }
 
 export function LoginPage() {
+  const t = useMessages();
+
   const { user, loading, login } = useAuth();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedback("");
   const [submitting, setSubmitting] = useState(false);
 
   // Wherever they were headed before being asked to sign in.
@@ -65,7 +87,7 @@ export function LoginPage() {
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
+    setError(null);
     setSubmitting(true);
 
     try {
@@ -73,18 +95,18 @@ export function LoginPage() {
       router.replace(destination);
     } catch (caught) {
       // Credential errors are not distinguished, so registered emails don't leak.
-      setError(errorMessage(caught, "That email and password combination was not recognized."));
+      setError((t) => errorMessage(t, caught, t.invalidLogin));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to manage your lists">
+    <AuthShell title={t.welcome} subtitle={t.signInToManage}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && <ErrorMessage>{error}</ErrorMessage>}
 
-        <Field label="Email" htmlFor="email">
+        <Field label={t.email} htmlFor="email">
           <Input
             id="email"
             type="email"
@@ -97,7 +119,7 @@ export function LoginPage() {
           />
         </Field>
 
-        <Field label="Password" htmlFor="password">
+        <Field label={t.password} htmlFor="password">
           <Input
             id="password"
             type="password"
@@ -109,26 +131,26 @@ export function LoginPage() {
         </Field>
 
         <Button type="submit" size="lg" className="w-full" loading={submitting}>
-          Sign in
+          {t.signIn}
         </Button>
       </form>
 
       <p className="mt-4 text-center text-sm">
         <Link href="/forgot-password" className={linkClasses("quiet")}>
-          Forgot your password?
+          {t.forgotPassword}
         </Link>
       </p>
 
       <AuthFooter>
         <p>
-          No account?{" "}
+          {t.noAccount}{" "}
           <Link href="/register" className={linkClasses("accent")}>
-            Create one
+            {t.createOne}
           </Link>
         </p>
         <p>
           <Link href="/" className={linkClasses("quiet")}>
-            Continue as guest
+            {t.continueAsGuest}
           </Link>
         </p>
       </AuthFooter>
@@ -142,22 +164,23 @@ export function LoginPage() {
  */
 function usePasswordHints() {
   const { validatePassword } = useAuth();
-  const [hints, setHints] = useState<string[]>([]);
+  const t = useMessages();
+  const [hints, setHints] = useState<PasswordRule[]>([]);
   // The last verdict and its reasons together, to skip the repeat check submit's
   // blur causes; the password alone would skip it and show no reasons. Empty
   // verdicts are not remembered: validatePassword reports a failed fetch as one.
-  const judged = useRef<{ password: string; messages: string[] } | null>(null);
+  const judged = useRef<{ password: string; failures: PasswordRule[] } | null>(null);
 
   const check = async (password: string) => {
     if (!password) return;
     if (judged.current?.password === password) {
-      setHints(judged.current.messages);
+      setHints(judged.current.failures);
       return;
     }
 
-    const { messages } = await validatePassword(password);
-    judged.current = messages.length > 0 ? { password, messages } : null;
-    setHints(messages);
+    const { failures } = await validatePassword(password);
+    judged.current = failures.length > 0 ? { password, failures } : null;
+    setHints(failures);
   };
 
   // Clears hints for an abandoned password.
@@ -166,7 +189,7 @@ function usePasswordHints() {
     setHints([]);
   };
 
-  return { hints, check, clear };
+  return { hints: hints.map((rule) => describeCompliancy(t, rule)), check, clear };
 }
 
 /** The rules a typed password does not yet meet, in Prelude's own words. */
@@ -184,16 +207,6 @@ function PasswordHints({ hints }: { hints: string[] }) {
 
 /** How long the resend button rests, so a stuck user cannot mail-bomb themselves. */
 const RESEND_COOLDOWN_SECONDS = 30;
-
-/**
- * Sentences shared by several code forms. Deliberately per-screen wording stays
- * with its screen.
- */
-const CODE_RESENT_NOTICE = "A new code is on its way. Use the one in the most recent email.";
-const CODE_NOT_SENT = "We could not send a new code. Please try again shortly.";
-const CODE_UNSENDABLE = "We could not send a code just now. Try asking for another.";
-const PASSWORD_REJECTED = "That password does not meet the requirements.";
-const PASSWORD_UNSAVED = "That password could not be saved. Please try another.";
 
 /** The rest between one emailed code and the next, shared by every code screen. */
 function useResendCooldown() {
@@ -220,30 +233,34 @@ function ResendCodeLink({
   cooldown: number;
   onResend: () => void;
 }) {
+  const t = useMessages();
+
   return (
     <p>
-      No code yet?{" "}
+      {t.noCode}{" "}
       <button
         type="button"
         onClick={onResend}
         disabled={resending || cooldown > 0}
         className={linkClasses("accent")}
       >
-        {cooldown > 0 ? `Send another in ${cooldown}s` : "Send another"}
+        {cooldown > 0 ? t.resendIn(cooldown) : t.resend}
       </button>
     </p>
   );
 }
 
 export function RegisterPage() {
+  const t = useMessages();
+
   const { user, loading, register } = useAuth();
   const router = useRouter();
 
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useFeedback("");
+  const [fieldErrors, setFieldErrors] = useFeedback<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const passwordHints = usePasswordHints();
 
@@ -252,8 +269,8 @@ export function RegisterPage() {
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    setFieldErrors({});
+    setError(null);
+    setFieldErrors(null);
     setSubmitting(true);
 
     try {
@@ -261,19 +278,19 @@ export function RegisterPage() {
       // Straight to the code screen: the gate would send an unverified account there.
       router.replace("/verify-email");
     } catch (caught) {
-      setError(errorMessage(caught, "Your account could not be created. Please try again."));
-      setFieldErrors(errorDetails(caught));
+      setError((t) => errorMessage(t, caught, t.registrationFailed));
+      setFieldErrors((t) => errorDetails(t, caught));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <AuthShell title="Create an account" subtitle="Build and share your own song lists">
+    <AuthShell title={t.createAnAccount} subtitle={t.buildAndShare}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && <ErrorMessage>{error}</ErrorMessage>}
 
-        <Field label="Name" htmlFor="display-name" hint="Optional">
+        <Field label={t.name} htmlFor="display-name" hint={t.optional}>
           <Input
             id="display-name"
             autoComplete="name"
@@ -282,7 +299,7 @@ export function RegisterPage() {
           />
         </Field>
 
-        <Field label="Email" htmlFor="email" error={fieldErrors.email}>
+        <Field label={t.email} htmlFor="email" error={fieldErrors.email}>
           <Input
             id="email"
             type="email"
@@ -295,7 +312,7 @@ export function RegisterPage() {
           />
         </Field>
 
-        <Field label="Password" htmlFor="password" error={fieldErrors.password}>
+        <Field label={t.password} htmlFor="password" error={fieldErrors.password}>
           <Input
             id="password"
             type="password"
@@ -310,15 +327,15 @@ export function RegisterPage() {
         <PasswordHints hints={passwordHints.hints} />
 
         <Button type="submit" size="lg" className="w-full" loading={submitting}>
-          Create account
+          {t.createAccount}
         </Button>
       </form>
 
       <AuthFooter>
         <p>
-          Already have an account?{" "}
+          {t.alreadyMember}{" "}
           <Link href="/login" className={linkClasses("accent")}>
-            Sign in
+            {t.signIn}
           </Link>
         </p>
       </AuthFooter>
@@ -411,9 +428,11 @@ function NewPasswordField({
   onChange: (password: string) => void;
   onCheck: () => void;
 }) {
+  const t = useMessages();
+
   return (
     <>
-      <Field label="New password" htmlFor="new-password">
+      <Field label={t.newPassword} htmlFor="new-password">
         <Input
           id="new-password"
           type="password"
@@ -435,23 +454,16 @@ function NewPasswordField({
  * What to say when the code permitting a password write is refused. Naming a
  * wrong digit leaks nothing here; the reset's first code step must not use this.
  */
-function writeCodeMessage(caught: unknown): string {
-  return isBadCode(caught)
-    ? "That code is not correct. Check it and try again."
-    : "That code could not be checked. Ask for another and try again.";
+function writeCodeMessage(t: Messages, caught: unknown): string {
+  return isBadCode(caught) ? t.wrongCode : t.requestAnother;
 }
 
 /**
- * What to say when Prelude refused a new password, and whether to refresh the
- * field's hints. Only the expired sentence differs per screen.
- */
-function passwordSaveFailure(
-  caught: unknown,
-  expired: string,
-): { message: string; hintsWorthChecking: boolean } {
-  if (isExpiredGrant(caught)) return { message: expired, hintsWorthChecking: false };
-  if (isInvalidPassword(caught)) return { message: PASSWORD_REJECTED, hintsWorthChecking: true };
-  return { message: errorMessage(caught, PASSWORD_UNSAVED), hintsWorthChecking: false };
+ * What to say when Prelude refused a new password. */
+function passwordSaveFailure(t: Messages, caught: unknown, expired: string): string {
+  if (isExpiredGrant(caught)) return expired;
+  if (isInvalidPassword(caught)) return t.passwordRejected;
+  return errorMessage(t, caught, t.passwordUnsaved);
 }
 
 /**
@@ -459,27 +471,24 @@ function passwordSaveFailure(
  * its own, so they cannot read as the password not saving.
  */
 function SignOutOthersPanel() {
+  const t = useMessages();
+
   const { signOutOtherDevices } = useAuth();
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedback("");
   const [submitting, setSubmitting] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
 
-  if (signedOut) return <Notice>Your other devices have been signed out.</Notice>;
+  if (signedOut) return <Notice>{t.signedOutOthers}</Notice>;
 
   const onSignOutOthers = async () => {
-    setError("");
+    setError(null);
     setSubmitting(true);
 
     try {
       await signOutOtherDevices();
       setSignedOut(true);
     } catch (caught) {
-      setError(
-        errorMessage(
-          caught,
-          "Your password was changed, but other devices could not be signed out.",
-        ),
-      );
+      setError((t) => errorMessage(t, caught, t.signOutOthersFailed));
     } finally {
       setSubmitting(false);
     }
@@ -488,9 +497,7 @@ function SignOutOthersPanel() {
   return (
     <>
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <p className="text-sm text-fg-muted">
-        If you are signed in somewhere else, you can end those sessions now.
-      </p>
+      <p className="text-sm text-fg-muted">{t.endSessions}</p>
       <Button
         type="button"
         variant="secondary"
@@ -499,7 +506,7 @@ function SignOutOthersPanel() {
         loading={submitting}
         onClick={onSignOutOthers}
       >
-        Sign out my other devices
+        {t.signOutOthers}
       </Button>
     </>
   );
@@ -516,6 +523,8 @@ type ResetStep = "email" | "code" | "confirm" | "password" | "done";
  * signed in from the code step on. See CLAUDE.md, "Password reset".
  */
 export function ForgotPasswordPage() {
+  const t = useMessages();
+
   const {
     startPasswordReset,
     resendPasswordResetCode,
@@ -531,8 +540,8 @@ export function ForgotPasswordPage() {
   // Separate from the first code, which would otherwise carry over spent.
   const [confirmCode, setConfirmCode] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useFeedback("");
+  const [notice, setNotice] = useFeedback("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const passwordHints = usePasswordHints();
@@ -540,8 +549,8 @@ export function ForgotPasswordPage() {
 
   // Clears the previous attempt's messages.
   const resetFeedback = () => {
-    setError("");
-    setNotice("");
+    setError(null);
+    setNotice(null);
   };
 
   // Back to the first step, keeping only the address. The code and the grant
@@ -567,10 +576,8 @@ export function ForgotPasswordPage() {
       // which addresses have accounts.
       setStep("code");
     } catch (caught) {
-      setError(
-        isUnconfigured(caught)
-          ? "Password reset is not configured for this deployment."
-          : errorMessage(caught, "We could not send a code just now. Please try again."),
+      setError((t) =>
+        isUnconfigured(caught) ? t.resetUnavailable : errorMessage(t, caught, t.sendCodeFailed),
       );
     } finally {
       setSubmitting(false);
@@ -594,7 +601,7 @@ export function ForgotPasswordPage() {
       // One message for every failure, or this step reveals which addresses are
       // registered. The cause goes to the console.
       console.error("Password reset code could not be checked:", caught);
-      setError("That code is not correct, or it has expired. Ask for another and try again.");
+      setError((t) => t.expiredCode);
     } finally {
       setSubmitting(false);
     }
@@ -613,7 +620,7 @@ export function ForgotPasswordPage() {
     } finally {
       startCooldown();
       setCode("");
-      setNotice(CODE_RESENT_NOTICE);
+      setNotice((t) => t.codeResent);
       setResending(false);
     }
   };
@@ -629,7 +636,7 @@ export function ForgotPasswordPage() {
     } catch (caught) {
       // Only a real account reaches this step, so a wrong code can be named.
       console.error("The password confirmation code could not be checked:", caught);
-      setError(writeCodeMessage(caught));
+      setError((t) => writeCodeMessage(t, caught));
     } finally {
       setSubmitting(false);
     }
@@ -643,9 +650,9 @@ export function ForgotPasswordPage() {
       await resendPasswordWriteCode();
       startCooldown();
       setConfirmCode("");
-      setNotice(CODE_RESENT_NOTICE);
+      setNotice((t) => t.codeResent);
     } catch (caught) {
-      setError(errorMessage(caught, CODE_NOT_SENT));
+      setError((t) => errorMessage(t, caught, t.codeNotSent));
     } finally {
       setResending(false);
     }
@@ -663,12 +670,8 @@ export function ForgotPasswordPage() {
       // Prelude's errors bypass errorMessage, and the visitor is signed in, so
       // causes can be named.
       console.error("The new password could not be saved:", caught);
-      const failure = passwordSaveFailure(
-        caught,
-        "This reset has expired. Ask for a new code and start again.",
-      );
-      setError(failure.message);
-      if (failure.hintsWorthChecking) await passwordHints.check(password);
+      setError((t) => passwordSaveFailure(t, caught, t.resetExpired));
+      if (isInvalidPassword(caught)) await passwordHints.check(password);
     } finally {
       setSubmitting(false);
     }
@@ -679,11 +682,11 @@ export function ForgotPasswordPage() {
 
   if (step === "email") {
     return (
-      <AuthShell title="Reset your password" subtitle="We will email you a code to get back in">
+      <AuthShell title={t.resetPassword} subtitle={t.sendLoginCode}>
         <form onSubmit={onSubmitEmail} className="space-y-4" noValidate>
           {error && <ErrorMessage>{error}</ErrorMessage>}
 
-          <Field label="Email" htmlFor="email">
+          <Field label={t.email} htmlFor="email">
             <Input
               id="email"
               type="email"
@@ -698,14 +701,14 @@ export function ForgotPasswordPage() {
           </Field>
 
           <Button type="submit" size="lg" className="w-full" loading={submitting}>
-            Email me a code
+            {t.emailCode}
           </Button>
         </form>
 
         <AuthFooter>
           <p>
             <Link href="/login" className={linkClasses("quiet")}>
-              Back to sign in
+              {t.backToSignIn}
             </Link>
           </p>
         </AuthFooter>
@@ -715,15 +718,12 @@ export function ForgotPasswordPage() {
 
   if (step === "code") {
     return (
-      <AuthShell
-        title="Check your email"
-        subtitle={`We sent a ${CODE_LENGTH}-digit code to ${email.trim()}`}
-      >
+      <AuthShell title={t.checkEmail} subtitle={t.codeSent(CODE_LENGTH, email.trim())}>
         <form onSubmit={onSubmitCode} className="space-y-4" noValidate>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {notice && <Notice>{notice}</Notice>}
 
-          <CodeField label="Reset code" value={code} onChange={setCode} />
+          <CodeField label={t.resetCode} value={code} onChange={setCode} />
 
           <Button
             type="submit"
@@ -732,16 +732,16 @@ export function ForgotPasswordPage() {
             loading={submitting}
             disabled={code.length < CODE_LENGTH}
           >
-            Continue
+            {t.continue}
           </Button>
         </form>
 
         <AuthFooter>
           <ResendCodeLink resending={resending} cooldown={cooldown} onResend={onResend} />
           <p>
-            Wrong address?{" "}
+            {t.wrongAddress}{" "}
             <button type="button" onClick={startOver} className={linkClasses("muted")}>
-              Start over
+              {t.startOver}
             </button>
           </p>
         </AuthFooter>
@@ -751,18 +751,15 @@ export function ForgotPasswordPage() {
 
   if (step === "confirm") {
     return (
-      <AuthShell title="One more code" subtitle={`We sent a second code to ${email.trim()}`}>
+      <AuthShell title={t.oneMoreCode} subtitle={t.secondCodeSent(email.trim())}>
         <form onSubmit={onSubmitConfirmCode} className="space-y-4" noValidate>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {notice && <Notice>{notice}</Notice>}
 
           {/* Explains the second code, which otherwise reads as the first failing. */}
-          <p className="text-sm text-fg-muted">
-            Setting a new password needs one more check of your email. This is the last step before
-            you choose it.
-          </p>
+          <p className="text-sm text-fg-muted">{t.confirmBeforePassword}</p>
 
-          <CodeField label="Confirmation code" value={confirmCode} onChange={setConfirmCode} />
+          <CodeField label={t.confirmationCode} value={confirmCode} onChange={setConfirmCode} />
 
           <Button
             type="submit"
@@ -771,7 +768,7 @@ export function ForgotPasswordPage() {
             loading={submitting}
             disabled={confirmCode.length < CODE_LENGTH}
           >
-            Continue
+            {t.continue}
           </Button>
         </form>
 
@@ -783,7 +780,7 @@ export function ForgotPasswordPage() {
           />
           <p>
             <button type="button" onClick={startOver} className={linkClasses("muted")}>
-              Start over
+              {t.startOver}
             </button>
           </p>
         </AuthFooter>
@@ -793,7 +790,7 @@ export function ForgotPasswordPage() {
 
   if (step === "password") {
     return (
-      <AuthShell title="Choose a new password" subtitle="This replaces the one you forgot">
+      <AuthShell title={t.choosePassword} subtitle={t.replacesForgotten}>
         <form onSubmit={onSubmitPassword} className="space-y-4" noValidate>
           {error && <ErrorMessage>{error}</ErrorMessage>}
 
@@ -805,14 +802,14 @@ export function ForgotPasswordPage() {
           />
 
           <Button type="submit" size="lg" className="w-full" loading={submitting}>
-            Save new password
+            {t.savePassword}
           </Button>
         </form>
 
         <AuthFooter>
           <p>
             <button type="button" onClick={startOver} className={linkClasses("muted")}>
-              Start again with a new code
+              {t.restartWithCode}
             </button>
           </p>
         </AuthFooter>
@@ -821,12 +818,12 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <AuthShell title="Password changed" subtitle="You are signed in with your new password">
+    <AuthShell title={t.passwordChanged} subtitle={t.signedInWithPassword}>
       <div className="space-y-4">
         <SignOutOthersPanel />
 
         <ButtonLink href="/" variant="primary" size="lg" className="w-full">
-          Continue to Songfolio
+          {t.continueToApp}
         </ButtonLink>
       </div>
     </AuthShell>
@@ -838,14 +835,16 @@ export function ForgotPasswordPage() {
  * here. Sign-out is the exit for a mistyped address.
  */
 export function VerifyEmailPage() {
+  const t = useMessages();
+
   const { user, loading, startEmailVerification, verifyEmail, resendVerificationCode, logout } =
     useAuth();
   const router = useRouter();
 
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useFeedback("");
+  const [fieldErrors, setFieldErrors] = useFeedback<Record<string, string>>({});
+  const [notice, setNotice] = useFeedback("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [sending, setSending] = useState(true);
@@ -869,24 +868,24 @@ export function VerifyEmailPage() {
       } catch (caught) {
         // Lets a resend open a challenge again.
         started.current = false;
-        setError(errorMessage(caught, CODE_UNSENDABLE));
+        setError((t) => errorMessage(t, caught, t.codeUnsendable));
       } finally {
         setSending(false);
       }
     })();
-  }, [loading, startEmailVerification, user]);
+  }, [loading, startEmailVerification, user, setError]);
 
   // Reached by redirect, so a reload lands here mid-restore; wait, or it bounces
   // to sign-in.
-  if (loading) return <Waiting title="Check your email" />;
+  if (loading) return <Waiting title={t.checkEmail} />;
   if (!user) return <Redirect href="/login" />;
   if (user.email_verified_at) return <Redirect href="/" />;
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    setFieldErrors({});
-    setNotice("");
+    setError(null);
+    setFieldErrors(null);
+    setNotice(null);
     setSubmitting(true);
 
     try {
@@ -894,46 +893,39 @@ export function VerifyEmailPage() {
       router.replace("/");
     } catch (caught) {
       // A wrong code is a Prelude SDK error, named so a typo reads as one.
-      setError(
-        isBadCode(caught)
-          ? "That code is not correct. Check it and try again."
-          : errorMessage(caught, "That code could not be checked. Please try again."),
-      );
-      setFieldErrors(errorDetails(caught));
+      setError((t) => (isBadCode(caught) ? t.wrongCode : errorMessage(t, caught, t.checkFailed)));
+      setFieldErrors((t) => errorDetails(t, caught));
     } finally {
       setSubmitting(false);
     }
   };
 
   const onResend = async () => {
-    setError("");
-    setFieldErrors({});
-    setNotice("");
+    setError(null);
+    setFieldErrors(null);
+    setNotice(null);
     setResending(true);
 
     try {
       await resendVerificationCode();
       startCooldown();
       setCode("");
-      setNotice(CODE_RESENT_NOTICE);
+      setNotice((t) => t.codeResent);
     } catch (caught) {
-      setError(errorMessage(caught, CODE_NOT_SENT));
+      setError((t) => errorMessage(t, caught, t.codeNotSent));
     } finally {
       setResending(false);
     }
   };
 
   return (
-    <AuthShell
-      title="Check your email"
-      subtitle={`We sent a ${CODE_LENGTH}-digit code to ${user.email}`}
-    >
+    <AuthShell title={t.checkEmail} subtitle={t.codeSent(CODE_LENGTH, user.email)}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {notice && <Notice>{notice}</Notice>}
 
         <CodeField
-          label="Verification code"
+          label={t.verificationCode}
           value={code}
           error={fieldErrors.code}
           onChange={setCode}
@@ -946,7 +938,7 @@ export function VerifyEmailPage() {
           loading={submitting || sending}
           disabled={code.length < CODE_LENGTH}
         >
-          {sending ? "Sending code…" : "Verify email"}
+          {sending ? t.sendingCode : t.verifyEmail}
         </Button>
       </form>
 
@@ -954,9 +946,9 @@ export function VerifyEmailPage() {
         {/* Held while the opening code is in flight, or a second step-up retires it. */}
         <ResendCodeLink resending={resending || sending} cooldown={cooldown} onResend={onResend} />
         <p>
-          Wrong address?{" "}
+          {t.wrongAddress}{" "}
           <button type="button" onClick={() => logout()} className={linkClasses("muted")}>
-            Sign out
+            {t.signOut}
           </button>
         </p>
       </AuthFooter>
@@ -973,6 +965,8 @@ type ChangeStep = "code" | "password" | "done" | "unavailable";
  * CLAUDE.md, "Changing a password while signed in".
  */
 export function ChangePasswordPage() {
+  const t = useMessages();
+
   const {
     user,
     startPasswordChange,
@@ -984,8 +978,8 @@ export function ChangePasswordPage() {
   const [step, setStep] = useState<ChangeStep>("code");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useFeedback("");
+  const [notice, setNotice] = useFeedback("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [sending, setSending] = useState(true);
@@ -994,8 +988,8 @@ export function ChangePasswordPage() {
   const started = useRef(false);
 
   const resetFeedback = () => {
-    setError("");
-    setNotice("");
+    setError(null);
+    setNotice(null);
   };
 
   // Sent on open, as on the verification screen; the ref survives StrictMode.
@@ -1018,12 +1012,12 @@ export function ChangePasswordPage() {
           setStep("unavailable");
           return;
         }
-        setError(errorMessage(caught, CODE_UNSENDABLE));
+        setError((t) => errorMessage(t, caught, t.codeUnsendable));
       } finally {
         setSending(false);
       }
     })();
-  }, [startPasswordChange, user]);
+  }, [startPasswordChange, user, setError]);
 
   // Covers the session ending while the screen is open.
   if (!user) return <Redirect href="/login" />;
@@ -1039,7 +1033,7 @@ export function ChangePasswordPage() {
     } catch (caught) {
       // Signed in to their own account, so a wrong code can be named.
       console.error("The password change code could not be checked:", caught);
-      setError(writeCodeMessage(caught));
+      setError((t) => writeCodeMessage(t, caught));
     } finally {
       setSubmitting(false);
     }
@@ -1053,7 +1047,7 @@ export function ChangePasswordPage() {
       await resendPasswordWriteCode();
       startCooldown();
       setCode("");
-      setNotice(CODE_RESENT_NOTICE);
+      setNotice((t) => t.codeResent);
     } catch (caught) {
       // A fresh challenge rereads the configuration, so the no-code refusal can
       // surface here too.
@@ -1062,7 +1056,7 @@ export function ChangePasswordPage() {
         setStep("unavailable");
         return;
       }
-      setError(errorMessage(caught, CODE_NOT_SENT));
+      setError((t) => errorMessage(t, caught, t.codeNotSent));
     } finally {
       setResending(false);
     }
@@ -1089,12 +1083,8 @@ export function ChangePasswordPage() {
     } catch (caught) {
       // As on the reset; only the expired sentence differs.
       console.error("The new password could not be saved:", caught);
-      const failure = passwordSaveFailure(
-        caught,
-        "That confirmation has expired. Ask for a new code and try again.",
-      );
-      setError(failure.message);
-      if (failure.hintsWorthChecking) await passwordHints.check(password);
+      setError((t) => passwordSaveFailure(t, caught, t.confirmationExpired));
+      if (isInvalidPassword(caught)) await passwordHints.check(password);
     } finally {
       setSubmitting(false);
     }
@@ -1102,24 +1092,16 @@ export function ChangePasswordPage() {
 
   if (step === "unavailable") {
     return (
-      <AuthShell
-        title="Not available right now"
-        subtitle="Your password cannot be changed from here"
-      >
+      <AuthShell title={t.unavailable} subtitle={t.cannotChangePassword}>
         <div className="space-y-4">
-          <ErrorMessage>
-            This deployment is not set up to confirm a password change by email.
-          </ErrorMessage>
+          <ErrorMessage>{t.emailConfirmationUnavailable}</ErrorMessage>
           {/* The reset proves the same mailbox by the same kind of code. */}
-          <p className="text-sm text-fg-muted">
-            You can still set a new password by resetting it, which emails you a code to confirm it
-            is you.
-          </p>
+          <p className="text-sm text-fg-muted">{t.resetAlternative}</p>
           <ButtonLink href="/forgot-password" variant="primary" size="lg" className="w-full">
-            Reset my password instead
+            {t.resetInstead}
           </ButtonLink>
           <ButtonLink href="/profile" variant="secondary" size="lg" className="w-full">
-            Back to profile
+            {t.backToProfile}
           </ButtonLink>
         </div>
       </AuthShell>
@@ -1128,12 +1110,12 @@ export function ChangePasswordPage() {
 
   if (step === "code") {
     return (
-      <AuthShell title="Confirm it is you" subtitle={`We sent a code to ${user.email}`}>
+      <AuthShell title={t.confirmIdentity} subtitle={t.sentTo(user.email)}>
         <form onSubmit={onSubmitCode} className="space-y-4" noValidate>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {notice && <Notice>{notice}</Notice>}
 
-          <CodeField label="Confirmation code" value={code} onChange={setCode} />
+          <CodeField label={t.confirmationCode} value={code} onChange={setCode} />
 
           <Button
             type="submit"
@@ -1142,7 +1124,7 @@ export function ChangePasswordPage() {
             loading={submitting || sending}
             disabled={code.length < CODE_LENGTH}
           >
-            {sending ? "Sending code…" : "Continue"}
+            {sending ? t.sendingCode : t.continue}
           </Button>
         </form>
 
@@ -1155,7 +1137,7 @@ export function ChangePasswordPage() {
           />
           <p>
             <Link href="/profile" className={linkClasses("muted")}>
-              Back to profile
+              {t.backToProfile}
             </Link>
           </p>
         </AuthFooter>
@@ -1165,7 +1147,7 @@ export function ChangePasswordPage() {
 
   if (step === "password") {
     return (
-      <AuthShell title="Choose a new password" subtitle="This replaces the one you use now">
+      <AuthShell title={t.choosePassword} subtitle={t.replacesCurrent}>
         <form onSubmit={onSubmitPassword} className="space-y-4" noValidate>
           {error && <ErrorMessage>{error}</ErrorMessage>}
 
@@ -1177,7 +1159,7 @@ export function ChangePasswordPage() {
           />
 
           <Button type="submit" size="lg" className="w-full" loading={submitting}>
-            Save new password
+            {t.savePassword}
           </Button>
         </form>
 
@@ -1190,7 +1172,7 @@ export function ChangePasswordPage() {
               disabled={resending}
               className={linkClasses("muted")}
             >
-              Start again with a new code
+              {t.restartWithCode}
             </button>
           </p>
         </AuthFooter>
@@ -1199,12 +1181,12 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <AuthShell title="Password changed" subtitle="Your new password is the one to use from now on">
+    <AuthShell title={t.passwordChanged} subtitle={t.useNewPassword}>
       <div className="space-y-4">
         <SignOutOthersPanel />
 
         <ButtonLink href="/profile" variant="primary" size="lg" className="w-full">
-          Back to profile
+          {t.backToProfile}
         </ButtonLink>
       </div>
     </AuthShell>

@@ -1,9 +1,10 @@
+import { requestLocale, requestMessages } from "@/i18n/server";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 
 import { SESSION_BOOT_SCRIPT } from "@/auth/storedUser";
 import { FONT_SIZE_BOOT_SCRIPT } from "@/lib/fontSize";
-import { OG_BASE, SITE_NAME, SITE_ORIGIN, SITE_SUMMARY } from "@/lib/site";
+import { OG_BASE, SITE_NAME, SITE_ORIGIN } from "@/lib/site";
 import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme";
 import "@/styles/index.css";
 
@@ -23,34 +24,37 @@ export const dynamic = "force-dynamic";
 // variable. Greek because most of the catalog is.
 const inter = Inter({ subsets: ["latin", "greek"], variable: "--font-inter", preload: false });
 
-export const metadata: Metadata = {
-  // No `title` here or in any route: `PageTitle` names every screen, and a
-  // second mechanism means two <title>s racing for `document.title`. See
-  // CLAUDE.md, Head assets.
-  description: `${SITE_NAME} is a Greek and English song lyrics catalog: browse, search, and collect songs into lists.`,
-  // manifest.json rather than .webmanifest: every server knows the .json type.
-  manifest: "/manifest.json",
-  // .ico first: a browser takes the last entry it supports, so SVG wins where read.
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "32x32" },
-      { url: "/favicon.svg", type: "image/svg+xml" },
-    ],
-    apple: "/apple-touch-icon.png",
-  },
-  // Resolves metadata's relative URLs (scrapers need absolute ones) and nothing
-  // else. A route's openGraph replaces this block, hence the shared `OG_BASE`.
-  metadataBase: new URL(SITE_ORIGIN),
-  openGraph: {
-    ...OG_BASE,
-    type: "website",
-    url: "/",
-    title: SITE_NAME,
-    description: SITE_SUMMARY,
-  },
-  twitter: { card: "summary_large_image" },
-};
-
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await requestMessages();
+  return {
+    // No `title` here or in any route: `PageTitle` names every screen, and a
+    // second mechanism means two <title>s racing for `document.title`. See
+    // CLAUDE.md, Head assets.
+    description: t.siteDescription,
+    // manifest.json rather than .webmanifest: every server knows the .json type.
+    manifest: "/manifest.json",
+    // .ico first: a browser takes the last entry it supports, so SVG wins where read.
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "32x32" },
+        { url: "/favicon.svg", type: "image/svg+xml" },
+      ],
+      apple: "/apple-touch-icon.png",
+    },
+    // Resolves metadata's relative URLs (scrapers need absolute ones) and nothing
+    // else. A route's openGraph replaces this block, hence the shared `OG_BASE`.
+    metadataBase: new URL(SITE_ORIGIN),
+    openGraph: {
+      ...OG_BASE,
+      locale: t.locale === "el" ? "el_GR" : "en_US",
+      type: "website",
+      url: "/",
+      title: SITE_NAME,
+      description: t.siteSummary,
+    },
+    twitter: { card: "summary_large_image" },
+  };
+}
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -66,11 +70,12 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await requestLocale();
   return (
-    // lang is the chrome's; SongDetailPage marks each song's own. Change both or
-    // neither. suppressHydrationWarning: the boot scripts edit this element.
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
+    // The document follows the interface. SongDetailPage marks the lyrics separately.
+    // suppressHydrationWarning: the boot scripts edit this element.
+    <html lang={locale} className={inter.variable} suppressHydrationWarning>
       <body>
         {/* Must run before anything with a background color paints, the
             lyrics at their default size, or a signed-in reader's Sign in.
@@ -82,7 +87,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               THEME_BOOT_SCRIPT + FONT_SIZE_BOOT_SCRIPT + SESSION_BOOT_SCRIPT + STARTUP_BOOT_SCRIPT,
           }}
         />
-        <Providers reportVitals={sampleDocument()}>{children}</Providers>
+        <Providers locale={locale} reportVitals={sampleDocument()}>
+          {children}
+        </Providers>
       </body>
     </html>
   );

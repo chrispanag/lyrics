@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import {
   lazy,
   memo,
@@ -48,7 +49,6 @@ import { canEditSong, hasRole, type Recording, type Song } from "@/lib/types";
 import { BackButton } from "@/components/BackButton";
 import { headerBarPadding } from "@/components/SearchHeader";
 import { linkClasses, subtitleFace, titleFace } from "@/components/textStyles";
-import { recordingCount } from "@/lib/format";
 import { Link, useRouter } from "@/lib/navigation";
 import { stickyBarClasses, useStickyBar } from "@/components/stickyBar";
 import { FirstRecordingBadge, RecordingNotes, RecordingsSheet } from "@/components/RecordingsSheet";
@@ -95,6 +95,8 @@ export function SongDetailPage() {
  * as a song, from which the reader can look for the one they meant.
  */
 export function SongNotFound() {
+  const t = useMessages();
+
   return (
     <>
       <SongSearchAbove />
@@ -102,8 +104,8 @@ export function SongNotFound() {
       <SongUnavailable>
         <EmptyState
           icon={<SixteenthNotes aria-hidden className="size-12" />}
-          title="Song not found"
-          description="No song has this address."
+          title={t.songNotFound}
+          description={t.noSongAddress}
           action={<BrowseSongs />}
         />
       </SongUnavailable>
@@ -113,15 +115,19 @@ export function SongNotFound() {
 
 /** The way back from a song that is not there. */
 function BrowseSongs() {
+  const t = useMessages();
+
   return (
     <ButtonLink href="/" variant="secondary" size="sm">
-      Browse songs
+      {t.browseSongs}
     </ButtonLink>
   );
 }
 
 /** Where a song would be, holding what is said in its place. */
 function SongUnavailable({ children }: { children: ReactNode }) {
+  const t = useMessages();
+
   return (
     <div
       className={cn(
@@ -131,7 +137,7 @@ function SongUnavailable({ children }: { children: ReactNode }) {
         contentWidth,
       )}
     >
-      <PageTitle name="Song not available" />
+      <PageTitle name={t.songUnavailable} />
       {children}
     </div>
   );
@@ -142,6 +148,8 @@ function SongUnavailable({ children }: { children: ReactNode }) {
  * so it renders at once; only the song's own content waits behind a skeleton.
  */
 function SongArticle() {
+  const t = useMessages();
+
   // From the address, not `useParams`: Next merges the params of every active
   // segment, and the list kept beside the song is one (see `listInView`). The
   // list this song is read from, if any, as the pane beside it reads it; a
@@ -208,7 +216,7 @@ function SongArticle() {
   if (!isLoading && !song) {
     return (
       <SongUnavailable>
-        <ErrorMessage>{errorMessage(error, "This song could not be loaded.")}</ErrorMessage>
+        <ErrorMessage>{errorMessage(t, error, t.loadSongFailed)}</ErrorMessage>
         <div className="mt-4">
           <BrowseSongs />
         </div>
@@ -256,7 +264,7 @@ function SongArticle() {
                 tallies, so this need not wait for the full read. */}
             <Button variant="ghost" size="sm" disabled={!song} onClick={() => setStatsOpen(true)}>
               <ChartColumn aria-hidden className="size-4" />
-              <span className={actionLabel}>Stats</span>
+              <span className={actionLabel}>{t.stats}</span>
             </Button>
             {/* Shown to guests too, who are sent to sign in. */}
             <Button
@@ -268,7 +276,7 @@ function SongArticle() {
               onClick={() => (user ? setListSheetOpen(true) : router.push(signIn))}
             >
               <ListPlus aria-hidden className="size-4" />
-              <span className={actionLabel}>Add to list</span>
+              <span className={actionLabel}>{t.addToList}</span>
             </Button>
             {canEdit && (
               <ButtonLink
@@ -278,7 +286,7 @@ function SongArticle() {
                 size="sm"
               >
                 <Pencil aria-hidden className="size-4" />
-                <span className={actionLabel}>Edit</span>
+                <span className={actionLabel}>{t.edit}</span>
               </ButtonLink>
             )}
             {/* A step away from a reader's thumb. Waits for the song: the
@@ -287,7 +295,7 @@ function SongArticle() {
             <MoreActionsMenu disabled={!song}>
               {hasRole(user?.role, "admin") && (
                 <MenuItem icon={Trash} danger onSelect={() => setConfirmDelete(true)}>
-                  Delete song
+                  {t.deleteSong}
                 </MenuItem>
               )}
             </MoreActionsMenu>
@@ -315,11 +323,11 @@ function SongArticle() {
           <div>
             {/* Named for assistive tech only: on screen the lyrics need no label,
                 and their text size is among the tools above. */}
-            <section aria-label="Lyrics">
+            <section aria-label={t.lyrics}>
               {!fullSong ? (
                 <Skeleton className="h-64 w-full" />
               ) : fullSong.lyrics?.trim() ? (
-                // `lang` pairs with `<html lang="en">`: the lyrics are mostly Greek.
+                // `lang` pairs with the document language: the lyrics are mostly Greek.
                 <p
                   lang={fullSong.language}
                   className="lyrics-size font-lyrics leading-loose text-fg"
@@ -327,7 +335,7 @@ function SongArticle() {
                   <LyricsLines lyrics={fullSong.lyrics} />
                 </p>
               ) : (
-                <p className="text-sm italic text-fg-muted">No lyrics have been added yet.</p>
+                <p className="text-sm italic text-fg-muted">{t.noLyrics}</p>
               )}
             </section>
 
@@ -342,7 +350,7 @@ function SongArticle() {
           <Suspense
             fallback={
               listSheetOpen ? (
-                <Sheet open onClose={() => setListSheetOpen(false)} title="Add to list">
+                <Sheet open onClose={() => setListSheetOpen(false)} title={t.addToList}>
                   <Spinner />
                 </Sheet>
               ) : null
@@ -377,18 +385,15 @@ function SongArticle() {
               // The mutation outlives the sheet. Clear any previous refusal.
               deleteSong.reset();
             }}
-            title="Delete this song?"
+            title={t.confirmDeleteSong}
             pending={deleteSong.isPending}
             // A refused delete is otherwise silent.
             error={
-              deleteSong.isError
-                ? errorMessage(deleteSong.error, "This song could not be deleted.")
-                : undefined
+              deleteSong.isError ? errorMessage(t, deleteSong.error, t.deleteSongFailed) : undefined
             }
             onConfirm={() => deleteSong.mutate(song.id, { onSuccess: () => router.push("/") })}
           >
-            “{song.title}” will be removed for everyone, along with its place in any lists. This
-            cannot be undone.
+            {t.removeSong(song.title)}
           </ConfirmSheet>
         )}
       </div>
@@ -467,11 +472,13 @@ function SongTitle({
  * kept: notes are user input, never markup.
  */
 function SongNotes({ notes }: { notes: string }) {
+  const t = useMessages();
+
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="mt-10 font-lyrics">
       <h2 id={headingId} className="sr-only">
-        Notes
+        {t.notes}
       </h2>
       <div aria-hidden className="mb-4 w-16 border-t border-line" />
       <p className="whitespace-pre-line text-sm italic leading-relaxed text-fg-muted">{notes}</p>
@@ -508,6 +515,8 @@ function SongDetails({
   onToggleVideo: () => void;
   onShowRecordings: () => void;
 }) {
+  const t = useMessages();
+
   const playerId = useId();
   // Gated on the id, never the URL; see WatchOnYouTube.
   const videoId = song?.youtube_video_id;
@@ -517,7 +526,7 @@ function SongDetails({
   if (song && !hasDetails(song)) return null;
 
   return (
-    <aside aria-label="Song details" className="mt-3 mb-6 border-y border-line py-3">
+    <aside aria-label={t.songDetails} className="mt-3 mb-6 border-y border-line py-3">
       {song ? (
         <>
           <SongFacts song={song} onShowRecordings={onShowRecordings} />
@@ -541,7 +550,7 @@ function SongDetails({
                   ) : (
                     <Play aria-hidden className="size-4" />
                   )}
-                  {videoOpen ? "Hide video" : "Watch"}
+                  {videoOpen ? t.hideVideo : t.watch}
                 </Button>
               )}
             </div>
@@ -586,6 +595,8 @@ function hasDetails(song: Song): boolean {
 
 /** The credits and the recordings line, in the song's language. */
 function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: () => void }) {
+  const t = useMessages();
+
   const creditsByRole = groupCredits(song.credits);
 
   // Performers come from the first recording; the year and video from the
@@ -598,13 +609,15 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
   const markOnPerformers = Boolean(onlyRecording?.is_first && performers.length > 0);
 
   return (
-    <div lang={song.language}>
+    <div>
       <FactList layout="inline" className="text-sm">
         {/* Performers lead; the row is conditional, since most recordings
             name nobody. */}
         {performers.length > 0 && (
-          <Fact label="Performed by">
-            <PersonLinks people={performers} />
+          <Fact label={t.performedBy}>
+            <span lang={song.language}>
+              <PersonLinks people={performers} />
+            </span>
             {markOnPerformers && (
               <span className="ml-2 inline-block">
                 <FirstRecordingBadge />
@@ -613,12 +626,14 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
           </Fact>
         )}
         {creditsByRole.map(([role, names]) => (
-          <Fact key={role} label={CREDIT_DISPLAY_LABELS[role]}>
-            <PersonLinks people={names} />
+          <Fact key={role} label={t[CREDIT_DISPLAY_LABELS[role]]}>
+            <span lang={song.language}>
+              <PersonLinks people={names} />
+            </span>
           </Fact>
         ))}
         {year && (
-          <Fact label="Year">
+          <Fact label={t.year}>
             <Link href={`/years/${year}`} prefetch={false} className={linkClasses("muted")}>
               {year}
             </Link>
@@ -627,7 +642,9 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
       </FactList>
 
       {onlyRecording ? (
-        <OnlyRecording recording={onlyRecording} markShown={markOnPerformers} />
+        <div lang={song.language}>
+          <OnlyRecording recording={onlyRecording} markShown={markOnPerformers} />
+        </div>
       ) : (
         song.recordings.length > 0 && (
           <button
@@ -635,7 +652,7 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
             onClick={onShowRecordings}
             className={linkClasses("accent", "mt-2 text-sm")}
           >
-            Show all {recordingCount(song.recordings.length)}
+            {t.showRecordings(song.recordings.length)}
           </button>
         )
       )}

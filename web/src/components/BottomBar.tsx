@@ -1,7 +1,16 @@
 "use client";
 
+import { useCommon } from "@/i18n/common";
 import { ChevronUp, ListMusic, Search } from "lucide-react";
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/hooks";
@@ -11,13 +20,19 @@ import { Avatar } from "@/components/Avatar";
 import { CATALOG_SEARCH_ATTRIBUTE } from "@/components/SearchField";
 import { ListPlace } from "@/components/ListPlace";
 import { currentEntry, type NavItem, offeredEntries, useNavPrefetch } from "@/components/navItems";
-import { SongSearchBox } from "@/components/SongSearch";
+
 import { tabLabelText } from "@/components/textStyles";
 import { Sheet } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { NavLink, useNavigationKey, usePathname, useSearchParams } from "@/lib/navigation";
 import type { Song, User } from "@/lib/types";
 import { revealChrome, scrollToTop, useChromeScroll } from "@/lib/scrollChrome";
+
+// The catalog uses its own search field. Only a reader on another screen
+// can open the quick search sheet.
+const SongSearchBox = lazy(() =>
+  import("@/components/SongSearch").then((m) => ({ default: m.SongSearchBox })),
+);
 
 /**
  * A phone's navigation and search, floating above the bottom edge: below `md`
@@ -39,6 +54,7 @@ import { revealChrome, scrollToTop, useChromeScroll } from "@/lib/scrollChrome";
  * `data-chrome-tucked` on <html>, so a tuck re-renders nothing here.
  */
 export function BottomBar() {
+  const t = useCommon();
   const user = useContext(UserContext);
   const pathname = usePathname();
   const current = currentEntry(pathname, useSearchParams(), user, { phone: true });
@@ -85,7 +101,7 @@ export function BottomBar() {
         {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: tracks focus arriving in its links; nothing here is pressed. */}
         <nav
           ref={navRef}
-          aria-label="Navigation"
+          aria-label={t.navigation}
           // Focus arriving by Tab, or a screen reader's cursor, opens the bar,
           // so what has focus is never drawn shrunk. index.css holds it open
           // while visible focus stays inside, and puts it away while a field
@@ -114,7 +130,7 @@ export function BottomBar() {
             ))}
             <button type="button" onClick={search} className={cn(tabChrome, idleTab)}>
               <Search aria-hidden className="size-5" />
-              Search
+              {t.search}
             </button>
           </div>
         </nav>
@@ -155,8 +171,10 @@ export function BottomBar() {
       {/* Outside the bar, which is `display: none` from `md` up: a sheet left
           open across the breakpoint would otherwise stay modal, unseen. */}
       {searching && (
-        <Sheet open onClose={() => setSearching(false)} title="Search" fullScreen>
-          <SongSearchBox variant="sheet" autoFocus onEscape={() => setSearching(false)} />
+        <Sheet open onClose={() => setSearching(false)} title={t.search} fullScreen>
+          <Suspense fallback={t.loading}>
+            <SongSearchBox variant="sheet" autoFocus onEscape={() => setSearching(false)} />
+          </Suspense>
         </Sheet>
       )}
     </>
@@ -248,6 +266,7 @@ function LitTabMark({ index, count }: { index: number; count: number }) {
 
 /** One of the bar's tabs. A signed-in reader's Profile is their picture. */
 function BarTab({ item, user, active }: { item: NavItem; user: User | null; active: boolean }) {
+  const t = useCommon();
   const intent = useNavPrefetch(item.to, item.warmsLists);
   const Icon = item.barIcon ?? item.icon;
 
@@ -274,7 +293,7 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
       ) : (
         <Icon aria-hidden className="size-5" />
       )}
-      <span className="max-w-full truncate">{item.label}</span>
+      <span className="max-w-full truncate">{t[item.label]}</span>
     </NavLink>
   );
 }
@@ -287,6 +306,8 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
  * the page has not.
  */
 function Whereabouts({ entry }: { entry: NavItem | undefined }) {
+  const t = useCommon();
+
   const { ref, list, position } = useListPosition();
   // Observe the page's read without creating a query. An observer mounted
   // before HydrationBoundary can otherwise race it with a second lyrics GET.
@@ -319,11 +340,11 @@ function Whereabouts({ entry }: { entry: NavItem | undefined }) {
         {song.title}
       </span>
     ) : (
-      <span className="truncate">Song</span>
+      <span className="truncate">{t.song}</span>
     );
   }
   // Undefined only for a song read from a list, which returned above.
-  return <span className="truncate">{entry?.label}</span>;
+  return <span className="truncate">{entry && t[entry.label]}</span>;
 }
 
 function subscribeToNothing() {

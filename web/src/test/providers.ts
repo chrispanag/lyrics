@@ -45,7 +45,7 @@ export function stubAuth(
     resendPasswordWriteCode: async () => {},
     changePassword: async () => {},
     signOutOtherDevices: async () => {},
-    validatePassword: async () => ({ valid: true, messages: [] }),
+    validatePassword: async () => ({ valid: true, failures: [] }),
     ...overrides,
   };
 }

@@ -8,7 +8,7 @@ describe("YouTubePlayer", () => {
   it("plays the no-cookie player at once, and takes focus", () => {
     render(<YouTubePlayer videoId="dQw4w9WgXcQ" title="Θάλασσα Πλατιά" />);
 
-    const player = screen.getByTitle("Θάλασσα Πλατιά on YouTube");
+    const player = screen.getByTitle("Θάλασσα Πλατιά στο YouTube");
     expect(player.tagName).toBe("IFRAME");
     expect(player).toHaveAttribute("src", embedUrl("dQw4w9WgXcQ"));
     // Without an origin YouTube refuses to play (error 153).

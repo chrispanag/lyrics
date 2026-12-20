@@ -197,3 +197,5 @@ describe("a list the API could not be asked about", () => {
     expect(await generateMetadata(props(PUBLIC_ID))).toEqual({});
   });
 });
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "en" }) }) }));

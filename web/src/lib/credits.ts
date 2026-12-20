@@ -14,14 +14,14 @@ const CREDIT_PRIORITY: Record<CreditRole, number> = Object.fromEntries(
  * The two label maps deliberately differ: a listing says what was contributed
  * ("Music"), a picker names the role being chosen ("Composer"). Do not align them.
  */
-export const CREDIT_DISPLAY_LABELS: Record<CreditRole, string> = {
-  composer: "Music",
-  lyricist: "Lyrics",
+export const CREDIT_DISPLAY_LABELS: Record<CreditRole, "music" | "lyrics"> = {
+  composer: "music",
+  lyricist: "lyrics",
 };
 
-export const CREDIT_PICKER_LABELS: Record<CreditRole, string> = {
-  composer: "Composer",
-  lyricist: "Lyricist",
+export const CREDIT_PICKER_LABELS: Record<CreditRole, "composer" | "lyricist"> = {
+  composer: "composer",
+  lyricist: "lyricist",
 };
 
 /**

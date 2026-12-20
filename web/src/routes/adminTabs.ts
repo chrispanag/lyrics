@@ -5,6 +5,6 @@
  */
 // `as const` makes the first entry non-optional under `noUncheckedIndexedAccess`.
 export const ADMIN_TABS = [
-  { to: "/admin/users", label: "Users" },
-  { to: "/admin/genres", label: "Genres" },
+  { to: "/admin/users", label: "users" },
+  { to: "/admin/genres", label: "genres" },
 ] as const;

@@ -9,7 +9,7 @@ import { cache } from "react";
 
 import { ApiError, apiFetch } from "@/api/client";
 import { keys } from "@/api/hooks";
-import { songCount } from "@/lib/format";
+import { requestMessages } from "@/i18n/server";
 import { listJsonLd } from "@/lib/jsonLd";
 import { listHref } from "@/lib/listContext";
 import { OG_BASE, SITE_ORIGIN } from "@/lib/site";
@@ -100,9 +100,8 @@ export async function generateMetadata({
   if (!list) return {};
 
   // The API exposes no owner name, so the count is the only other fact.
-  const description = list.description
-    ? `${list.description} — a list of ${songCount(list.item_count)}.`
-    : `A list of ${songCount(list.item_count)}.`;
+  const t = await requestMessages();
+  const description = t.listDescription(t.songCount(list.item_count), list.description);
   const path = listHref(list.id);
 
   return {

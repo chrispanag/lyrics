@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { Button, Sheet } from "@/components/ui";
@@ -5,12 +6,9 @@ import { useStoredState } from "@/lib/useStoredState";
 
 const InstallHelp = lazy(() =>
   import("./InstallHelp").catch(() => ({
-    default: () => (
-      <p>
-        Couldn’t load the guide. Try Install in your browser menu or Share → Add to Home Screen in
-        Safari.
-      </p>
-    ),
+    default: function GuideFailure() {
+      return <p>{useMessages().installHelpFailed}</p>;
+    },
   })),
 );
 
@@ -28,6 +26,7 @@ function standalone() {
 // Keep installation off the startup path. A browser may have offered its
 // one-shot prompt before Profile mounted. Its menu still works in that case.
 export function InstallApp() {
+  const t = useMessages();
   const [installed, setInstalled] = useStoredState(false, standalone);
   const [help, setHelp] = useState(false);
   const pending = useRef<InstallPrompt | null>(null);
@@ -65,11 +64,11 @@ export function InstallApp() {
   return (
     <>
       <Button variant="secondary" className="mt-8 w-full" onClick={install}>
-        Install Songfolio
+        {t.install}
       </Button>
-      <Sheet open={help} onClose={() => setHelp(false)} title="Install Songfolio">
+      <Sheet open={help} onClose={() => setHelp(false)} title={t.install}>
         {help && (
-          <Suspense fallback="Loading…">
+          <Suspense fallback="{t.loading}…">
             <InstallHelp />
           </Suspense>
         )}

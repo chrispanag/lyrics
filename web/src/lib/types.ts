@@ -19,14 +19,14 @@ export const ROLE_RANK: Record<Role, number> = {
 };
 
 /** Language codes to display names, for anywhere a raw code would otherwise show. */
-export const LANGUAGE_LABELS: Record<string, string> = {
-  el: "Greek",
-  en: "English",
-  fr: "French",
-  es: "Spanish",
-  it: "Italian",
-  tr: "Turkish",
-};
+export const LANGUAGE_LABELS = {
+  el: "greek",
+  en: "english",
+  fr: "french",
+  es: "spanish",
+  it: "italian",
+  tr: "turkish",
+} as const;
 
 /**
  * Mirrors the server's role check. The server remains the authority — this

@@ -1,3 +1,4 @@
+import type { Messages } from "@/i18n/messages";
 import { ChevronRight } from "lucide-react";
 import { linkClasses, titleFace } from "@/components/textStyles";
 import { catalogPageHref, PAGE_SIZE } from "@/lib/browse";
@@ -6,6 +7,7 @@ import { songHref } from "@/lib/listContext";
 import type { CatalogSong, ListResponse } from "@/lib/types";
 
 type Props<T extends CatalogSong> = {
+  t: Messages;
   songs: ListResponse<T>;
   page: number;
   base: string;
@@ -15,6 +17,7 @@ type Props<T extends CatalogSong> = {
 };
 
 export function ArchiveSongs<T extends CatalogSong>({
+  t,
   songs: { data, meta },
   page,
   base,
@@ -25,7 +28,7 @@ export function ArchiveSongs<T extends CatalogSong>({
   return (
     <>
       <div className="flex items-baseline justify-between border-b border-line pb-3">
-        <h2 className={cn(titleFace, "text-2xl")}>Songs</h2>
+        <h2 className={cn(titleFace, "text-2xl")}>{t.songs}</h2>
         <span className="text-sm text-fg-muted">{order}</span>
       </div>
       <ul className="divide-y divide-line">
@@ -50,18 +53,16 @@ export function ArchiveSongs<T extends CatalogSong>({
         ))}
       </ul>
       {meta.total > PAGE_SIZE && (
-        <nav aria-label="Song pages" className="mt-5 flex items-center justify-between text-sm">
+        <nav aria-label={t.songPages} className="mt-5 flex items-center justify-between text-sm">
           {page > 1 && (
             <a rel="prev" className={linkClasses()} href={catalogPageHref(base, page - 1)}>
-              Previous page
+              {t.previousPage}
             </a>
           )}
-          <span className="text-fg-muted">
-            Page {page} of {Math.ceil(meta.total / PAGE_SIZE)}
-          </span>
+          <span className="text-fg-muted">{t.pageOf(page, Math.ceil(meta.total / PAGE_SIZE))}</span>
           {page * PAGE_SIZE < meta.total && (
             <a rel="next" className={linkClasses()} href={catalogPageHref(base, page + 1)}>
-              Next page
+              {t.nextPage}
             </a>
           )}
         </nav>

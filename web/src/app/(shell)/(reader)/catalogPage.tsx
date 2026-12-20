@@ -17,7 +17,8 @@ import {
 import { catalogPreview } from "@/lib/searchMetadata";
 import { websiteJsonLd } from "@/lib/jsonLd";
 import { type NextSearchParams, isUuid, searchFrom } from "@/lib/listContext";
-import { OG_BASE, SITE_NAME, SITE_SUMMARY } from "@/lib/site";
+import { requestMessages } from "@/i18n/server";
+import { OG_BASE, SITE_NAME } from "@/lib/site";
 import { SongsPane } from "@/routes/SongsPane";
 
 /*
@@ -177,7 +178,8 @@ function canonicalUuid(id: string): string {
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const view = await viewOf(searchParams);
   const named = await namedOf(view);
-  const preview = catalogPreview(view, named);
+  const t = await requestMessages();
+  const preview = catalogPreview(view, named, t);
   const base = canonicalOf(view, named);
   const canonical = base && catalogPageHref(base, view.page);
 
@@ -189,7 +191,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
       type: "website",
       ...(canonical ? { url: canonical } : {}),
       title: preview?.title ?? SITE_NAME,
-      description: preview?.description ?? SITE_SUMMARY,
+      description: preview?.description ?? t.siteSummary,
       ...(preview?.locale ? { locale: preview.locale } : {}),
     },
   };

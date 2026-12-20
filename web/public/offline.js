@@ -1,5 +1,13 @@
 import { currentOwner, savedLists } from "/list-cache.js";
 
+import { el } from "/offline.el.js";
+import { en } from "/offline.en.js";
+
+const english = document.cookie.split(";").some((entry) => entry.trim() === "songfolio-locale=en");
+const t = english ? en : el;
+document.documentElement.lang = english ? "en" : "el";
+document.title = `${t.lists} · Songfolio`;
+document.querySelector('header a[href="/lists"]').textContent = t.lists;
 const content = document.querySelector("#content");
 const status = document.querySelector("[role=status]");
 const heading = document.querySelector("h1");
@@ -39,8 +47,8 @@ function songPath(song, list) {
 function showLists() {
   const input = document.createElement("input");
   input.type = "search";
-  input.placeholder = "Search songs and lyrics";
-  input.setAttribute("aria-label", "Search your lists");
+  input.placeholder = t.placeholder;
+  input.setAttribute("aria-label", t.search);
   const results = document.createElement("ul");
   const index = new Map();
   function search() {
@@ -50,9 +58,7 @@ function showLists() {
     for (const list of lists) {
       if (!term || fold(list.name).includes(term)) {
         const count = list.ids.length;
-        results.append(
-          row(list.name, `${count} ${count === 1 ? "song" : "songs"}`, `/lists/${list.id}`),
-        );
+        results.append(row(list.name, t.songCount(count), `/lists/${list.id}`));
       }
       if (!term) continue;
       for (const id of list.ids) {
@@ -65,7 +71,7 @@ function showLists() {
           results.append(row(song.title, list.name, songPath(song, list)));
       }
     }
-    if (!results.childElementCount) results.append(element("li", "No matching songs or lists."));
+    if (!results.childElementCount) results.append(element("li", t.noResults));
   }
   input.oninput = search;
   search();
@@ -75,7 +81,7 @@ function showLists() {
 function showList(list) {
   heading.textContent = list.name;
   if (!list.ids.length) {
-    content.textContent = "This list is empty.";
+    content.textContent = t.empty;
     return;
   }
   const rows = document.createElement("ul");
@@ -88,23 +94,22 @@ function showList(list) {
 
 function showSong(song, list) {
   heading.textContent = song.title;
-  const lyrics = element("article", song.lyrics || "No lyrics have been added yet.");
+  const lyrics = element("article", song.lyrics || t.noLyrics);
   lyrics.lang = song.language;
   content.append(link(list.name, `/lists/${list.id}`), element("p", song.credits), lyrics);
   const i = list.ids.indexOf(song.id);
   const nav = document.createElement("nav");
-  if (i > 0) nav.append(link("← Previous", songPath(songs.get(list.ids[i - 1]), list)));
-  if (i + 1 < list.ids.length)
-    nav.append(link("Next →", songPath(songs.get(list.ids[i + 1]), list)));
+  if (i > 0) nav.append(link(t.previous, songPath(songs.get(list.ids[i - 1]), list)));
+  if (i + 1 < list.ids.length) nav.append(link(t.next, songPath(songs.get(list.ids[i + 1]), list)));
   content.append(nav);
 }
 
 function clear() {
   lists = [];
   songs.clear();
-  heading.textContent = "Lists";
+  heading.textContent = t.lists;
   status.textContent = "";
-  content.textContent = "Connect and sign in to sync your lists on this device.";
+  content.textContent = t.signIn;
 }
 
 async function render() {
@@ -117,14 +122,14 @@ async function render() {
   songs = new Map(snapshot.songs.map((song) => [song.id, song]));
   content.replaceChildren();
   if (!lists.length) {
-    content.textContent = "You don’t have any lists yet.";
+    content.textContent = t.noLists;
     return;
   }
   const [, route, ref] = location.pathname.split("/");
   if (route === "lists" && ref) {
     const list = lists.find((item) => item.id === ref);
     if (list) return showList(list);
-    status.textContent = "This list isn’t available offline.";
+    status.textContent = t.missingList;
   }
   if (route === "songs" && ref) {
     const song =
@@ -134,7 +139,7 @@ async function render() {
       const containing = lists.filter((item) => item.ids.includes(song.id));
       return showSong(song, containing.find((item) => item.id === requested) ?? containing[0]);
     }
-    status.textContent = "This song isn’t in your synced lists.";
+    status.textContent = t.missingSong;
   }
   showLists();
 }
@@ -159,11 +164,12 @@ window.addEventListener("storage", checkAccount);
 window.addEventListener("pageshow", checkAccount);
 window.addEventListener("online", () => {
   connection.hidden = false;
-  connection.textContent = "Back online. Open Lists to sync changes.";
+  connection.textContent = t.online;
 });
 window.addEventListener("offline", () => {
   connection.hidden = false;
-  connection.textContent = "You’re offline. Showing your last synced lists.";
+  connection.textContent = t.offline;
 });
+connection.textContent = t.offline;
 connection.hidden = navigator.onLine;
 render().catch(clear);

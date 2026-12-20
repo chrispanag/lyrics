@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { renderWithProviders } from "@/test/render";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { SongStats } from "./SongStatsSheet";
@@ -9,7 +10,7 @@ describe("SongStats", () => {
   const row = (label: string) => screen.getByText(label).closest("div");
 
   it("counts every view, and says how many were signed in", () => {
-    render(
+    renderWithProviders(
       <SongStats
         popularity={makePopularity({
           anonymous_clicks: 1203,
@@ -28,7 +29,7 @@ describe("SongStats", () => {
 
   // "1 times" and "1 people" read wrong; nothing signed in needs no aside.
   it("says once and one person, and leaves out a signed-in count of none", () => {
-    render(
+    renderWithProviders(
       <SongStats
         popularity={makePopularity({ anonymous_clicks: 5, list_adds: 1, list_users: 1 })}
       />,

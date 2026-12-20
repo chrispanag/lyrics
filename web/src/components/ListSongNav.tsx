@@ -1,3 +1,4 @@
+import { useMessages } from "@/i18n/client";
 import { type RefObject, useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -26,12 +27,14 @@ import { Link, useRouter } from "@/lib/navigation";
  * the next, each by its title. Nothing at all on a list of one.
  */
 export function ListPageTurn({ position }: { position: ListPosition }) {
+  const t = useMessages();
+
   const { previous, next } = position;
   if (!previous && !next) return null;
 
   return (
     <nav
-      aria-label="Song navigation"
+      aria-label={t.songNavigation}
       className="mt-12 grid grid-cols-2 gap-4 border-t border-line pt-3"
     >
       {previous && <PageTurn step={previous} back />}
@@ -46,6 +49,8 @@ export function ListPageTurn({ position }: { position: ListPosition }) {
  * when there is no previous one.
  */
 function PageTurn({ step, back }: { step: ListStep; back?: boolean | undefined }) {
+  const t = useMessages();
+
   const Icon = back ? ChevronLeft : ChevronRight;
   return (
     <Link
@@ -66,7 +71,7 @@ function PageTurn({ step, back }: { step: ListStep; back?: boolean | undefined }
         )}
       >
         <Icon aria-hidden className="size-4" />
-        {back ? "Previous" : "Next"}
+        {back ? t.previous : t.next}
       </span>{" "}
       <span
         lang={step.song.language}

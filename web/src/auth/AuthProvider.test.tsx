@@ -1,3 +1,5 @@
+import { describeCompliancy } from "./passwordRules";
+import { en } from "@/i18n/en";
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -753,7 +755,8 @@ describe("AuthProvider password rules", () => {
     });
     await renderSettled();
 
-    expect(await auth.validatePassword("short")).toEqual({
+    const { valid, failures } = await auth.validatePassword("short");
+    expect({ valid, messages: failures.map((rule) => describeCompliancy(en, rule)) }).toEqual({
       valid: false,
       messages: [
         "Use at least 12 characters.",
@@ -772,13 +775,13 @@ describe("AuthProvider password rules", () => {
     session.validatePassword.mockRejectedValue(new Error("network down"));
     await renderSettled();
 
-    expect(await auth.validatePassword("anything")).toEqual({ valid: true, messages: [] });
+    expect(await auth.validatePassword("anything")).toEqual({ valid: true, failures: [] });
   });
 
   it("treats an empty answer as no rules to break", async () => {
     await renderSettled();
 
-    expect(await auth.validatePassword("anything")).toEqual({ valid: true, messages: [] });
+    expect(await auth.validatePassword("anything")).toEqual({ valid: true, failures: [] });
   });
 });
 

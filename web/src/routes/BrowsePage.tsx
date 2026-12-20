@@ -1,9 +1,11 @@
 "use client";
 
+import type { CommonMessages } from "@/i18n/common.en";
+import { useCommon } from "@/i18n/common";
 import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { Plus, SixteenthNotes, SlidersHorizontal } from "lucide-react";
 
-import { errorMessage } from "@/api/client";
+import { ApiError } from "@/api/client";
 import { keys, useGenreDescription, useGenres, usePerson, useSongPages } from "@/api/hooks";
 import { UserContext } from "@/auth/context";
 import { ButtonLink } from "@/components/ButtonLink";
@@ -13,26 +15,17 @@ import { CATALOG_SEARCH_ATTRIBUTE, SearchField } from "@/components/SearchField"
 import { SearchHeader } from "@/components/SearchHeader";
 import { SongCard } from "@/components/SongCard";
 import { songStack, songStackBleed } from "@/components/cardStyles";
-import { linkClasses, pageTitle, sectionLabel } from "@/components/textStyles";
+import { linkClasses, pageTitle } from "@/components/textStyles";
 import { HomeCopy } from "@/components/HomeIntro";
-import { catalogPreview } from "@/lib/searchMetadata";
+
 import { cn } from "@/lib/cn";
-import {
-  Button,
-  Chip,
-  EmptyState,
-  ErrorMessage,
-  Field,
-  Select,
-  Sheet,
-  Skeletons,
-  Tally,
-} from "@/components/ui";
+import { Button, Chip, EmptyState, ErrorMessage, Sheet, Skeletons, Tally } from "@/components/ui";
 import { useSongSearchTerm } from "@/lib/useSongSearchTerm";
 import { LANGUAGE_LABELS, hasRole } from "@/lib/types";
 import {
   browseHref,
   catalogName,
+  catalogTitle,
   catalogPageHref,
   catalogQuery,
   catalogView,
@@ -41,9 +34,10 @@ import {
   viewGenre,
 } from "@/lib/browse";
 import { useSongOpen } from "@/lib/catalogPane";
-import { songCount } from "@/lib/format";
+
 import { useNavigationKey, useSearchParams, useSetSearchParams } from "@/lib/navigation";
 
+const CatalogFilters = lazy(() => import("@/components/CatalogFilters"));
 const CatalogEditor = lazy(() =>
   import("@/components/CatalogEditor").then((m) => ({ default: m.CatalogEditor })),
 );
@@ -88,15 +82,17 @@ function CatalogSearch({ query }: { query: string }) {
 }
 
 /** What an empty result suggests, by what narrowed it. */
-function emptyHint(searched: boolean, filtered: boolean): string {
-  if (searched && filtered) return "Try fewer words, or remove a filter.";
-  if (searched) return "Try fewer words, or check the spelling.";
-  if (filtered) return "No song matches every filter. Try removing one.";
-  return "Songs added to the catalog will appear here.";
+function emptyHint(t: CommonMessages, searched: boolean, filtered: boolean): string {
+  if (searched && filtered) return t.fewerOrRemove;
+  if (searched) return t.fewerOrCheck;
+  if (filtered) return t.noFilterMatch;
+  return t.emptyCatalog;
 }
 
 /** Browse and search. Filter state lives in the URL, so it is shareable. */
 export function BrowsePage() {
+  const t = useCommon();
+
   const params = useSearchParams();
   const setParams = useSetSearchParams();
   const user = useContext(UserContext);
@@ -151,9 +147,10 @@ export function BrowsePage() {
   const songs = data?.songs ?? [];
 
   // Keep the on-screen heading in the language of the controls.
-  const records = { person: activePerson, genre: activeGenre, genreDescription };
-  const named = catalogName(view, records);
-  const name = view.page === 1 ? (named ?? "Browse") : `${named ?? "Browse"} – Page ${view.page}`;
+  const records = { person: activePerson, genre: activeGenre };
+  const named = catalogName(view, records, t);
+  const label = catalogTitle(view, records, t) ?? t.browse;
+  const name = view.page === 1 ? label : t.pageTitle(label, view.page);
   // A person's or a genre's page is a place of its own, linked to and indexed,
   // so its name is shown; a search is named by its box, the catalog by nothing.
   const landing = view.subject === "person" || view.subject === "genre" ? named : undefined;
@@ -169,7 +166,7 @@ export function BrowsePage() {
 
   return (
     <ReaderPane
-      title={catalogPreview(view, records)?.title ?? name}
+      title={name}
       masthead={hasFilters || home ? undefined : <HomeCopy />}
       header={
         <SearchHeader
@@ -182,7 +179,7 @@ export function BrowsePage() {
               // The count is in the label: `aria-label` hides the badge from AT.
               // A bare number, not "(1", so the label holds the badge's visible
               // text as a word, which voice control matches on.
-              aria-label={hasFilters ? `Filters, ${filterCount} active` : "Filters"}
+              aria-label={hasFilters ? t.activeFilters(filterCount) : t.filters}
               className="relative"
             >
               <SlidersHorizontal aria-hidden className="size-5" />
@@ -201,7 +198,7 @@ export function BrowsePage() {
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
                 {personId && (
                   <Chip onRemove={() => setParam("person", null)}>
-                    {activePerson?.name ?? "Artist"}
+                    {activePerson?.name ?? t.artist}
                   </Chip>
                 )}
                 {/* Keyed on the URL, not on the genre resolving: a deleted genre
@@ -213,7 +210,9 @@ export function BrowsePage() {
                 )}
                 {language && (
                   <Chip onRemove={() => setParam("language", null)}>
-                    {LANGUAGE_LABELS[language] ?? language}
+                    {Object.hasOwn(LANGUAGE_LABELS, language)
+                      ? t[LANGUAGE_LABELS[language as keyof typeof LANGUAGE_LABELS]]
+                      : language}
                   </Chip>
                 )}
               </div>
@@ -228,7 +227,9 @@ export function BrowsePage() {
       {/* Hidden on a search and the catalog: there the search box is the
           pane's visible heading in all but name. */}
       {!home && (
-        <PaneHeading className={landing ? `${pageTitle} mb-1` : "sr-only"}>{name}</PaneHeading>
+        <PaneHeading className={landing ? `${pageTitle} mb-1` : "sr-only"}>
+          {landing ?? name}
+        </PaneHeading>
       )}
       {landing && view.subject === "genre" && activeGenre && (
         <>
@@ -248,19 +249,21 @@ export function BrowsePage() {
         {/* Still announced when empty, but not drawn above the empty state,
             which says the same. */}
         <Tally className={empty ? "sr-only" : ""}>
-          {isPending ? "Searching…" : songCount(total)}
+          {isPending ? t.searching : t.songCount(total)}
         </Tally>
         {hasRole(user?.role, "contributor") && (
           <ButtonLink href="/songs/new" prefetch={false} variant="secondary" size="sm">
             <Plus aria-hidden className="size-4" />
-            Add song
+            {t.addSong}
           </ButtonLink>
         )}
       </div>
 
       {/* A later page's failure is said where it happened, below the list. */}
       {isError && !isFetchNextPageError && (
-        <ErrorMessage>{errorMessage(error, "Songs could not be loaded.")}</ErrorMessage>
+        <ErrorMessage>
+          {t.locale === "en" && error instanceof ApiError ? error.message : t.loadSongsFailed}
+        </ErrorMessage>
       )}
 
       {/* `h-14` restates the commonest song row's height, a title and a byline
@@ -277,12 +280,12 @@ export function BrowsePage() {
         <EmptyState
           icon={<SixteenthNotes className="size-12" />}
           // A filter that matches nothing is not an empty catalog.
-          title={query || hasFilters ? "No songs matched" : "No songs yet"}
-          description={emptyHint(Boolean(query), hasFilters)}
+          title={query || hasFilters ? t.noMatches : t.noSongs}
+          description={emptyHint(t, Boolean(query), hasFilters)}
           action={
             hasFilters && (
               <Button variant="secondary" size="sm" onClick={() => clearFilters()}>
-                Clear filters
+                {t.clearFilters}
               </Button>
             )
           }
@@ -295,7 +298,7 @@ export function BrowsePage() {
           rel="prev"
           className={linkClasses("quiet", "inline-block py-3 text-sm")}
         >
-          Previous page
+          {t.previousPage}
         </a>
       )}
 
@@ -319,14 +322,16 @@ export function BrowsePage() {
       {isFetchNextPageError && (
         // Not retried by scrolling: a failing API would be asked on every pixel.
         <div className="mt-4 space-y-3">
-          <ErrorMessage>{errorMessage(error, "More songs could not be loaded.")}</ErrorMessage>
+          <ErrorMessage>
+            {t.locale === "en" && error instanceof ApiError ? error.message : t.loadMoreFailed}
+          </ErrorMessage>
           <Button
             variant="secondary"
             size="sm"
             // Waits out a refetch rather than cancelling it, as the trigger does.
             onClick={() => fetchNextPage({ cancelRefetch: false })}
           >
-            Try again
+            {t.tryAgain}
           </Button>
         </div>
       )}
@@ -343,78 +348,22 @@ export function BrowsePage() {
           rel="next"
           className={linkClasses("quiet", "inline-block py-3 text-sm")}
         >
-          Next page
+          {t.nextPage}
         </a>
       )}
 
       {/* Gated so the sheet body is not built on every keystroke while closed. */}
       {filtersOpen && (
-        <Sheet open onClose={() => setFiltersOpen(false)} title="Filters">
-          <div className="space-y-5">
-            <div>
-              <h3 className={cn(sectionLabel, "mb-2")}>Genre</h3>
-              <div className="flex flex-wrap gap-2">
-                {genres?.data.map((genre) => (
-                  <Chip
-                    key={genre.id}
-                    active={genre.slug === genreSlug}
-                    onClick={() =>
-                      setParam("genre_slug", genre.slug === genreSlug ? null : genre.slug)
-                    }
-                  >
-                    {genre.name}
-                    {genre.song_count !== undefined && (
-                      <span className="opacity-60">{genre.song_count}</span>
-                    )}
-                  </Chip>
-                ))}
-                {genres?.data.length === 0 && (
-                  <p className="text-sm text-fg-muted">No genres yet.</p>
-                )}
-              </div>
-            </div>
-
-            <Field label="Language" htmlFor="filter-language">
-              <Select
-                id="filter-language"
-                className="w-full"
-                value={language}
-                onChange={(event) => setParam("language", event.target.value || null)}
-              >
-                <option value="">Any language</option>
-                <option value="el">Greek</option>
-                <option value="en">English</option>
-              </Select>
-            </Field>
-
-            <Field label="Sort by" htmlFor="filter-sort">
-              <Select
-                id="filter-sort"
-                className="w-full"
-                value={activeSort}
-                onChange={(event) => setParam("sort", event.target.value || null)}
-              >
-                {query ? <option value="relevance">Relevance</option> : null}
-                <option value="popularity">Most popular</option>
-                <option value="title">Title (A–Z)</option>
-                <option value="newest">Newest first</option>
-                <option value="oldest">Oldest first</option>
-              </Select>
-            </Field>
-
-            <div className="flex gap-2 pt-2">
-              <Button
-                variant="secondary"
-                className="flex-1"
-                onClick={() => clearFilters({ sort: true })}
-              >
-                Clear all
-              </Button>
-              <Button className="flex-1" onClick={() => setFiltersOpen(false)}>
-                Show results
-              </Button>
-            </div>
-          </div>
+        <Sheet open onClose={() => setFiltersOpen(false)} title={t.filters}>
+          <Suspense fallback={t.loading}>
+            <CatalogFilters
+              view={view}
+              genres={genres?.data}
+              setParam={setParam}
+              clear={() => clearFilters({ sort: true })}
+              close={() => setFiltersOpen(false)}
+            />
+          </Suspense>
         </Sheet>
       )}
     </ReaderPane>

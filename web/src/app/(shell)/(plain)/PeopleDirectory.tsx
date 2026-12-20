@@ -5,17 +5,19 @@ import { linkClasses, pageTitle, titleFace } from "@/components/textStyles";
 import { personPageHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
 import { directories, type Directory } from "@/lib/directories";
-import { songCount } from "@/lib/format";
+import { requestMessages } from "@/i18n/server";
 import { OG_BASE } from "@/lib/site";
 import type { Person } from "@/lib/types";
 
-export function directoryMetadata({ previewTitle, description, href }: Directory) {
+export async function directoryMetadata({ title, href }: Directory) {
+  const t = await requestMessages();
+  const { title: previewTitle, description } = t.directories[title];
   return {
     description,
     alternates: { canonical: href },
     openGraph: {
       ...OG_BASE,
-      locale: "el_GR",
+      locale: t.locale === "el" ? "el_GR" : "en_US",
       title: previewTitle,
       description,
       type: "website",
@@ -31,7 +33,9 @@ function initial(name: string) {
   return name.normalize("NFD").match(/\p{L}/u)?.[0].toLocaleUpperCase("el") ?? "#";
 }
 
-export async function renderDirectory({ title, role, previewTitle }: Directory) {
+export async function renderDirectory({ title, role }: Directory) {
+  const t = await requestMessages();
+  const previewTitle = t.directories[title].title;
   // Let a failed read reach the error boundary. A partial directory should
   // never masquerade as a successful response.
   const people = await guestPages<Person>("/api/v1/people", { role });
@@ -50,16 +54,14 @@ export async function renderDirectory({ title, role, previewTitle }: Directory) 
     <Page width="content">
       <PageTitle name={previewTitle} />
       <a className={linkClasses("muted", "text-sm")} href="/catalog">
-        Back to catalog
+        {t.backToCatalog}
       </a>
       <header className="mt-5 flex flex-wrap items-baseline gap-x-3">
-        <h1 className={pageTitle}>{title}</h1>
-        <span className="text-sm text-fg-muted tabular-nums">
-          {total} {total === 1 ? "person" : "people"}
-        </span>
+        <h1 className={pageTitle}>{t[title]}</h1>
+        <span className="text-sm text-fg-muted tabular-nums">{t.artistCount(total)}</span>
       </header>
       <nav
-        aria-label="People directories"
+        aria-label={t.peopleDirectories}
         className="mt-5 flex flex-wrap gap-1 border-b border-line pb-3"
       >
         {directories.map((item) => (
@@ -74,16 +76,16 @@ export async function renderDirectory({ title, role, previewTitle }: Directory) 
                 : "text-fg-muted hover:bg-subtle hover:text-fg",
             )}
           >
-            {item.role ? item.title : "All"}
+            {item.role ? t[item.title] : t.all}
           </a>
         ))}
       </nav>
       {letters.length === 0 ? (
         <p className="mt-6">
-          {role ? `No ${title.toLowerCase()} yet.` : "No songs have credits yet."}
+          {role ? t.noPeople(t[title].toLocaleLowerCase(t.locale)) : t.noCredits}
         </p>
       ) : (
-        <nav id="alphabet" aria-label="Jump to a letter" className="mt-5 flex flex-wrap gap-1">
+        <nav id="alphabet" aria-label={t.jumpLetter} className="mt-5 flex flex-wrap gap-1">
           {letters.map((letter) => (
             <a
               key={letter}
@@ -100,7 +102,7 @@ export async function renderDirectory({ title, role, previewTitle }: Directory) 
           <div className="flex items-center justify-between border-b border-line pb-2">
             <h2 className={cn(titleFace, "text-2xl")}>{letter}</h2>
             <a className={linkClasses("quiet", "text-sm py-1")} href="#alphabet">
-              Back to letters
+              {t.backToLetters}
             </a>
           </div>
           <ul className="grid gap-x-6 sm:grid-cols-2">
@@ -112,7 +114,7 @@ export async function renderDirectory({ title, role, previewTitle }: Directory) 
                 >
                   <span className="min-w-0 break-words">{person.name}</span>
                   <span className="shrink-0 text-sm text-fg-muted">
-                    {songCount(person.role_song_count ?? person.song_count ?? 0)}
+                    {t.songCount(person.role_song_count ?? person.song_count ?? 0)}
                   </span>
                 </a>
               </li>

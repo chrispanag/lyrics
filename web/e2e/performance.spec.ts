@@ -42,7 +42,7 @@ test("the public catalog is readable before hydration and only loads a song on i
   await first.focus();
   await expect.poll(() => routes.has(href)).toBe(true);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("region", { name: "Lyrics" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Στίχοι" })).toBeVisible();
   await expect(page.locator("article")).toHaveAttribute("aria-busy", "false");
   routes.clear();
   await page.goto(href);
@@ -103,7 +103,7 @@ test("a direct song mounts the catalog on first split and retains it across resi
   await page.waitForFunction(
     () => performance.getEntriesByName("songfolio-reader-mounted").length > 0,
   );
-  await expect(page.getByRole("region", { name: "Lyrics" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Στίχοι" })).toBeVisible();
   const catalog = page.locator("[data-catalog-search]");
   await expect(catalog).toHaveCount(0);
   expect(reads).toEqual([]);
@@ -133,7 +133,7 @@ test("Browse opens the unmounted catalog from a direct mobile song", async ({ pa
     () => performance.getEntriesByName("songfolio-session-ready").length > 0,
   );
   await expect(first).not.toBeAttached();
-  await page.getByRole("link", { name: "Browse", exact: true }).click();
+  await page.getByRole("link", { name: "Περιήγηση", exact: true }).click();
   await expect(page).toHaveURL("/");
   await expect(first).toBeVisible();
   await expect(page.locator("[data-catalog-search]")).toBeVisible();

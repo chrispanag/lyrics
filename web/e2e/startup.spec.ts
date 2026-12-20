@@ -25,7 +25,7 @@ test("the splash only appears on the first document in a tab", async ({ page }) 
     await expect(root).not.toHaveAttribute("data-starting", "");
   }
 
-  await page.getByRole("link", { name: "Catalog", exact: true }).first().click();
+  await page.getByRole("link", { name: "Κατάλογος", exact: true }).first().click();
   await expect(page).toHaveURL(/\/catalog$/);
   await expect(root).not.toHaveAttribute("data-saw-splash", "yes");
 

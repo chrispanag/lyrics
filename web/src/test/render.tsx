@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { testQueryClient } from "./providers";
 import { TestProviders } from "./TestProviders";
 import type { AuthContextValue } from "@/auth/context";
+import type { Locale } from "@/i18n/messages";
 import type { User } from "@/lib/types";
 
 /**
@@ -15,6 +16,7 @@ export function renderWithProviders(
   ui: ReactElement,
   options: {
     user?: User | null;
+    locale?: Locale;
     /**
      * The address to render at, or the history behind it (oldest first,
      * rendered at the last), for specs that go Back.
@@ -25,11 +27,24 @@ export function renderWithProviders(
     queryClient?: QueryClient;
   } & Omit<RenderOptions, "wrapper"> = {},
 ) {
-  const { user = null, route = "/", auth, queryClient = testQueryClient(), ...rest } = options;
+  const {
+    locale,
+    user = null,
+    route = "/",
+    auth,
+    queryClient = testQueryClient(),
+    ...rest
+  } = options;
 
   function Wrapper({ children }: { children: ReactNode }) {
     return (
-      <TestProviders user={user} route={route} auth={auth} queryClient={queryClient}>
+      <TestProviders
+        locale={locale}
+        user={user}
+        route={route}
+        auth={auth}
+        queryClient={queryClient}
+      >
         {children}
       </TestProviders>
     );

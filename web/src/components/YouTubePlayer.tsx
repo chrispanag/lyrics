@@ -1,5 +1,6 @@
 "use client";
 
+import { useMessages } from "@/i18n/client";
 import { useEffect, useRef } from "react";
 
 import { embedUrl } from "@/lib/youtube";
@@ -12,6 +13,8 @@ import { embedUrl } from "@/lib/youtube";
  * Takes the id, never `youtube_url`, as `WatchOnYouTube` does.
  */
 export function YouTubePlayer({ videoId, title }: { videoId: string; title: string }) {
+  const t = useMessages();
+
   const frame = useRef<HTMLIFrameElement>(null);
 
   // The player takes focus from the button that opened it, so a keyboard
@@ -25,7 +28,7 @@ export function YouTubePlayer({ videoId, title }: { videoId: string; title: stri
       <iframe
         ref={frame}
         src={embedUrl(videoId)}
-        title={`${title} on YouTube`}
+        title={t.youtubeTitle(title)}
         allow="autoplay; encrypted-media; picture-in-picture"
         allowFullScreen
         // YouTube refuses to play an embed that names no origin (error 153).

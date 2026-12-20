@@ -1,3 +1,4 @@
+import type { Messages } from "@/i18n/messages";
 import type { ApiErrorBody } from "@/lib/types";
 
 // Browser: production uses its own origin (never bake in a hostname); other
@@ -182,13 +183,19 @@ async function handle<T>(response: Response): Promise<T> {
 }
 
 /** Turns an unknown thrown value into a sentence for the user. */
-export function errorMessage(caught: unknown, fallback: string): string {
-  return caught instanceof ApiError ? caught.message : fallback;
+export function errorMessage(t: Messages, caught: unknown, fallback: string): string {
+  return caught instanceof ApiError ? t.apiError(caught.message, fallback) : fallback;
 }
 
 /** Per-field validation messages from a failure, or none if it carried no body. */
-export function errorDetails(caught: unknown): Record<string, string> {
-  return caught instanceof ApiError ? caught.details : {};
+export function errorDetails(t: Messages, caught: unknown): Record<string, string> {
+  if (!(caught instanceof ApiError)) return {};
+  return Object.fromEntries(
+    Object.entries(caught.details).map(([field, message]) => [
+      field,
+      t.apiError(message, field === "password" ? t.passwordRejected : t.invalidField),
+    ]),
+  );
 }
 
 /** Whether a failed request is worth retrying; a 4xx never is. */

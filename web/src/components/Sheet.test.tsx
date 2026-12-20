@@ -62,7 +62,7 @@ describe("Sheet", () => {
     await user.click(opener);
     expect(screen.getByLabelText("Name")).toHaveFocus();
 
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Κλείσιμο" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(opener).toHaveFocus();
     expect(modalIsOpen()).toBe(false);
@@ -76,7 +76,7 @@ describe("Sheet", () => {
     const opener = screen.getByRole("button", { name: "Open" });
 
     await user.click(opener);
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Κλείσιμο" }));
 
     expect(opener).toHaveFocus();
   });
@@ -96,7 +96,7 @@ describe("Sheet", () => {
 
     // And the prop closing it is not reported back as a second request.
     await user.click(screen.getByRole("button", { name: "Open" }));
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(screen.getByRole("button", { name: "Κλείσιμο" }));
     await act(() => new Promise((resolve) => setTimeout(resolve)));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
@@ -144,9 +144,9 @@ describe("Sheet", () => {
     render(<Harness />);
     await user.click(screen.getByRole("button", { name: "Open" }));
 
-    expect(fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "End" })).toBe(
-      false,
-    );
+    expect(
+      fireEvent.keyDown(screen.getByRole("button", { name: "Κλείσιμο" }), { key: "End" }),
+    ).toBe(false);
     expect(fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Home" })).toBe(true);
     // A closed `<select>` picks its first and last option on them.
     expect(fireEvent.keyDown(screen.getByLabelText("Sort"), { key: "End" })).toBe(true);

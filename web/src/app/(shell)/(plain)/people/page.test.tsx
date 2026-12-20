@@ -1,16 +1,16 @@
 // @vitest-environment node
 import { HttpResponse, http } from "msw";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import CatalogIndex, { metadata as catalogMetadata } from "../catalog/page";
+import CatalogIndex, { generateMetadata as getCatalogMetadata } from "../catalog/page";
 import { API, list, makeGenre, makePerson } from "@/test/handlers";
 import { server } from "@/test/server";
 
-import PeoplePage, { metadata as peopleMetadata } from "./page";
-import Performers, { metadata as performers } from "../performers/page";
-import Composers, { metadata as composers } from "../composers/page";
-import Lyricists, { metadata as lyricists } from "../lyricists/page";
+import PeoplePage, { generateMetadata as peopleMetadata } from "./page";
+import Performers, { generateMetadata as performers } from "../performers/page";
+import Composers, { generateMetadata as composers } from "../composers/page";
+import Lyricists, { generateMetadata as lyricists } from "../lyricists/page";
 
 const peopleApi = `${API}/api/v1/people`;
 
@@ -23,6 +23,7 @@ describe("catalog directories in the server HTML", () => {
     ];
     server.use(http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list(genres))));
     const html = renderToStaticMarkup(await CatalogIndex());
+    const catalogMetadata = await getCatalogMetadata();
     expect(html).toContain("<title>Κατάλογος ελληνικών τραγουδιών — Songfolio</title>");
     expect(catalogMetadata.openGraph).toMatchObject({
       locale: "el_GR",
@@ -45,7 +46,8 @@ describe("catalog directories in the server HTML", () => {
     ["lyricist", "Στιχουργοί", Lyricists, lyricists],
   ] as const)(
     "filters the %s directory and redirects old links",
-    async (role, label, Directory, metadata) => {
+    async (role, label, Directory, generate) => {
+      const metadata = await generate();
       const href = `/${role}s`;
       await expect(PeoplePage({ searchParams: Promise.resolve({ role }) })).rejects.toMatchObject({
         digest: expect.stringContaining(`${href};308`),
@@ -69,14 +71,14 @@ describe("catalog directories in the server HTML", () => {
       const html = renderToStaticMarkup(await Directory());
       expect(html).toContain(`<title>${metadata.openGraph.title} — Songfolio</title>`);
       expect(html).toContain('href="/artists/alice"');
-      expect(html).toContain("2 songs");
-      expect(html).not.toContain("7 songs");
+      expect(html).toContain("2 τραγούδια");
+      expect(html).not.toContain("7 τραγούδια");
       expect(html).toContain(`href="${href}" aria-current="page"`);
       expect(html).toContain('href="/people"');
     },
   );
   it("keeps the combined directory for unknown or repeated roles", async () => {
-    expect(peopleMetadata.openGraph).toMatchObject({
+    expect((await peopleMetadata()).openGraph).toMatchObject({
       title: "Ερμηνευτές, συνθέτες και στιχουργοί",
       locale: "el_GR",
       url: "/people",
@@ -85,7 +87,7 @@ describe("catalog directories in the server HTML", () => {
     for (const role of ["unknown", ["composer", "lyricist"]]) {
       expect(
         renderToStaticMarkup(await PeoplePage({ searchParams: Promise.resolve({ role }) })),
-      ).toContain("Artists and writers");
+      ).toContain("Καλλιτέχνες και δημιουργοί");
     }
   });
 
@@ -113,18 +115,20 @@ describe("catalog directories in the server HTML", () => {
     expect(html).not.toContain('href="#letter-Ά"');
     expect(html).not.toContain("Uncredited");
     expect(html).toMatch(
-      /href="\/\?person=last".*Αλέξης.*3 songs.*href="\/\?person=first".*Άρης.*1 song</,
+      /href="\/\?person=last".*Αλέξης.*3 τραγούδια.*href="\/\?person=first".*Άρης.*1 τραγούδι</,
     );
-    expect(html).toMatch(/href="\/\?person=second".*Alice.*2 songs/);
+    expect(html).toMatch(/href="\/\?person=second".*Alice.*2 τραγούδια/);
   });
 
   it("distinguishes an empty catalog from a failed read", async () => {
     server.use(http.get(peopleApi, () => HttpResponse.json(list([]))));
     expect(renderToStaticMarkup(await PeoplePage({ searchParams: Promise.resolve({}) }))).toContain(
-      "No songs have credits yet.",
+      "Δεν έχουν καταχωριστεί ακόμη συντελεστές τραγουδιών.",
     );
 
     server.use(http.get(peopleApi, () => HttpResponse.error()));
     await expect(PeoplePage({ searchParams: Promise.resolve({}) })).rejects.toThrow();
   });
 });
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));

@@ -2,6 +2,8 @@
 
 import { CatalogEditor } from "@/components/CatalogEditor";
 
+import type { Messages } from "@/i18n/messages";
+import { useMessages } from "@/i18n/client";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 import { Pencil, Plus, Tags, Trash } from "lucide-react";
 
@@ -34,16 +36,15 @@ import {
 } from "@/components/ui";
 import { ADMIN_TABS } from "@/routes/adminTabs";
 import { cn } from "@/lib/cn";
-import { pluralize, songCount } from "@/lib/format";
 import { NavLink, pathMatches, usePathname } from "@/lib/navigation";
 import { useDebounced } from "@/lib/useDebounced";
-import { ROLES, type Genre, type Role } from "@/lib/types";
+import { ROLES, type Genre } from "@/lib/types";
 
-const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  user: "Can browse and build lists",
-  contributor: "Can also add songs and edit their own",
-  admin: "Full access, including deleting anything",
-};
+const ROLE_DESCRIPTIONS = {
+  user: "userAccess",
+  contributor: "contributorAccess",
+  admin: "adminAccess",
+} as const;
 
 /** The row both console screens list records in, shared so they cannot drift. */
 const adminRowChrome = cn(cardChrome, "flex gap-3 bg-surface p-4");
@@ -69,25 +70,27 @@ function RowSkeletons() {
  * and the browser tab already say this is Admin, so a label over it repeats.
  */
 export function AdminConsole({ children }: { children: ReactNode }) {
+  const t = useMessages();
+
   // The tabs' own rule, so the heading names the tab that is lit.
   const pathname = usePathname();
   const current = ADMIN_TABS.find((tab) => pathMatches(pathname, tab.to));
 
   return (
     <Page width="content">
-      <PageTitle name={current ? `Admin · ${current.label}` : "Admin"} />
-      <PageHeader title={current?.label ?? "Admin"} />
+      <PageTitle name={current ? `${t.admin} · ${t[current.label]}` : t.admin} />
+      <PageHeader title={current ? t[current.label] : t.admin} />
 
       {/* Views of one console, so drawn as the segmented control the theme
           switch is, not as buttons that read as actions. */}
-      <nav aria-label="Admin" className={cn(segmentedTrack, "my-5 sm:w-fit")}>
+      <nav aria-label={t.admin} className={cn(segmentedTrack, "my-5 sm:w-fit")}>
         {ADMIN_TABS.map((tab) => (
           <NavLink
             key={tab.to}
             href={tab.to}
             className={({ isActive }) => segmentClasses(isActive, "flex-1 px-5")}
           >
-            {tab.label}
+            {t[tab.label]}
           </NavLink>
         ))}
       </nav>
@@ -100,11 +103,13 @@ export function AdminConsole({ children }: { children: ReactNode }) {
 /**
  * The users count. Show both counts when there are more pages, or "73 users" would sit over 50 rows.
  */
-function userTally(shown: number, total: number): string {
-  return shown < total ? `${shown} of ${pluralize(total, "user")}` : pluralize(total, "user");
+function userTally(t: Messages, shown: number, total: number): string {
+  return shown < total ? t.position(shown, t.userCount(total)) : t.userCount(total);
 }
 
 export function AdminUsersPage() {
+  const t = useMessages();
+
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [error, setError] = useState("");
@@ -126,8 +131,8 @@ export function AdminUsersPage() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
         <Input
           type="search"
-          placeholder="Search by email or name"
-          aria-label="Search users"
+          placeholder={t.searchByUser}
+          aria-label={t.searchUsers}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           // Only once the row is a row: in the phone's column, `flex-1`'s zero
@@ -135,15 +140,15 @@ export function AdminUsersPage() {
           className="sm:flex-1"
         />
         <Select
-          aria-label="Filter by role"
+          aria-label={t.filterRole}
           value={roleFilter}
           onChange={(event) => setRoleFilter(event.target.value)}
           className="w-full sm:w-44"
         >
-          <option value="">All roles</option>
+          <option value="">{t.allRoles}</option>
           {ROLES.map((role) => (
             <option key={role} value={role} className="capitalize">
-              {role}
+              {t.roles[role]}
             </option>
           ))}
         </Select>
@@ -152,15 +157,13 @@ export function AdminUsersPage() {
       {/* Blank when nothing matched: "No users matched." below says so once. */}
       {!isError && (
         <Tally className="mb-3">
-          {isLoading ? "Searching…" : data?.total ? userTally(data.users.length, data.total) : ""}
+          {isLoading ? t.searching : data?.total ? userTally(t, data.users.length, data.total) : ""}
         </Tally>
       )}
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {/* A failure must not read as "No users matched." */}
-      {isError && (
-        <ErrorMessage>{errorMessage(fetchError, "Users could not be loaded.")}</ErrorMessage>
-      )}
+      {isError && <ErrorMessage>{errorMessage(t, fetchError, t.usersFailed)}</ErrorMessage>}
 
       {isLoading && <RowSkeletons />}
 
@@ -173,12 +176,12 @@ export function AdminUsersPage() {
               <div className="min-w-0">
                 <p className="truncate font-medium">{row.display_name ?? row.email}</p>
                 {row.display_name && <p className="truncate text-sm text-fg-muted">{row.email}</p>}
-                <p className="mt-0.5 text-xs text-fg-muted">{ROLE_DESCRIPTIONS[row.role]}</p>
+                <p className="mt-0.5 text-xs text-fg-muted">{t[ROLE_DESCRIPTIONS[row.role]]}</p>
               </div>
             </div>
 
             <Select
-              aria-label={`Role for ${row.email}`}
+              aria-label={t.roleFor(row.email)}
               value={row.role}
               disabled={setRole.isPending}
               onChange={(event) => {
@@ -186,8 +189,7 @@ export function AdminUsersPage() {
                 setRole.mutate(
                   { id: row.id, role: event.target.value },
                   {
-                    onError: (caught) =>
-                      setError(errorMessage(caught, "That role change could not be applied.")),
+                    onError: (caught) => setError(errorMessage(t, caught, t.roleFailed)),
                   },
                 );
               }}
@@ -195,7 +197,7 @@ export function AdminUsersPage() {
             >
               {ROLES.map((role) => (
                 <option key={role} value={role} className="capitalize">
-                  {role}
+                  {t.roles[role]}
                 </option>
               ))}
             </Select>
@@ -212,11 +214,11 @@ export function AdminUsersPage() {
           disabled={setRole.isPending || search !== debouncedSearch}
           onClick={() => void fetchNextPage()}
         >
-          Load more users
+          {t.moreUsers}
         </Button>
       )}
       {!isLoading && !isError && data?.users.length === 0 && (
-        <p className="py-10 text-center text-sm text-fg-muted">No users matched.</p>
+        <p className="py-10 text-center text-sm text-fg-muted">{t.noUsers}</p>
       )}
     </>
   );
@@ -230,20 +232,20 @@ type GenreSheet =
  * The name form's wording per use. Only one is ever mounted (`Sheet` renders
  * nothing closed), which is why the field below carries a single id.
  */
-const NAME_FORMS = {
+const nameForms = (t: Messages) => ({
   create: {
-    title: "New genre",
-    submit: "Add genre",
-    hint: "Greek names are transliterated for the URL — Έντεχνο becomes entechno.",
+    title: t.newGenre,
+    submit: t.addGenre,
+    hint: t.genreUrl,
     placeholder: "Ρεμπέτικο",
   },
   rename: {
-    title: "Rename genre",
-    submit: "Save name",
-    hint: "The filter link keeps the slug it already has.",
+    title: t.renameGenre,
+    submit: t.saveName,
+    hint: t.keepSlug,
     placeholder: undefined,
   },
-};
+});
 
 /** What a refused write said: a sentence for the attempt, and the field's own. */
 interface Failure {
@@ -256,6 +258,8 @@ interface Failure {
  * rename leaves it alone so shared filter links keep working.
  */
 export function AdminGenresPage() {
+  const t = useMessages();
+
   const { data, isLoading, isError, error: fetchError } = useGenres();
   const createGenre = useCreateGenre();
   const updateGenre = useUpdateGenre();
@@ -283,8 +287,8 @@ export function AdminGenresPage() {
       setSheet(null);
     } catch (caught) {
       setFailure({
-        message: errorMessage(caught, fallback),
-        field: errorDetails(caught).name ?? "",
+        message: errorMessage(t, caught, fallback),
+        field: errorDetails(t, caught).name ?? "",
       });
     }
   };
@@ -292,19 +296,19 @@ export function AdminGenresPage() {
   const onSubmitName = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (sheet?.kind === "create") {
-      void attempt(() => createGenre.mutateAsync(name.trim()), "The genre could not be created.");
+      void attempt(() => createGenre.mutateAsync(name.trim()), t.createGenreFailed);
     } else if (sheet?.kind === "rename") {
       const { genre } = sheet;
       void attempt(
         () => updateGenre.mutateAsync({ id: genre.id, name: name.trim() }),
-        "The genre could not be renamed.",
+        t.renameGenreFailed,
       );
     }
   };
 
   const closeSheet = () => setSheet(null);
   const genres = data?.data ?? [];
-  const nameForm = sheet && sheet.kind !== "delete" ? NAME_FORMS[sheet.kind] : null;
+  const nameForm = sheet && sheet.kind !== "delete" ? nameForms(t)[sheet.kind] : null;
 
   return (
     <>
@@ -312,25 +316,23 @@ export function AdminGenresPage() {
         {/* Mounted from the start: a live region that arrives with its text
             already in it is not read out. Blank with no genres, which the
             empty state says. */}
-        <Tally>{genres.length > 0 && pluralize(genres.length, "genre")}</Tally>
+        <Tally>{genres.length > 0 && t.genreCount(genres.length)}</Tally>
         <Button size="sm" className="ml-auto" onClick={() => openSheet({ kind: "create" })}>
           <Plus aria-hidden className="size-4" />
-          New genre
+          {t.newGenre}
         </Button>
       </div>
 
       {/* A failure must not read as "No genres yet": re-adding them all is refused. */}
-      {isError && (
-        <ErrorMessage>{errorMessage(fetchError, "Genres could not be loaded.")}</ErrorMessage>
-      )}
+      {isError && <ErrorMessage>{errorMessage(t, fetchError, t.genresFailed)}</ErrorMessage>}
 
       {isLoading && <RowSkeletons />}
 
       {!isLoading && !isError && genres.length === 0 && (
         <EmptyState
           icon={<Tags className="size-12" />}
-          title="No genres yet"
-          description="Add one here and it becomes a filter on browse and a choice in the song editor."
+          title={t.noGenresYet}
+          description={t.addGenreHint}
         />
       )}
 
@@ -340,7 +342,7 @@ export function AdminGenresPage() {
             <div className="min-w-0">
               <p className="truncate font-medium">{genre.name}</p>
               <p className="mt-0.5 text-xs text-fg-muted">
-                {songCount(genre.song_count ?? 0)} · {genre.slug}
+                {t.songCount(genre.song_count ?? 0)} · {genre.slug}
               </p>
             </div>
 
@@ -350,20 +352,20 @@ export function AdminGenresPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`Rename ${genre.name}`}
+                aria-label={t.renameItem(genre.name)}
                 onClick={() => openSheet({ kind: "rename", genre })}
               >
                 <Pencil aria-hidden className="size-4" />
-                <span className={actionLabel}>Rename</span>
+                <span className={actionLabel}>{t.rename}</span>
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={`Delete ${genre.name}`}
+                aria-label={t.deleteItem(genre.name)}
                 onClick={() => openSheet({ kind: "delete", genre })}
               >
                 <Trash aria-hidden className="size-4 text-fg-danger" />
-                <span className={actionLabel}>Delete</span>
+                <span className={actionLabel}>{t.delete}</span>
               </Button>
             </div>
           </li>
@@ -374,7 +376,7 @@ export function AdminGenresPage() {
         <Sheet open onClose={closeSheet} title={nameForm.title}>
           <form onSubmit={onSubmitName} className="space-y-4">
             {failure && <ErrorMessage>{failure.message}</ErrorMessage>}
-            <Field label="Name" htmlFor="genre-name" error={failure?.field} hint={nameForm.hint}>
+            <Field label={t.name} htmlFor="genre-name" error={failure?.field} hint={nameForm.hint}>
               <Input
                 id="genre-name"
                 required
@@ -399,19 +401,15 @@ export function AdminGenresPage() {
         <ConfirmSheet
           open
           onClose={closeSheet}
-          title="Delete this genre?"
+          title={t.deleteGenre}
           pending={deleteGenre.isPending}
           error={failure?.message}
           onConfirm={() =>
-            void attempt(
-              () => deleteGenre.mutateAsync(sheet.genre.id),
-              "The genre could not be deleted.",
-            )
+            void attempt(() => deleteGenre.mutateAsync(sheet.genre.id), t.deleteGenreFailed)
           }
         >
-          {/* The count is the point: nothing else says how many songs lose it. */}“
-          {sheet.genre.name}” will be removed, and {songCount(sheet.genre.song_count ?? 0)} will
-          lose this label. The songs themselves are not deleted.
+          {/* The count is the point: nothing else says how many songs lose it. */}
+          {t.removeGenre(sheet.genre.name, t.songCount(sheet.genre.song_count ?? 0))}
         </ConfirmSheet>
       )}
     </>

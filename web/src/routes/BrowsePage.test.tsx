@@ -318,7 +318,7 @@ describe("BrowsePage sort picker", () => {
   const openSortPicker = async () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /filters/i }));
-    return screen.getByRole("combobox", { name: "Sort by" }) as HTMLSelectElement;
+    return (await screen.findByRole("combobox", { name: "Sort by" })) as HTMLSelectElement;
   };
 
   it("offers each ordering once and selects the default", async () => {

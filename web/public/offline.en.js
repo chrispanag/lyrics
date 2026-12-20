@@ -1,0 +1,17 @@
+export const en = {
+  lists: "Lists",
+  offline: "You’re offline. Showing your last synced lists.",
+  online: "Back online. Open Lists to sync changes.",
+  placeholder: "Search songs and lyrics",
+  search: "Search your lists",
+  noResults: "No matching songs or lists.",
+  empty: "This list is empty.",
+  noLyrics: "No lyrics have been added yet.",
+  previous: "← Previous",
+  next: "Next →",
+  signIn: "Connect and sign in to sync your lists on this device.",
+  noLists: "You don’t have any lists yet.",
+  missingList: "This list isn’t available offline.",
+  missingSong: "This song isn’t in your synced lists.",
+  songCount: (count) => `${count} ${count === 1 ? "song" : "songs"}`,
+};

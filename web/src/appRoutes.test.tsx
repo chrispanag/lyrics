@@ -98,9 +98,7 @@ describe("Reaching the navigation from every screen", () => {
     );
     expect(intro.closest("[data-home-intro]")).toHaveAttribute("data-masthead-showing");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Στίχοι ελληνικών τραγουδιών",
-    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Greek song lyrics");
     expect(screen.getByRole("link", { name: "Explore the catalog" })).toHaveAttribute(
       "href",
       "/catalog",

@@ -1,3 +1,4 @@
+import { useCommon } from "@/i18n/common";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
@@ -17,13 +18,14 @@ import { upHref } from "@/lib/listContext";
  */
 export function BackButton({
   className,
-  children = "Back",
+  children,
   label,
 }: {
   className?: string | undefined;
   children?: ReactNode;
   label?: string | undefined;
 }) {
+  const t = useCommon();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -40,7 +42,7 @@ export function BackButton({
       )}
     >
       <ArrowLeft aria-hidden className="size-4 shrink-0" />
-      {children}
+      {children ?? t.back}
     </button>
   );
 }
