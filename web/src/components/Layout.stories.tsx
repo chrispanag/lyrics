@@ -160,6 +160,10 @@ export const PhoneSignedIn: Story = {
     await expect(within(bar).getByRole("link", { name: "Profile" })).toBeVisible();
     await expect(within(bar).getByRole("button", { name: "Search" })).toBeVisible();
 
+    // The avatar should leave its label level with the neighboring tab.
+    const labelTop = (name: string) => within(bar).getByText(name).getBoundingClientRect().top;
+    await expect(labelTop("Profile")).toBe(labelTop("Lists"));
+
     // One shading for the lit tab, which slides to the next one lit.
     await markUnder(bar, "Lists");
     await userEvent.click(within(bar).getByRole("link", { name: "Profile" }));

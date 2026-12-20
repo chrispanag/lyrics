@@ -2,6 +2,7 @@ import { avatarPalette, avatarSrc, initials, type Identity } from "@/lib/avatar"
 import { cn } from "@/lib/cn";
 
 const SIZES = {
+  xs: "size-5 text-[8px]",
   sm: "size-8 text-xs",
   md: "size-10 text-sm",
   lg: "size-20 text-2xl",

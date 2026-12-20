@@ -270,8 +270,7 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
       }
     >
       {item.identityCard && user ? (
-        // `size-5` with the icons: the tabs keep one height.
-        <Avatar user={user} className="size-5 text-[8px]" />
+        <Avatar user={user} size="xs" />
       ) : (
         <Icon aria-hidden className="size-5" />
       )}
