@@ -60,10 +60,7 @@ test("production catalog performance", async ({ browser, baseURL }) => {
     const now = () => page.evaluate(() => performance.now());
     let start = await now();
     await page.getByRole("searchbox").fill("Melody");
-    await page
-      .getByText(process.env.WRITE_BASELINE ? "1 song" : "1 τραγούδι", { exact: true })
-      .first()
-      .waitFor();
+    await page.getByText("1 τραγούδι", { exact: true }).first().waitFor();
     sample.search = (await now()) - start;
     start = await now();
     await page.locator('a[href^="/songs/song-1?"]:visible').first().click();
