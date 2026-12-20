@@ -455,7 +455,9 @@ Each context loads Browse twice, searches, then opens a song. JS and CSS
 are decoded resource bytes. Search includes debounce. Interaction is the
 longest observed event duration during that short flow, a lab proxy for INP.
 Compare the same machine and browser. CI checks the payload and API budgets
-and uses wider timing limits for shared runners.
+and uses wider timing limits for shared runners. Pull requests also run the
+same benchmark on the base commit to account for platform differences in
+layout shift. The median must stay below 0.003 and within 0.0002 of the base.
 
 Before releasing, install from Safari on iPhone and Chrome on Android.
 Check the icon, splash, status bar and safe areas in both themes. Sign in

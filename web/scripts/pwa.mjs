@@ -1,5 +1,6 @@
 import { test, expect, devices } from "@playwright/test";
 import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
 
 test("production catalog performance", async ({ browser, baseURL }) => {
   const samples = [];
@@ -70,6 +71,13 @@ test("production catalog performance", async ({ browser, baseURL }) => {
   );
 
   process.stdout.write(`${JSON.stringify(median)}\n`);
+  if (process.env.WRITE_BASELINE) {
+    await writeFile(process.env.WRITE_BASELINE, JSON.stringify(median));
+    return;
+  }
+  const baseline = process.env.CATALOG_BASELINE
+    ? JSON.parse(await readFile(process.env.CATALOG_BASELINE, "utf8"))
+    : null;
   // Hard payload and request limits. Timing ceilings allow for shared CI runners.
   for (const mode of ["cold", "warm"]) {
     const js = median[`${mode}Js`],
@@ -77,8 +85,10 @@ test("production catalog performance", async ({ browser, baseURL }) => {
     assert.ok(js > 0 && js <= 587840, `Startup JS: ${js} bytes`);
     assert.ok(css > 0 && css <= 72475, `Startup CSS: ${css} bytes`);
     expect(median[`${mode}Api`]).toBe(0);
-    // The unchanged catalog intermittently shifts by 0.000117 in Chromium.
-    expect(median[`${mode}Cls`]).toBeLessThan(0.0002);
+    // Keep an absolute ceiling even when comparing against a PR base.
+    const cls = `${mode}Cls`;
+    expect(median[cls]).toBeLessThan(0.003);
+    if (baseline) expect(median[cls]).toBeLessThan(baseline[cls] + 0.0002);
     expect(median[`${mode}Lcp`]).toBeGreaterThan(0);
     expect(median[`${mode}Lcp`]).toBeLessThan(1500);
     expect(median[`${mode}Load`]).toBeLessThan(1500);

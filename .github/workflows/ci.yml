@@ -197,8 +197,25 @@ jobs:
         working-directory: web
         run: pnpm run test:stories
 
-      # Exercise the production server with a local API fixture and the Chromium already
-      # installed for Storybook. The image job independently checks packaging.
+      # Font metrics and layout shifts vary across runners. Exercise both
+      # builds in the same Chromium with the same catalog fixture.
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: performance-base
+          persist-credentials: false
+
+      - name: Measure base catalog
+        if: github.event_name == 'pull_request'
+        working-directory: performance-base/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          cp ../../web/scripts/{benchmark-server,playwright.config,pwa}.mjs scripts/
+          WRITE_BASELINE="$RUNNER_TEMP/catalog.json" pnpm exec playwright test --config scripts/playwright.config.mjs -g 'production catalog'
+          echo "CATALOG_BASELINE=$RUNNER_TEMP/catalog.json" >> "$GITHUB_ENV"
+
       - name: Production performance and installation
         working-directory: web
         run: |
