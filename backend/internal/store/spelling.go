@@ -3,15 +3,18 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
 )
 
-// Look up all the words in one round trip. The first branch is a B-tree
-// prefix scan (sound is ASCII in C collation). The second uses the deletion
-// GIN index. Neither walks the catalog or compares whole bodies of lyrics.
+// Search Greeklish from the first keystroke. A limit on matching dictionary
+// words can hide a whole title until the user types more letters. Instead,
+// collapse words sharing a Greek prefix into one :* query. Extend a prefix
+// until it represents the sound typed (e.g. "d" can start δ or ντ).
+// Keep the separate spelling corrections bounded.
 const spellingSQL = `
 	WITH input AS MATERIALIZED (
 		SELECT ord, app_norm(term) AS term, app_search_sound(spelling) AS k
@@ -23,23 +26,39 @@ const spellingSQL = `
 			UNION ALL SELECT translate(replace(lower(term), 'th', 'θ'), 'xhw', 'χηω')
 			WHERE replace(lower(term), 'th', '') ~ '[xhw]'
 		) spellings
-		WHERE length(term) BETWEEN 2 AND 32
+		WHERE length(term) BETWEEN 1 AND 32
 	)
-	SELECT ord, k, word, sound, term COLLATE "C" ~ '^[a-z]+$' AND word COLLATE "C" ~ '^[a-z]+$'
+	SELECT ord, k, word, sound, is_prefix,
+	       term COLLATE "C" ~ '^[a-z]+$' AND word COLLATE "C" ~ '^[a-z]+$'
 	FROM input CROSS JOIN LATERAL (
-		(SELECT word, sound FROM search_words
-		 WHERE sound >= k AND sound < k || '{'
+		(WITH RECURSIVE greek AS MATERIALIZED (
+		   SELECT word FROM search_words
+		   WHERE term COLLATE "C" ~ '^[a-z]+$' AND word COLLATE "C" ~ '^[α-ω]+$'
+		     AND sound >= k AND sound < k || '{'
+		 ), prefixes(prefix) AS (
+		   SELECT DISTINCT left(word, length(k)) FROM greek
+		   UNION
+		   SELECT left(g.word, length(p.prefix) + 1)
+		   FROM prefixes p JOIN greek g ON starts_with(g.word, p.prefix)
+		   WHERE NOT starts_with(app_search_sound(p.prefix), k)
+		 )
+		 SELECT prefix AS word, k AS sound, true AS is_prefix FROM prefixes
+		 WHERE starts_with(app_search_sound(prefix), k))
+		UNION ALL
+		(SELECT word, sound, false FROM search_words
+		 WHERE length(k) >= 2 AND sound >= k AND sound < k || '{'
+		   AND NOT (term COLLATE "C" ~ '^[a-z]+$' AND word COLLATE "C" ~ '^[α-ω]+$')
 		   AND (length(k) >= 3 OR sound = k)
 		   AND NOT starts_with(word, term)
 		 ORDER BY sound, word LIMIT 16)
 		UNION ALL
-		(SELECT word, sound FROM search_words
+		(SELECT word, sound, false FROM search_words
 		 WHERE (length(k) >= 4 OR ($2 AND length(k) = 3 AND length(word) >= 4))
 		   AND app_search_deletions(sound) && app_search_deletions(k)
 		   AND NOT starts_with(sound, k) AND NOT starts_with(word, term)
 		 ORDER BY similarity(word, term) DESC, word LIMIT 16)
 	) alternatives
-	WHERE k COLLATE "C" ~ '^[a-z]{2,32}$'`
+	WHERE k COLLATE "C" ~ '^[a-z]{1,32}$'`
 
 // oneEdit verifies the candidates that share a deletion. A shared key alone
 // also admits moving a letter arbitrarily far. Sound keys are ASCII.
@@ -94,11 +113,12 @@ func anyForm(forms []string) string {
 }
 
 type songQuery struct {
-	raw        string
-	literal    string
-	equivalent string
-	match      string
-	clues      []searchClue
+	raw          string
+	literal      string
+	equivalent   string
+	match        string
+	preferPrefix bool
+	clues        []searchClue
 }
 
 // Expand a term at a time: an artist, title fragment and lyric can match
@@ -121,6 +141,16 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 		if greek := greekKeyboard(word); greek != "" {
 			terms[i].prefixes = append(terms[i].prefixes, greek)
 		}
+		// At the first keystroke the sound of a digraph is still unknown.
+		// For example ντ is indexed under d, so n alone would miss Νταλάρας.
+		switch strings.ToLower(word) {
+		case "n":
+			terms[i].prefixes = append(terms[i].prefixes, "ν")
+		case "m":
+			terms[i].prefixes = append(terms[i].prefixes, "μ")
+		case "c":
+			terms[i].prefixes = append(terms[i].prefixes, "χ")
+		}
 	}
 
 	rows, err := s.pool.Query(ctx, spellingSQL, words, len(words) > 1)
@@ -131,11 +161,18 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	for rows.Next() {
 		var ord int
 		var key, word, sound string
-		var bothLatin bool
-		if err := rows.Scan(&ord, &key, &word, &sound, &bothLatin); err != nil {
+		var prefix, bothLatin bool
+		if err := rows.Scan(&ord, &key, &word, &sound, &prefix, &bothLatin); err != nil {
 			return q, fmt.Errorf("scan spelling: %w", err)
 		}
 		term := &terms[ord-1]
+		if prefix {
+			if !slices.Contains(term.prefixes, word) {
+				term.prefixes = append(term.prefixes, word)
+			}
+			q.preferPrefix = len(terms) == 1
+			continue
+		}
 		// Folding double letters helps with Greeklish, but English words
 		// such as "god" and "good" must still obey the limits on typos.
 		phonetic := strings.HasPrefix(sound, key)
@@ -185,6 +222,7 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	// for example). Preserve that reading alongside the split words.
 	if literal != BuildTSQuery(strings.Join(words, " ")) {
 		q.match = anyForm([]string{literal, q.match})
+		q.equivalent = anyForm([]string{literal, q.equivalent})
 	}
 	q.clues = distinctClues(terms, equiv, all)
 	return q, nil

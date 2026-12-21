@@ -450,6 +450,12 @@ vice versa. Instead:
 | Prefix matching | Every term gets `:*`. With no stemmer this is the only recall mechanism for an inflected language: it is what connects a search for `θαλασσα` to the lyric `θάλασσας`. |
 | `search_words` | A vocabulary of original spellings from the song vectors. An indexed phonetic key connects Greek and Greeklish. A second index finds words within one edit, including adjacent transpositions. |
 
+Greeklish prefixes work from the first keystroke. For example, `f`, `fr`,
+`fra` and `frag` all find Φραγκοσυριανή. Search groups matching Greek
+spellings by prefix so a crowded vocabulary cannot hide a title. For a
+single Greeklish word with a known Greek prefix, spelling corrections
+are a fallback when no direct matches survive the active filters.
+
 Song search expands each word separately. For example, `tsitsanis kiriaki`
 can match a composer and a title, and `secret cord` can highlight “secret
 chord” in the original lyrics. A Latin word of four or more letters also gets

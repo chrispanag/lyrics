@@ -11,6 +11,106 @@ import (
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
 
+func TestGreeklishPrefixesNarrowResults(t *testing.T) {
+	st := testutil.NewStore(t)
+	const target = "Φραγκοσυριανή"
+	// More than 16 spellings sort before the title, even at "fra".
+	crowded := make([]string, 0, 24)
+	for i := range 24 {
+		crowded = append(crowded, "φραδ"+string(rune('α'+i)))
+	}
+	mustSongWithLyrics(t, st, "Σπάνιες λέξεις", strings.Join(crowded, " "))
+	mustSong(t, st, target)
+	mustSong(t, st, "Φροντίδα")
+	mustSong(t, st, "Φεύγω")
+	mustSong(t, st, "Free")
+	mustSongWithLyrics(t, st, "Στίχος", "μια φραγκοσυριανή")
+	previous := map[uuid.UUID]bool{}
+	const typed = "fragkosyriani"
+	wantCounts := []int{6, 5, 3, 2}
+	for i := range len(typed) {
+		q := typed[:i+1]
+		got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: q, Limit: 50})
+		if err != nil || len(got) != total || !slices.Contains(titles(got), target) {
+			t.Fatalf("%q: got %v total=%d err=%v, want %s", q, titles(got), total, err, target)
+		}
+		if i < len(wantCounts) && total != wantCounts[i] {
+			t.Errorf("%q: got %v, want %d matches", q, titles(got), wantCounts[i])
+		}
+		current := make(map[uuid.UUID]bool)
+		for _, song := range got {
+			if q != "f" && !previous[song.ID] {
+				t.Errorf("%q introduced %q", q, song.Title)
+			}
+			current[song.ID] = true
+		}
+		previous = current
+		cards, count, err := st.ListSongCards(t.Context(), store.SongFilter{Query: q, Limit: 6})
+		if err != nil || count != total || !slices.ContainsFunc(cards, func(c store.SongCard) bool { return c.Title == target }) {
+			t.Errorf("%q: missing %s in quick search, cards=%v total=%d err=%v", q, target, cards, count, err)
+		}
+	}
+}
+
+func TestGreeklishInitialDigraphs(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSong(t, st, "Νταλίκα")
+	mustSong(t, st, "Μπλε")
+	mustSong(t, st, "Χάρτινο")
+	for _, tc := range []struct{ typed, title string }{
+		{"nta", "Νταλίκα"},
+		{"mpl", "Μπλε"},
+		{"cha", "Χάρτινο"},
+	} {
+		for i := range len(tc.typed) {
+			q := tc.typed[:i+1]
+			got, _, err := st.ListSongs(t.Context(), store.SongFilter{Query: q})
+			if err != nil || !slices.Contains(titles(got), tc.title) {
+				t.Errorf("%q: got %v err=%v, want %s", q, titles(got), err, tc.title)
+			}
+		}
+	}
+}
+
+func TestGreeklishPrefixBeforeTypos(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSong(t, st, "Φραγκοσυριανή")
+	_, err := st.CreateSong(t.Context(), store.SongInput{Title: "Φραδκ", Language: "en"}, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		filter store.SongFilter
+		title  string
+	}{
+		{store.SongFilter{Query: "FRAGK"}, "Φραγκοσυριανή"},
+		{store.SongFilter{Query: "fragk", Language: "en"}, "Φραδκ"},
+	} {
+		got, total, err := st.ListSongs(t.Context(), tc.filter)
+		if err != nil || total != 1 || len(got) != 1 || got[0].Title != tc.title {
+			t.Errorf("%+v: got %v total=%d err=%v, want %s", tc.filter, titles(got), total, err, tc.title)
+		}
+		tc.filter.Offset = 1
+		cards, count, err := st.ListSongCards(t.Context(), tc.filter)
+		if err != nil || count != 1 || len(cards) != 0 {
+			t.Errorf("%+v: got %v total=%d err=%v, want empty second page", tc.filter, cards, count, err)
+		}
+	}
+}
+
+func TestGreeklishPrefixAcrossFields(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "Νταλίκα", "μια φραγκοσυριανή")
+	mustSongWithLyrics(t, st, "Να με θυμάσαι", "φροντίδα")
+	for _, q := range []string{"d fr", "da fra", "nt fra", "Ντα fr"} {
+		got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: q})
+		if err != nil || total != 1 || len(got) != 1 || got[0].Title != "Νταλίκα" ||
+			got[0].Snippet == nil || !strings.Contains(*got[0].Snippet, "⟦φραγκοσυριανή⟧") {
+			t.Errorf("%q: got %v total=%d err=%v, want Νταλίκα with highlighted lyric", q, titles(got), total, err)
+		}
+	}
+}
+
 func TestSearchImperfectQueries(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := t.Context()
