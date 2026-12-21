@@ -19,6 +19,37 @@ test.beforeEach(async ({ context, baseURL }) => {
 });
 
 test.describe("browsing as a guest", () => {
+  test("shows progress while a catalog link loads a new document", async ({ page }) => {
+    const [held, release] = deferred();
+    await page.route("**/people", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/catalog");
+    await page.waitForFunction(
+      () => performance.getEntriesByName("songfolio-session-ready").length > 0,
+    );
+    // Watch the outgoing document before clicking. WebKit pauses animation frames
+    // while a new document is in flight, so poll with a timer.
+    try {
+      await Promise.all([
+        page.waitForFunction(
+          () => {
+            const bar = document.querySelector(".navigation-progress");
+            return bar && getComputedStyle(bar).opacity === "1";
+          },
+          undefined,
+          { polling: 50, timeout: 5000 },
+        ),
+        page.locator('a[href="/people"]').click({ noWaitAfter: true }),
+      ]);
+    } finally {
+      release();
+    }
+    await page.waitForURL("/people");
+    await expect(page.locator(".navigation-progress")).toHaveCount(0);
+  });
+
   test("shows progress over the current page while navigation waits", async ({ page }) => {
     const [held, release] = deferred();
     await page.route("**/register?*", async (route) => {

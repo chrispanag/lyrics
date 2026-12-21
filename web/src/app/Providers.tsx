@@ -17,17 +17,52 @@ import { StartupSplash } from "./StartupSplash";
 const Reporter = lazy(() => import("./web-vitals/Reporter"));
 
 function NavigationProgress() {
-  const t = useCommon();
+  const [leaving, setLeaving] = useState(false);
   // React drops the optimistic state when the navigation finishes or is
   // superseded, even if the address stays the same.
-  const [pending, setPending] = useOptimistic(false);
+  const [pending, setPending] = useOptimistic(leaving);
   useEffect(() => {
     const start = () => setPending(true);
     routerTransitions.addEventListener("start", start);
     return () => routerTransitions.removeEventListener("start", start);
   }, [setPending]);
 
-  if (!pending) return null;
+  // Plain catalog links load a new document outside React. Clear the bar on
+  // cancellation or a return from the back/forward cache.
+  useEffect(() => {
+    const navigation = window.navigation;
+    if (!navigation) return;
+    const reset = () => setLeaving(false);
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) reset();
+    };
+    const navigate = (event: NavigateEvent) => {
+      if (event.destination.sameDocument || !event.canIntercept || event.downloadRequest !== null)
+        return;
+      setLeaving(true);
+      event.signal.addEventListener("abort", reset, { once: true });
+    };
+    navigation.addEventListener("navigate", navigate);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      navigation.removeEventListener("navigate", navigate);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+
+  return pending ? <DelayedProgressBar /> : null;
+}
+
+// WebKit can pause CSS animations on the outgoing page, including their delays.
+function DelayedProgressBar() {
+  const t = useCommon();
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
   return (
     <div
       role="progressbar"
