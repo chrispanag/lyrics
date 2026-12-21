@@ -145,9 +145,17 @@ export interface RelatedSong {
 
 /** Old API servers and list pages still return full summaries. */
 export type CatalogSong = Song | SongPreview;
+export interface SongResults extends ListResponse<CatalogSong> {
+  artist?: { id: string; slug: string; name: string; song_count: number };
+}
+
 export interface SongPreview
   extends Pick<Song, "id" | "slug" | "title" | "language" | "release_year" | "snippet"> {
   byline: string;
+  matched_title?: boolean;
+  matched_alt_title?: string;
+  matched_credits?: string[];
+  remaining_byline?: string;
   genres: Pick<Genre, "id" | "slug" | "name">[];
 }
 

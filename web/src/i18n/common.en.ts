@@ -54,7 +54,8 @@ export const commonEn = {
 
   explore: "Explore the catalog",
 
-  searchPlaceholder: "Search songs and lyrics",
+  searchPlaceholder: "Title, artist or lyrics",
+  alsoKnownAs: "Also known as",
   searchSongs: "Search songs",
   clearSearch: "Clear search",
 

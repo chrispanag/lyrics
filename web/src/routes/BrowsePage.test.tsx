@@ -9,6 +9,7 @@ import { NavigationProvider } from "@/lib/navigation";
 import type { Genre, ListResponse, Song } from "@/lib/types";
 import { recordingBackend } from "@/test/backend";
 import { API, apiError, list, makeGenre, makeSong, makeUser } from "@/test/handlers";
+import { deferred } from "@/test/deferred";
 import { intersectAll } from "@/test/intersection";
 import { renderWithProviders } from "@/test/render";
 import { server } from "@/test/server";
@@ -39,6 +40,71 @@ function recordRequests({
 }
 
 describe("BrowsePage", () => {
+  it("withholds the previous search's links and tally while the next response is pending", async () => {
+    const [held, release] = deferred();
+    server.use(
+      http.get(`${API}/api/v1/songs`, async ({ request }) => {
+        if (new URL(request.url).searchParams.get("q") === "new") {
+          await held;
+          return HttpResponse.json(list([makeSong({ title: "New title" })]));
+        }
+        return HttpResponse.json({
+          ...list([makeSong({ title: "Previous title" })]),
+          artist: { id: "a1", slug: "old-band", name: "Old Band", song_count: 12 },
+        });
+      }),
+    );
+    renderWithProviders(<BrowsePage />, { route: "/?q=old" });
+    const previous = await screen.findByText("Previous title");
+    const artist = screen.getByRole("link", { name: "Artist Old Band 12 songs" });
+    expect(artist).toHaveAttribute("href", "/artists/old-band");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "new" } });
+    try {
+      expect(artist).not.toBeInTheDocument();
+      expect(previous.closest(".catalog-rows")).toHaveAttribute("inert");
+      await waitFor(() => expect(previous).not.toBeInTheDocument());
+      expect(screen.getByText("Searching…")).toBeInTheDocument();
+      expect(screen.queryByText("1 song")).not.toBeInTheDocument();
+      expect(screen.queryByText("No songs matched")).not.toBeInTheDocument();
+    } finally {
+      release();
+    }
+    expect(await screen.findByText("New title")).toBeInTheDocument();
+  });
+
+  it("keeps typed spaces local and returns focus when cleared", async () => {
+    const requests = recordRequests({ songs: list([makeSong()]) });
+    renderWithProviders(<BrowsePage />, { route: "/?q=%20old%20" });
+    const input = screen.getByPlaceholderText("Title, artist or lyrics");
+    expect(await screen.findByRole("link", { name: /Θάλασσα/ })).toHaveAttribute(
+      "href",
+      "/songs/thalassa-platia?q=old",
+    );
+    fireEvent.change(input, { target: { value: "  new song  " } });
+    await waitFor(() => expect(requests.at(-1)?.get("q")).toBe("new song"));
+    expect(input).toHaveValue("  new song  ");
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    expect(clear).toHaveClass("size-11");
+    await userEvent.click(clear);
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("");
+    await waitFor(() => expect(requests.at(-1)?.has("q")).toBe(false));
+    expect(requests.map((p) => p.get("q"))).toEqual(["old", "new song", null]);
+  });
+
+  it("skips punctuation-only requests and keeps explicit sorting removable", async () => {
+    const requests = recordRequests();
+    renderWithProviders(<BrowsePage />, { route: "/?q=!!!&sort=oldest" });
+    await screen.findByText("No songs matched");
+    expect(requests).toHaveLength(0);
+    expect(screen.getByText("Oldest first")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove filter" }));
+    expect(screen.queryByText("Oldest first")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "1964" } });
+    await waitFor(() => expect(requests[0]?.get("sort")).toBe("relevance"));
+    expect(requests[0]?.get("q")).toBe("1964");
+  });
+
   it("renders compact cards and aborts a superseded catalog search", async () => {
     let pending: AbortSignal | undefined;
     let view: string | null = null;
@@ -280,6 +346,8 @@ describe("BrowsePage", () => {
     renderWithProviders(<BrowsePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "new" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   // The "Add song" affordance must match what the server would actually allow.
@@ -495,7 +563,11 @@ function serveCatalogOf(total: number, { failAt }: { failAt?: number } = {}) {
       const songs = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) =>
         nthSong(offset + i + 1),
       );
-      return HttpResponse.json(list(songs, { total, limit, offset }));
+      const artist =
+        params.get("q") === "band" && offset === 0
+          ? { id: "a1", slug: "the-band", name: "The Band", song_count: 7 }
+          : undefined;
+      return HttpResponse.json({ ...list(songs, { total, limit, offset }), artist });
     }),
   );
   return offsets;
@@ -547,16 +619,25 @@ describe("BrowsePage infinite scrolling", () => {
     const user = userEvent.setup();
     const offsets = serveCatalogOf(25, { failAt: 20 });
 
-    renderWithProviders(<BrowsePage />);
+    renderWithProviders(<BrowsePage />, { route: "/?q=band" });
     await screen.findByText("Song 20");
     act(() => intersectAll());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
-    // The songs already shown stay.
+    // The artist and songs already shown stay.
+    expect(screen.getByRole("link", { name: /The Band/ })).toHaveAttribute(
+      "href",
+      "/artists/the-band",
+    );
     expect(screen.getByText("Song 1")).toBeInTheDocument();
     act(() => intersectAll());
     expect(offsets).toEqual(["0", "20"]);
 
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "new" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "band" } });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Song 25")).toBeInTheDocument();

@@ -1,6 +1,5 @@
 import {
   infiniteQueryOptions,
-  keepPreviousData,
   queryOptions,
   useInfiniteQuery,
   useQuery,
@@ -21,6 +20,7 @@ import type {
   Person,
   Song,
   SongFilters,
+  SongResults,
   SongList,
 } from "@/lib/types";
 
@@ -40,6 +40,18 @@ export const keys = {
   users: (query: string, role: string) => ["users", query, role] as const,
 };
 
+// A punctuation-only query has no searchable terms. Keep the empty
+// result distinct from clearing the field, which loads the catalog.
+function songCards(filters: SongFilters, options: RequestOptions): Promise<SongResults> {
+  if (filters.q && !/[\p{L}\p{Nd}]/u.test(filters.q)) {
+    return Promise.resolve({
+      data: [],
+      meta: { total: 0, limit: filters.limit ?? 20, offset: filters.offset ?? 0 },
+    });
+  }
+  return apiFetch(`/api/v1/songs${toQuery({ ...filters, view: "card" })}`, options);
+}
+
 /**
  * The catalog's reads as whole query definitions — key, request and result
  * type together — which the hooks below use and a server page prefetches with
@@ -51,11 +63,7 @@ export const queries = {
   songs: (filters: SongFilters, request?: RequestOptions) =>
     queryOptions({
       queryKey: keys.songs(filters),
-      queryFn: ({ signal }) =>
-        apiFetch<ListResponse<CatalogSong>>(
-          `/api/v1/songs${toQuery({ ...filters, view: "card" })}`,
-          request ?? { signal },
-        ),
+      queryFn: ({ signal }) => songCards(filters, request ?? { signal }),
     }),
   /**
    * The catalog, starting at the page in the URL, for infinite scrolling.
@@ -65,10 +73,7 @@ export const queries = {
     infiniteQueryOptions({
       queryKey: keys.songPages(filters),
       queryFn: ({ pageParam, signal }) =>
-        apiFetch<ListResponse<CatalogSong>>(
-          `/api/v1/songs${toQuery({ ...filters, offset: pageParam, view: "card" })}`,
-          request ?? { signal },
-        ),
+        songCards({ ...filters, offset: pageParam }, request ?? { signal }),
       initialPageParam: filters.offset ?? 0,
       // An empty page ends the list even short of `total`, so a catalog that
       // shrank under the reader cannot ask for the same offset forever.
@@ -130,7 +135,7 @@ export const queries = {
 export function useSongs(filters: SongFilters, enabled = true) {
   return useQuery({
     ...queries.songs(filters),
-    // Quick search opens the first result on Enter. Never carry a stale match.
+    // Never carry a stale match into the next query.
     enabled,
   });
 }
@@ -143,8 +148,7 @@ export function useSongs(filters: SongFilters, enabled = true) {
 export function useSongPages(filters: SongFilters) {
   return useInfiniteQuery({
     ...queries.songPages(filters),
-    // Keeps the previous results on screen while a new filter's first page loads.
-    placeholderData: keepPreviousData,
+    // Old rows would link to songs with the new search parameters.
     select: loadedSongs,
   });
 }
@@ -153,8 +157,9 @@ export function useSongPages(filters: SongFilters) {
  * `useSongPages`'s view of its pages. Hoisted, so `select` keeps its identity
  * and React Query reruns it only when the pages change, not on every render.
  */
-function loadedSongs(data: InfiniteData<ListResponse<CatalogSong>, number>) {
+function loadedSongs(data: InfiniteData<SongResults, number>) {
   return {
+    artist: data.pages[0]?.artist,
     pageCount: data.pages.length,
     songs: uniqueById(data.pages.flatMap((page) => page.data)),
     total: data.pages.at(-1)?.meta.total ?? 0,

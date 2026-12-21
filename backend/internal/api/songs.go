@@ -464,7 +464,20 @@ func (s *Server) handleListSongs(w http.ResponseWriter, r *http.Request) error {
 			if err != nil {
 				return nil, storeError(err, "Songs")
 			}
-			return httpx.NewListResponse(cards, total, limit, offset), nil
+			result := struct {
+				httpx.ListResponse[store.SongCard]
+				Artist *store.ArtistMatch `json:"artist,omitempty"`
+			}{ListResponse: httpx.NewListResponse(cards, total, limit, offset)}
+			// A full-catalog credit count would be misleading inside a filter.
+			if filter.Query != "" && offset == 0 && filter == (store.SongFilter{Query: filter.Query, Sort: sort, Limit: limit}) {
+				lookup, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+				defer cancel()
+				result.Artist, err = s.store.MatchingArtist(lookup, filter.Query)
+				if err != nil && ctx.Err() == nil {
+					slog.Warn("artist match unavailable", "error", err)
+				}
+			}
+			return result, nil
 		})
 	}
 	songs, total, err := s.store.ListSongs(r.Context(), filter)

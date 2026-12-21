@@ -180,7 +180,7 @@ func searchOrderClause(sort SongSort, prefix string) string {
 		// Same tie-break as ordering: title, then id.
 		return col("popularity") + " DESC, " + col("sort_title") + " ASC, " + col("id") + " ASC"
 	default:
-		return col("score") + " DESC, " + col("sort_title") + " ASC, " + col("id") + " ASC"
+		return col("exact_title") + " DESC, " + col("score") + " DESC, " + col("sort_title") + " ASC, " + col("id") + " ASC"
 	}
 }
 
@@ -285,7 +285,10 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	if f.Sort == "" || f.Sort == SortRelevance {
 		// Materialize narrow rows so the window count doesn't carry every
 		// song's search vector.
-		extra = ", " + terms.score(a, tsqParam) + " AS score"
+		// Cross-field bonuses can outweigh the numeric title bonus.
+		// Keep exact titles first even when a query ends in capital sigma.
+		extra = ", replace(s.normalized_title, 'ς', 'σ') = (SELECT replace(app_norm(" +
+			a.next(terms.raw) + "), 'ς', 'σ')) AS exact_title, " + terms.score(a, tsqParam) + " AS score"
 		materialize = "MATERIALIZED"
 		pageScore = "h.score"
 	} else {
@@ -301,6 +304,28 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		}
 	}
 
+	// A partial match cannot satisfy the full AND expression. Restrict the
+	// headline to the remembered words actually found in the lyrics.
+	headline, anyTerm := tsqParam, tsqParam
+	if len(terms.clues) >= 2 {
+		anyTerm = `(SELECT string_agg(fragment, ' | ')::tsquery FROM clues)`
+		headline = `coalesce((
+			SELECT string_agg(fragment, ' & ')::tsquery
+			FROM clues WHERE ts_filter(s.search_vector, '{D}') @@ expanded
+		), ` + tsqParam + ")"
+	} else if cards && len(terms.clues) == 0 {
+		// Pasted passages skip spelling expansion. Still match each
+		// field independently after the full query has selected the song.
+		anyTerm = a.tsquery(buildTSQuery(terms.raw, " | "))
+		headline = anyTerm
+	}
+	excerpt := terms.headline(a, tsqParam, headline)
+	if cards {
+		// Only parse lyrics for a real lyric hit. The metadata projection
+		// also runs after LIMIT, and uses the same spelling alternatives.
+		excerpt = "CASE WHEN ts_filter(s.search_vector, '{D}') @@ " + anyTerm +
+			" THEN " + excerpt + " END, " + fmt.Sprintf(cardMatchesSQL, anyTerm)
+	}
 	query := fmt.Sprintf(`
 		WITH %s scored AS %s (
 			SELECT s.id, s.normalized_title AS sort_title, s.created_at%s
@@ -320,7 +345,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		ORDER BY %s`,
 		cte, materialize, extra, join, where, searchOrderClause(f.Sort, ""),
 		a.next(f.Limit), a.next(f.Offset), listingColumns(cards), pageScore,
-		terms.headline(a, tsqParam), searchOrderClause(f.Sort, "h."))
+		excerpt, searchOrderClause(f.Sort, "h."))
 
 	var total int
 	songs, err := s.collectSongs(ctx, query, a.values, songPage{cards: cards, size: f.Limit, searchTotal: &total})
@@ -364,6 +389,10 @@ func (s *Store) collectSongs(ctx context.Context, query string, values []any, pa
 	}
 	if page.searchTotal != nil {
 		dest = append(dest, page.searchTotal, &song.Score, &song.Snippet)
+		if page.cards {
+			m := &song.cardMatch
+			dest = append(dest, &m.MatchedTitle, &m.MatchedAltTitle, &m.MatchedCredits)
+		}
 	}
 	var songs []Song
 	for rows.Next() {

@@ -16,9 +16,10 @@ const object = (properties: Record<string, object>, required: string[] = []) => 
   properties,
   ...(required.length && { required }),
 });
-const page = (name: string) =>
+const page = (name: string, extra: Record<string, object> = {}) =>
   object(
     {
+      ...extra,
       data: array(ref(name)),
       meta: object({ total: integer, limit: integer, offset: integer }, [
         "total",
@@ -75,6 +76,10 @@ const schemas = {
       language: text,
       release_year: video.release_year,
       byline: text,
+      matched_title: flag,
+      matched_alt_title: text,
+      matched_credits: array(text),
+      remaining_byline: text,
       genres: array(object({ id: uuid, name: text, slug: text }, ["id", "name", "slug"])),
       snippet: text,
     },
@@ -195,11 +200,11 @@ const paths = {
   "/songs": read(
     "searchSongs",
     "Find songs by title, lyrics, credits or filters. Results omit full lyrics.",
-    { anyOf: [page("Song"), page("SongCard")] },
+    { anyOf: [page("Song"), page("SongCard", { artist: ref("GenreArtist") })] },
     [
       query(
         "view",
-        "Use card for compact rows with a display byline. Omit for complete summaries.",
+        "Use card for compact rows. The first unfiltered search page may include an artist with a distinct song count. Omit for complete summaries.",
         { ...text, enum: ["card"] },
       ),
       query("q", "Search text in the original script. Greek accents are optional."),
@@ -225,14 +230,19 @@ const paths = {
     ref("SongDetail"),
     [{ ...id, name: "ref", schema: text, description: "Song slug or UUID." }],
   ),
-  "/people": read("searchPeople", "Find credited people by name or role.", page("Person"), [
-    query("q", "Name to look up."),
-    query("role", "Credit or performance role.", {
-      ...text,
-      enum: ["composer", "lyricist", "performer"],
-    }),
-    ...pagination,
-  ]),
+  "/people": read(
+    "searchPeople",
+    "Find people by name, word prefix, nickname, slug or role.",
+    page("Person"),
+    [
+      query("q", "Name to look up."),
+      query("role", "Credit or performance role.", {
+        ...text,
+        enum: ["composer", "lyricist", "performer"],
+      }),
+      ...pagination,
+    ],
+  ),
   "/people/by-slug/{slug}": read("getArtist", "Look up a person by artist slug.", ref("Person"), [
     { ...id, name: "slug", schema: text, description: "Artist slug." },
   ]),

@@ -35,7 +35,7 @@ const lyricRankingSQL = `
 
 // A single word needs no passage work until we display the page. Long
 // pasted queries also use the original tsquery without spelling expansion.
-func (q songQuery) headline(a *args, expanded string) string {
+func (q songQuery) headline(a *args, expanded, fallback string) string {
 	options := a.next(headlineOptions)
 	// If no verse contains two clues, let ts_headline show both
 	// fragments. Drop missing words and metadata from that query.
@@ -59,5 +59,5 @@ func (q songQuery) headline(a *args, expanded string) string {
 		       CASE WHEN length(best.body) <= 160 THEN ` + a.next(passageOptions) + `
 		            ELSE ` + options + ` END)
 		FROM (` + passage + `) best
-	), ts_headline('public.app_simple', s.lyrics, ` + expanded + `, ` + options + `))`
+	), ts_headline('public.app_simple', s.lyrics, ` + fallback + `, ` + options + `))`
 }

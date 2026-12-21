@@ -31,7 +31,7 @@ const CATALOG_KEYS = ["q", ...FILTER_KEYS, "sort", "page"] as const;
 export function catalogQuery(params: SearchReader): string {
   const query = new URLSearchParams();
   for (const key of CATALOG_KEYS) {
-    const value = params.get(key);
+    const value = key === "q" ? params.get(key)?.trim() : params.get(key);
     if (value) query.set(key, value);
   }
   return query.toString();
@@ -116,7 +116,7 @@ export function catalogView(params: SearchReader): CatalogView {
   // The catalog route rejects invalid pages. On song routes the side pane
   // can fall back to page one without losing the song.
   const page = catalogPageNumber(params) ?? 1;
-  const query = params.get("q") ?? "";
+  const query = params.get("q")?.trim() ?? "";
   const genreSlug = params.get("genre_slug") ?? "";
   const language = params.get("language") ?? "";
   // Legacy links and combined filters carry the person ID.
