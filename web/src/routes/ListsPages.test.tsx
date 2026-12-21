@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import { ListDetailPage, ListsPage } from "./ListsPages";
+import { ListDetailPage } from "./ListDetailPage";
+import { ListsPage } from "./ListsPages";
 import { deferred } from "@/test/deferred";
 import { keys } from "@/api/hooks";
 import { listOrder, useReorderList } from "@/api/listMutations";

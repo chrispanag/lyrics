@@ -1,6 +1,8 @@
+import { listsEn } from "./lists.en";
 import { commonEn } from "./common.en";
 export const en = {
   ...commonEn,
+  ...listsEn,
   selectSong: "Select a song",
   lyricsHere: "Its lyrics will open here.",
   pageNotFound: "Page not found",
@@ -8,7 +10,6 @@ export const en = {
   about: "About",
   privacy: "Privacy",
   apiDocs: "API docs",
-  browseSongs: "Browse songs",
   homeDescription: "Find Greek song lyrics by title, artist or phrase. Explore songs by genre.",
   personDescription: (name: string, count: string) =>
     `${name} – ${count}. Read lyrics and discover composers, lyricists and performers.`,
@@ -223,14 +224,7 @@ export const en = {
   addNote: "Add note",
   saveNote: "Save note",
   personalNote: "Personal note",
-  notesStorageError: "Can’t save notes on this device. Check your browser storage and try again.",
   noteChanged: "This note changed while you were editing. Copy your changes and reopen it.",
-  notesSyncError: "Notes couldn’t sync. We’ll retry automatically.",
-  signInNotes: "Sign in to see your notes",
-  noPersonalNotes: "No notes yet",
-  notesEmptyHint: "Choose Add note on any song to see it here.",
-  notesPending: "Pending sync",
-  availableOffline: "Available offline",
   noteHint: "Key, tempo, reminders…",
   onlyYou: "Only you",
   deleteNote: "Delete note",
@@ -290,8 +284,6 @@ export const en = {
   discardChanges: "Discard your unsaved changes?",
   saveChanges: "Save changes",
 
-  public: "Public",
-  private: "Private",
   createListFailed: "The list could not be created.",
   yourLists: "Your lists",
   newList: "New list",
@@ -299,17 +291,11 @@ export const en = {
   noListsHint: "Create a list to collect the songs you want to come back to.",
   listExample: "Rebetika favourites",
   createList: "Create list",
-  listUnavailable: "List not available",
-  unavailableList: "This list is not available.",
-  backToLists: "Back to lists",
   makePrivate: "Make private",
   makePublic: "Make public",
   copyListFailed: "The list could not be copied.",
-  saveToLists: "Save to my lists",
   share: "Share",
   deleteList: "Delete list",
-  emptyList: "This list is empty",
-  emptyListHint: "Open a song and use Add to list to put it here.",
   orderFailed: "The new order could not be saved.",
   removeSongFailed: "The song could not be removed.",
   shareList: "Share this list",
@@ -326,10 +312,6 @@ export const en = {
   textSize: "Text size",
   decreaseSize: "Decrease text size",
   increaseSize: "Increase text size",
-
-  searchResults: "Song search results",
-  searchUnavailable: "Search is unavailable right now.",
-  queryEmpty: (query: string) => `No songs matched “${query}”.`,
 
   songNavigation: "Song navigation",
   previous: "Previous",
@@ -402,7 +384,6 @@ export const en = {
     "A Greek and English song lyrics catalog: browse, search, and collect songs into lists.",
   siteDescription:
     "Songfolio is a Greek and English song lyrics catalog: browse, search, and collect songs into lists.",
-  seeAllSongs: (count: string) => `See all ${count}`,
   showRecordings: (n: number) => `Show all ${n} ${n === 1 ? "recording" : "recordings"}`,
   genreCount: (n: number) => `${n} ${n === 1 ? "genre" : "genres"}`,
   userCount: (n: number) => `${n} ${n === 1 ? "user" : "users"}`,

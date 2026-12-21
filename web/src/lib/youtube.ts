@@ -63,19 +63,6 @@ export function extractVideoId(raw: string): string | null {
   return VIDEO_PATHS.has(shape) && VIDEO_ID.test(id) ? id : null;
 }
 
-/**
- * The canonical watch link for a stored video id, written once for the app and
- * the JSON-LD. The id is encoded so the destination always stays on YouTube.
- */
-export function watchUrl(videoId: string): string {
-  return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-}
-
-/** The player for a stored video id, from the no-cookie host, playing at once. */
-export function embedUrl(videoId: string): string {
-  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1`;
-}
-
 /** `strings.Trim(path, "/")`, which is what the server splits its segments off. */
 function trimSlashes(path: string): string {
   return path.replace(/^\/+|\/+$/g, "");

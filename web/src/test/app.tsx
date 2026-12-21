@@ -6,7 +6,8 @@ import NotFound from "@/routes/NotFoundPage";
 import { useMessages } from "@/i18n/client";
 import { RouteParams, Redirect, usePathname } from "@/lib/navigation";
 import { VerificationGate } from "@/routes/guards";
-import { ListDetailPage } from "@/routes/ListsPages";
+import { ListDetailPage } from "@/routes/ListDetailPage";
+import { BrowsePage } from "@/routes/BrowsePage";
 import { SongsPane } from "@/routes/SongsPane";
 import { SongDetailPage } from "@/routes/SongDetailPage";
 import { bestMatch } from "./match";
@@ -40,7 +41,7 @@ const layouts = import.meta.glob<Module>(["/src/app/**/layout.tsx", "!/src/app/l
 
 /** The screen each async page renders, by route pattern. */
 const SERVER_PAGES: Record<string, ReactNode> = {
-  "/": <SongsPane />,
+  "/": <SongsPane catalog={<BrowsePage />} />,
   "/lists/:listId": <SongsPane list={<ListDetailPage />} />,
   "/songs/:id": <SongDetailPage />,
 };

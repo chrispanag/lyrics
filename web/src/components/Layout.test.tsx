@@ -645,6 +645,9 @@ describe("Bottom bar", () => {
     it("names the song being read", async () => {
       const { queryClient } = renderWithProviders(<Layout />, { route: "/songs/thalassa-platia" });
       const key = keys.song("thalassa-platia");
+      // The test client normally collects inactive entries immediately.
+      // Keep the song cached while the pill loads, as the reader does.
+      queryClient.setQueryDefaults(key, { gcTime: Infinity });
       expect(queryClient.getQueryState(key)).toBeUndefined();
       act(() => {
         queryClient.setQueryData(key, makeSong({ title: "Θάλασσα Πλατιά" }));

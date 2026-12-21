@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { YouTubePlayer } from "./YouTubePlayer";
-import { embedUrl } from "@/lib/youtube";
+import { embedUrl } from "@/lib/youtubeLinks";
 
 describe("YouTubePlayer", () => {
   it("plays the no-cookie player at once, and takes focus", () => {

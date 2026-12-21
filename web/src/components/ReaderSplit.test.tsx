@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ReaderSplit } from "./ReaderSplit";
 import { Link, useRouter } from "@/lib/navigation";
 import { BrowsePage } from "@/routes/BrowsePage";
-import { ListDetailPage } from "@/routes/ListsPages";
+import { ListDetailPage } from "@/routes/ListDetailPage";
 import { catalogList } from "@/test/catalog";
 import { listById } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";

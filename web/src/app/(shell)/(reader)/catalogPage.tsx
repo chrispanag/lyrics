@@ -19,6 +19,7 @@ import { websiteJsonLd } from "@/lib/jsonLd";
 import { type NextSearchParams, isUuid, searchFrom } from "@/lib/listContext";
 import { requestMessages } from "@/i18n/server";
 import { OG_BASE, SITE_NAME } from "@/lib/site";
+import { BrowsePage } from "@/routes/BrowsePage";
 import { SongsPane } from "@/routes/SongsPane";
 
 /*
@@ -233,7 +234,7 @@ export default async function CatalogPage({ searchParams }: Props) {
           in the browser's first render — with no second round trip. Only
           successful reads are dehydrated. */}
       <HydrationBoundary state={dehydrate(client)}>
-        <SongsPane />
+        <SongsPane catalog={<BrowsePage />} />
       </HydrationBoundary>
     </>
   );

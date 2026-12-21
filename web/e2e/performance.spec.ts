@@ -97,7 +97,11 @@ test("a direct song mounts the catalog on first split and retains it across resi
   page.on("pageerror", (error) => errors.push(error.message));
   const reads: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/v1/songs") reads.push(request.url());
+    // A short catalog can prefetch page two during navigation. Only the
+    // initial page identifies a new mount of the catalog.
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/songs" && Number(url.searchParams.get("offset")) === 0)
+      reads.push(request.url());
   });
   await page.goto(href);
   await page.waitForFunction(

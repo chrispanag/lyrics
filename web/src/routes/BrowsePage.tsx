@@ -8,6 +8,7 @@ import { Plus, SixteenthNotes } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { keys, useGenreDescription, useGenres, usePerson, useSongPages } from "@/api/hooks";
 import { UserContext } from "@/auth/context";
+import { CatalogEditor } from "@/components/CatalogEditor";
 import { ButtonLink } from "@/components/ButtonLink";
 import { InfiniteScrollTrigger } from "@/components/InfiniteScrollTrigger";
 import { PaneHeading, ReaderPane } from "@/components/ReaderSplit";
@@ -38,9 +39,6 @@ import { useSongOpen } from "@/lib/catalogPane";
 import { useNavigationKey, useSearchParams, useSetSearchParams } from "@/lib/navigation";
 
 const CatalogFilters = lazy(() => import("@/components/CatalogFilters"));
-const CatalogEditor = lazy(() =>
-  import("@/components/CatalogEditor").then((m) => ({ default: m.CatalogEditor })),
-);
 
 function applyQuery(params: URLSearchParams, query: string) {
   params.delete("page");
@@ -272,11 +270,7 @@ export function BrowsePage() {
               {genreDescription}
             </p>
           )}
-          {hasRole(user?.role, "admin") && (
-            <Suspense fallback={null}>
-              <CatalogEditor key={activeGenre.id} genre={activeGenre} />
-            </Suspense>
-          )}
+          <CatalogEditor key={activeGenre.id} genre={activeGenre} />
         </>
       )}
       <div className="mb-4 flex items-center justify-between gap-3">

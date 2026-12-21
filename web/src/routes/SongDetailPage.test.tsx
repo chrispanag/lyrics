@@ -5,7 +5,7 @@ import { HttpResponse, http } from "msw";
 import { Profiler, useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ListDetailPage } from "./ListsPages";
+import { ListDetailPage } from "./ListDetailPage";
 import { SongDetailPage } from "./SongDetailPage";
 import { setTokenProvider } from "@/api/client";
 import { keys } from "@/api/hooks";
@@ -30,7 +30,7 @@ import {
 import { songMatchesRef } from "@/lib/listContext";
 import { CHROME_TUCKED_ATTRIBUTE } from "@/lib/scrollChrome";
 import type { Recording, Song } from "@/lib/types";
-import { embedUrl } from "@/lib/youtube";
+import { embedUrl } from "@/lib/youtubeLinks";
 import { testQueryClient } from "@/test/providers";
 import { renderWithProviders } from "@/test/render";
 import { TestRoutes } from "@/test/routes";
@@ -682,7 +682,7 @@ describe("SongDetailPage", () => {
 
     await user.click(watch);
 
-    const player = screen.getByTitle("Θάλασσα Πλατιά on YouTube");
+    const player = await screen.findByTitle("Θάλασσα Πλατιά on YouTube");
     expect(player).toHaveAttribute("src", embedUrl("dQw4w9WgXcQ"));
     expect(player).toHaveFocus();
     const hide = screen.getByRole("button", { name: "Hide video" });
@@ -1071,7 +1071,7 @@ describe("SongDetailPage recordings", () => {
     renderDetail();
 
     await user.click(await screen.findByRole("button", { name: "Watch" }));
-    expect(screen.getByTitle("Θάλασσα Πλατιά on YouTube")).toHaveAttribute(
+    expect(await screen.findByTitle("Θάλασσα Πλατιά on YouTube")).toHaveAttribute(
       "src",
       embedUrl("dQw4w9WgXcQ"),
     );
@@ -1259,7 +1259,7 @@ describe("SongDetailPage inside a list", () => {
       await screen.findByRole("button", { name: "Back to Ρεμπέτικα, 2 of 3" }),
     ).toBeInTheDocument();
     // The page turn: each neighbor by its title, as links.
-    const turn = screen.getByRole("navigation", { name: "Song navigation" });
+    const turn = await screen.findByRole("navigation", { name: "Song navigation" });
     expect(within(turn).getByRole("link", { name: PREVIOUS })).toHaveTextContent("First");
     expect(within(turn).getByRole("link", { name: NEXT })).toHaveTextContent("Third");
     expect(within(turn).getByRole("link", { name: NEXT })).toHaveAttribute(
@@ -1623,7 +1623,7 @@ describe("SongDetailPage inside a list", () => {
     await screen.findByRole("heading", { name: "Second" });
 
     await user.type(
-      screen.getByRole("combobox", { name: /search songs/i }),
+      await screen.findByRole("combobox", { name: /search songs/i }),
       "τρ{ArrowRight}{ArrowLeft}",
     );
 
@@ -1883,19 +1883,18 @@ describe("SongDetailPage search", () => {
     renderDetail();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Song was not found.");
-    expect(screen.getByRole("combobox", { name: /search songs/i })).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: /search songs/i })).toBeInTheDocument();
   });
 
   // Open results pin the header: on iOS, focusing the field scrolls the page.
   it("holds the header still while the results are up", async () => {
     const user = userEvent.setup();
 
-    // By element, not role: a <header> inside <main> is no banner.
-    const { container } = renderDetail();
-    await screen.findByRole("heading", { name: "Θάλασσα Πλατιά" });
-    const header = container.querySelector("header");
+    renderDetail();
+    const field = await screen.findByRole("combobox", { name: /search songs/i });
+    const header = field.closest("header");
 
-    await user.type(screen.getByRole("combobox", { name: /search songs/i }), "θα");
+    await user.type(field, "θα");
     await screen.findByRole("listbox");
     scrollDown();
 
@@ -1912,7 +1911,9 @@ describe("SongDetailPage search", () => {
     renderDetail();
     await screen.findByRole("heading", { name: "Θάλασσα Πλατιά" });
 
-    const header = screen.getByRole("combobox", { name: /search songs/i }).closest("header");
+    const header = (await screen.findByRole("combobox", { name: /search songs/i })).closest(
+      "header",
+    );
     expect(header?.parentElement).toHaveClass("max-md:hidden");
   });
 });

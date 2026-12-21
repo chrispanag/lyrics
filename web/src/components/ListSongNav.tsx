@@ -12,7 +12,7 @@ import { Link, useRouter } from "@/lib/navigation";
  * Reading through a list without leaving it. A book's way: a running head
  * that says which list and where in it (`BackToList`, the song's Back), and a
  * page turn at the foot of the song (`ListPageTurn`, links, so a neighbor can
- * be opened in a new tab). Then the ways that draw nothing (`ListPaging`): the
+ * be opened in a new tab). Then the ways that draw nothing: the
  * arrow keys, the swipe, and the neighbors loaded ahead.
  *
  * Nothing here builds an address; each step arrives with its href from
@@ -26,7 +26,7 @@ import { Link, useRouter } from "@/lib/navigation";
  * The page turn at the foot of a song read from a list: the previous song and
  * the next, each by its title. Nothing at all on a list of one.
  */
-export function ListPageTurn({ position }: { position: ListPosition }) {
+function ListPageTurn({ position }: { position: ListPosition }) {
   const t = useMessages();
 
   const { previous, next } = position;
@@ -84,11 +84,11 @@ function PageTurn({ step, back }: { step: ListStep; back?: boolean | undefined }
 }
 
 /**
- * The ways through a list that draw nothing: the arrow keys, the swipe across
+ * The page turn and the other ways through a list: the arrow keys, the swipe across
  * `surface`, and both neighbors loaded ahead. At every width: beside the list
  * a desk keeps the keys, and a touch tablet the swipe.
  */
-export function ListPaging({
+export default function ListSongNav({
   position,
   surface,
 }: {
@@ -102,7 +102,7 @@ export function ListPaging({
   useArrowKeyPaging(previousHref, nextHref);
   usePrefetchedSteps(previousHref, nextHref);
   useSwipePaging(previousHref, nextHref, surface);
-  return null;
+  return <ListPageTurn position={position} />;
 }
 
 /**

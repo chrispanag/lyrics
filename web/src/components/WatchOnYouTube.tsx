@@ -3,7 +3,7 @@ import { SquarePlay } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { buttonClasses } from "@/components/buttonStyles";
-import { watchUrl } from "@/lib/youtube";
+import { watchUrl } from "@/lib/youtubeLinks";
 
 /**
  * A link out to the video. Loads nothing from YouTube until pressed.

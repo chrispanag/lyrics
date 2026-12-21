@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ListPaging } from "./ListSongNav";
+import ListSongNav from "./ListSongNav";
 import type { ListPosition } from "@/lib/listContext";
 import { type NavigationBackend, NavigationProvider } from "@/lib/navigation";
 import { recordingBackend } from "@/test/backend";
@@ -25,12 +25,12 @@ const position: ListPosition = {
 function renderPaging(backend: NavigationBackend, at: ListPosition) {
   return render(
     <NavigationProvider backend={backend}>
-      <ListPaging position={at} surface={{ current: null }} />
+      <ListSongNav position={at} surface={{ current: null }} />
     </NavigationProvider>,
   );
 }
 
-describe("ListPaging", () => {
+describe("ListSongNav", () => {
   it("loads both neighbors, and nothing else, as soon as it knows where it is", () => {
     const backend = recordingBackend(atSong);
     renderPaging(backend, position);

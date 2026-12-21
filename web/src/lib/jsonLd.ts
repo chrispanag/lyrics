@@ -3,7 +3,7 @@ import { groupCredits } from "./credits";
 import { listHref, songHref } from "./listContext";
 import { SITE_NAME, SITE_ORIGIN, SITE_SUMMARY } from "./site";
 import type { Recording, Song, SongList } from "./types";
-import { watchUrl } from "./youtube";
+import { watchUrl } from "./youtubeLinks";
 
 /*
  * The machine-readable description of a song, server-rendered for crawlers. See

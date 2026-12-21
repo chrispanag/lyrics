@@ -16,14 +16,14 @@ import { cn } from "@/lib/cn";
 import { NavLink, useNavigationKey, usePathname, useSearchParams } from "@/lib/navigation";
 import type { User } from "@/lib/types";
 import { revealChrome, scrollToTop, useChromeScroll } from "@/lib/scrollChrome";
+import { usePageLoaded } from "@/lib/usePageLoaded";
 
 const ReaderLocation = lazy(() => import("./ReaderLocation"));
 
 // The catalog uses its own search field. Only a reader on another screen
 // can open the quick search sheet.
-const SongSearchBox = lazy(() =>
-  import("@/components/SongSearch").then((m) => ({ default: m.SongSearchBox })),
-);
+const loadSearch = () => import("./SongSearch").then((m) => ({ default: m.SongSearchBox }));
+const SongSearchBox = lazy(loadSearch);
 
 /**
  * A phone's navigation and search, floating above the bottom edge: below `md`
@@ -48,6 +48,18 @@ export function BottomBar() {
   const t = useCommon();
   const user = useContext(UserContext);
   const pathname = usePathname();
+  const loaded = usePageLoaded();
+  const browse = pathname === "/";
+  useEffect(() => {
+    if (!loaded || browse) return;
+    const phone = window.matchMedia("(width < 48rem)");
+    function warm() {
+      if (phone.matches) void loadSearch().catch(() => {});
+    }
+    warm();
+    phone.addEventListener("change", warm);
+    return () => phone.removeEventListener("change", warm);
+  }, [loaded, browse]);
   const params = useSearchParams();
   const current = currentEntry(pathname, params, user, { phone: true });
   const tabLabel = <span className="truncate">{current && t[current.label]}</span>;
@@ -71,10 +83,9 @@ export function BottomBar() {
   // match below it. A sheet over it would be a second, smaller copy, so the
   // button goes to the field instead, bringing the header back if it was away.
   const search = () => {
-    const field =
-      pathname === "/"
-        ? document.querySelector<HTMLInputElement>(`[${CATALOG_SEARCH_ATTRIBUTE}]`)
-        : null;
+    const field = browse
+      ? document.querySelector<HTMLInputElement>(`[${CATALOG_SEARCH_ATTRIBUTE}]`)
+      : null;
     if (!field) {
       setSearching(true);
       return;
@@ -153,7 +164,9 @@ export function BottomBar() {
             )}
           >
             <span className="bottom-bar-pill-words relative flex min-w-0 items-center gap-1">
-              {songRefFromPath(pathname) || listInView(pathname, params) ? (
+              {/* The adjacent pane hydrates its cache separately. Keep the
+                  server's tab label until list and song data are available. */}
+              {loaded && (songRefFromPath(pathname) || listInView(pathname, params)) ? (
                 <Suspense fallback={tabLabel}>
                   <ReaderLocation entry={current} />
                 </Suspense>

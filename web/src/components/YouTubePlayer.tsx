@@ -3,7 +3,7 @@
 import { useMessages } from "@/i18n/client";
 import { useEffect, useRef } from "react";
 
-import { embedUrl } from "@/lib/youtube";
+import { embedUrl } from "@/lib/youtubeLinks";
 
 /**
  * The video, played in place on the song's page. Mounted only by a press (the

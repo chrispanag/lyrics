@@ -23,17 +23,15 @@ import { useListPosition } from "@/api/useListPosition";
 import { useSignInHref } from "@/auth/returnTo";
 import { useAuth } from "@/auth/useAuth";
 import { BackToList } from "@/components/ListPlace";
-import { ListPageTurn, ListPaging } from "@/components/ListSongNav";
 import { contentWidth } from "@/components/Page";
 import { PageTitle } from "@/components/PageTitle";
 import { PersonLinks } from "@/components/PersonLinks";
-import { SongSearch } from "@/components/SongSearch";
+import { SongSearchAbove } from "@/components/SongSearchAbove";
 import { ButtonLink } from "@/components/ButtonLink";
 import { Fact, FactList } from "@/components/FactList";
 import { GenreTag } from "@/components/GenreTag";
 import { TextSizeControl } from "@/components/TextSizeControl";
 import { actionLabel } from "@/components/buttonStyles";
-import { SongStatsSheet } from "@/components/SongStatsSheet";
 import { Button, EmptyState, ErrorMessage, Sheet, Skeleton, Spinner } from "@/components/ui";
 import { CREDIT_DISPLAY_LABELS, groupCredits, songPerformers } from "@/lib/credits";
 import { cn } from "@/lib/cn";
@@ -45,30 +43,24 @@ import { headerBarPadding } from "@/components/SearchHeader";
 import { linkClasses, subtitleFace, titleFace } from "@/components/textStyles";
 import { Link, useRouter } from "@/lib/navigation";
 import { stickyBarClasses, useStickyBar } from "@/components/stickyBar";
-import { FirstRecordingBadge, RecordingNotes, RecordingsSheet } from "@/components/RecordingsSheet";
 import { RelatedSongs } from "@/components/RelatedSongs";
-import { YouTubePlayer } from "@/components/YouTubePlayer";
+import { FirstRecordingBadge, RecordingNotes } from "@/components/RecordingDetails";
+import { usePageLoaded, useWarmModule } from "@/lib/usePageLoaded";
+
+const loadStats = () =>
+  import("@/components/SongStatsSheet").then((m) => ({ default: m.SongStatsSheet }));
+const loadRecordings = () =>
+  import("@/components/RecordingsSheet").then((m) => ({ default: m.RecordingsSheet }));
+const loadPlayer = () =>
+  import("@/components/YouTubePlayer").then((m) => ({ default: m.YouTubePlayer }));
+const SongStatsSheet = lazy(loadStats);
+const RecordingsSheet = lazy(loadRecordings);
+const YouTubePlayer = lazy(loadPlayer);
+const ListSongNav = lazy(() => import("@/components/ListSongNav"));
 
 // Keep admin and list controls out of the guest reader bundle.
 const SongAdminActions = lazy(() => import("@/components/SongAdminActions"));
 const AddToListSheet = lazy(() => import("@/components/AddToListSheet"));
-
-/**
- * The catalog's search box above a song, from `md` up while the list is put
- * away: the way to another song. Once the list is on screen the box would be
- * a second one, and below `md` the bottom bar's Search is the way, so the song
- * gets the room.
- *
- * `contents` until it is hidden: a box only as tall as the header would be its
- * whole sticky range, and it would scroll away.
- */
-function SongSearchAbove() {
-  return (
-    <div className="contents max-md:hidden @3xl/app:hidden">
-      <SongSearch />
-    </div>
-  );
-}
 
 /**
  * A song. The search box above it stays outside the `<article>` the paging
@@ -167,6 +159,14 @@ function SongArticle() {
   // no lyrics: that is not "no lyrics", and not a song that has loaded.
   const fullSong = isPlaceholderData ? undefined : song;
   const heading = song ?? preview;
+
+  // Fetch only the tools available for this song. The player module makes
+  // no third-party requests until the reader actually opens the iframe.
+  const loaded = usePageLoaded();
+  useWarmModule(loadStats, loaded && !!song);
+  useWarmModule(loadRecordings, loaded && !!song && song.recordings.length > 1);
+  useWarmModule(loadPlayer, loaded && !!song?.youtube_video_id);
+
   // After the session settles, so a signed-in reader is not an anonymous click,
   // and after the full read: a cached card is not a song that has loaded.
   useRecordSongClick(id, !sessionLoading && Boolean(fullSong));
@@ -308,10 +308,7 @@ function SongArticle() {
       >
         <div className={SONG_COLUMN}>
           {/* The column's head. */}
-          <div>
-            {position && <ListPaging position={position} surface={surface} />}
-            {heading ? <SongTitle song={heading} /> : <Skeleton className="h-11 w-2/3" />}
-          </div>
+          <div>{heading ? <SongTitle song={heading} /> : <Skeleton className="h-11 w-2/3" />}</div>
 
           <SongDetails
             song={song}
@@ -349,7 +346,11 @@ function SongArticle() {
             </section>
 
             {song?.notes && <SongNotes notes={song.notes} />}
-            {position && <ListPageTurn position={position} />}
+            {position && loaded && (
+              <Suspense fallback={null}>
+                <ListSongNav position={position} surface={surface} />
+              </Suspense>
+            )}
           </div>
           {fullSong?.related && <RelatedSongs songs={fullSong.related} />}
         </div>
@@ -374,16 +375,20 @@ function SongArticle() {
         )}
 
         {song && statsOpen && (
-          <SongStatsSheet song={song} open onClose={() => setStatsOpen(false)} />
+          <Suspense fallback={<Spinner />}>
+            <SongStatsSheet song={song} open onClose={() => setStatsOpen(false)} />
+          </Suspense>
         )}
 
         {song && recordingsOpen && song.recordings.length > 1 && (
-          <RecordingsSheet
-            recordings={song.recordings}
-            language={song.language}
-            open
-            onClose={() => setRecordingsOpen(false)}
-          />
+          <Suspense fallback={<Spinner />}>
+            <RecordingsSheet
+              recordings={song.recordings}
+              language={song.language}
+              open
+              onClose={() => setRecordingsOpen(false)}
+            />
+          </Suspense>
         )}
       </div>
     </article>
@@ -551,7 +556,15 @@ function SongDetails({
               frame never plays one song under the next one's words. */}
           {videoId && videoOpen && (
             <div id={playerId} className="mt-3">
-              <YouTubePlayer videoId={videoId} title={song.title} />
+              <Suspense
+                fallback={
+                  <div className="aspect-video">
+                    <Spinner />
+                  </div>
+                }
+              >
+                <YouTubePlayer videoId={videoId} title={song.title} />
+              </Suspense>
             </div>
           )}
         </>
