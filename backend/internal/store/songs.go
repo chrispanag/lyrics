@@ -260,9 +260,19 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		return nil, 0, err
 	}
 	a := &args{}
+	filters := buildSongFilters(f, a)
 	tsqParam := a.tsquery(terms.match)
+	// A newly eligible typo can otherwise add unrelated songs mid-word.
+	// Choose once across the filtered catalog, including earlier pages.
+	// Vocabulary entries survive edits, so require a live Greek prefix hit.
+	if terms.greekPrefix != "" {
+		prefix := a.tsquery(terms.equivalent)
+		check := append([]string{"s.search_vector @@ " + a.tsquery(terms.greekPrefix)}, filters...)
+		tsqParam = "(SELECT CASE WHEN EXISTS (SELECT FROM songs s WHERE " +
+			strings.Join(check, " AND ") + ") THEN " + prefix + " ELSE " + tsqParam + " END)"
+	}
 	cte, predicate := terms.candidates(a, tsqParam)
-	conds := append([]string{predicate}, buildSongFilters(f, a)...)
+	conds := append([]string{predicate}, filters...)
 	where := strings.Join(conds, " AND ")
 
 	// Count the matching rows before LIMIT, in the same scan that ranks

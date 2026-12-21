@@ -160,6 +160,7 @@ func measureGreekSearch(t *testing.T, st *store.Store) {
 	t.Cleanup(func() { slog.SetDefault(old) })
 	for _, tc := range []struct{ name, query string }{
 		{"broad", "q=θαλασσα"},
+		{"greeklish-prefix", "q=th"},
 		{"selective", "q=θαλασσα+10"},
 		{"newest", "q=θαλασσα&sort=newest"},
 		{"typo", "q=Μουσκός&genre_slug=genre-12"},
