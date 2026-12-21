@@ -456,8 +456,54 @@
   }
 }
 
+/* Touch keeps the sliders shifted while the filter sheet is open. */
+@custom-variant filter-shift {
+  @media (prefers-reduced-motion: no-preference) {
+    @media (hover: hover) {
+      .filter-button:hover & {
+        @slot;
+      }
+    }
+    @media (hover: none) {
+      .filter-button[data-open] & {
+        @slot;
+      }
+    }
+  }
+}
+
 /* Keep labels and hit areas still. The search lens has its own vertical offset. */
 @layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .search-lens {
+      rotate: 0deg;
+      scale: 1;
+      transition:
+        rotate 180ms ease-out,
+        scale 180ms ease-out;
+
+      &:has(+ input:focus) {
+        rotate: -12deg;
+        scale: 1.12;
+      }
+    }
+  }
+
+  /* Only the press follows the finger. A scroll cancels it, and only the
+     browser's confirmed click starts the longer feedback in animateTap. */
+  @media (hover: none) and (prefers-reduced-motion: no-preference) {
+    :is(.tab-icon, .turn-icon, .browse-arrow, .catalog-icon, .filter-button > svg) {
+      scale: 1;
+      transition: scale 70ms ease-out;
+      pointer-events: none;
+    }
+
+    [data-touch-press] :is(.tab-icon, .turn-icon, .browse-arrow, .catalog-icon),
+    .filter-button[data-touch-press] > svg {
+      scale: 0.94;
+    }
+  }
+
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     .rail-entry > :is(svg, .rail-avatar),
     .browse-arrow,
@@ -466,7 +512,6 @@
     }
 
     .rail-entry > :is(svg, .rail-avatar),
-    .search-lens,
     .turn-icon,
     .browse-arrow,
     .catalog-icon {
@@ -497,11 +542,6 @@
       &.lucide-log-in {
         translate: 2px 0;
       }
-    }
-
-    .search-lens:has(+ input:focus) {
-      rotate: -12deg;
-      scale: 1.12;
     }
 
     :is(a, button):hover > .turn-icon {

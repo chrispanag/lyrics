@@ -93,22 +93,15 @@ function FilterIcon() {
       strokeLinecap="round"
     >
       <g strokeDasharray="18 4">
-        <path
-          d="M3 5H21"
-          strokeDashoffset="11"
-          className="motion-safe:group-hover/filters:[stroke-dashoffset:15]"
-        />
+        <path d="M3 5H21" strokeDashoffset="11" className="filter-shift:[stroke-dashoffset:15]" />
         <path
           d="M21 12H3 M3 19H21"
           strokeDashoffset="9"
-          className="motion-safe:group-hover/filters:[stroke-dashoffset:13]"
+          className="filter-shift:[stroke-dashoffset:13]"
         />
       </g>
-      <path
-        d="M14 3v4 M16 17v4"
-        className="translate-0 motion-safe:group-hover/filters:-translate-x-[4px]"
-      />
-      <path d="M8 10v4" className="translate-0 motion-safe:group-hover/filters:translate-x-[4px]" />
+      <path d="M14 3v4 M16 17v4" className="translate-0 filter-shift:-translate-x-[4px]" />
+      <path d="M8 10v4" className="translate-0 filter-shift:translate-x-[4px]" />
     </svg>
   );
 }
@@ -212,7 +205,8 @@ export function BrowsePage() {
               // A bare number, not "(1", so the label holds the badge's visible
               // text as a word, which voice control matches on.
               aria-label={hasFilters ? t.activeFilters(filterCount) : t.filters}
-              className="group/filters relative"
+              className="filter-button relative"
+              data-open={filtersOpen || undefined}
             >
               <FilterIcon />
               {hasFilters && (
