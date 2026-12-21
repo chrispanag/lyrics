@@ -1,6 +1,7 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { intersectAll } from "@/test/intersection";
 import { InfiniteScrollTrigger } from "./InfiniteScrollTrigger";
 
 /** Reports a size to the trigger's observer, as a resize of `main` would. */
@@ -27,6 +28,44 @@ function stubResizeObserver(): () => void {
 }
 
 describe("InfiniteScrollTrigger", () => {
+  it("fills a tall viewport when the end is already visible without scrolling", () => {
+    const load = vi.fn();
+    render(<InfiniteScrollTrigger onLoadMore={load} />);
+    intersectAll(0);
+    expect(load).not.toHaveBeenCalled();
+    intersectAll();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it("only looks ahead once the catalog scrolls, including on later pages", () => {
+    const observers = vi.spyOn(window, "IntersectionObserver");
+    try {
+      const catalog = (page: number) => (
+        <main style={{ overflowY: "auto" }}>
+          <InfiniteScrollTrigger key={page} onLoadMore={vi.fn()} />
+        </main>
+      );
+      const { getByRole, rerender } = render(catalog(1));
+      const root = getByRole("main");
+      fireEvent.scroll(root);
+      expect(observers).toHaveBeenCalledTimes(1);
+      expect(observers).toHaveBeenLastCalledWith(expect.any(Function), { root, rootMargin: "0px" });
+
+      root.scrollTop = 40;
+      fireEvent.scroll(root);
+      const ahead = { root, rootMargin: "0px 0px 320px" };
+      expect(observers).toHaveBeenLastCalledWith(expect.any(Function), ahead);
+      fireEvent.scroll(root);
+      expect(observers).toHaveBeenCalledTimes(2);
+
+      rerender(catalog(2));
+      expect(observers).toHaveBeenCalledTimes(3);
+      expect(observers).toHaveBeenLastCalledWith(expect.any(Function), ahead);
+    } finally {
+      observers.mockRestore();
+    }
+  });
+
   // Dragging the window's edge resizes the column every frame. The scroller
   // can only change with the width, so it is looked for once, after.
   it("looks for its scroller again once the column's width settles", () => {
