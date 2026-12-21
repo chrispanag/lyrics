@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
+import { keys } from "@/api/hooks";
 import { CatalogEditor } from "./CatalogEditor";
 import { BrowsePage } from "@/routes/BrowsePage";
 import { stubImagePipeline } from "@/test/canvas";
@@ -44,10 +45,20 @@ describe("Catalog editors", () => {
     server.use(
       http.put(`${API}/api/v1/people/${person.id}/profile`, async ({ request }) => {
         saved = await request.json();
-        return HttpResponse.json(person);
+        return HttpResponse.json({ ...person, nicknames: ["First", "Second"] });
       }),
     );
-    renderWithProviders(<CatalogEditor person={person} />, { user: admin });
+    const { queryClient } = renderWithProviders(<CatalogEditor person={person} />, { user: admin });
+    const searches = [
+      keys.people("Second"),
+      keys.songs({ q: "Second" }),
+      keys.songPages({ q: "Second" }),
+    ];
+    const home = keys.songPages({ sort: "newest" });
+    for (const key of [...searches, home]) {
+      queryClient.setQueryDefaults(key, { gcTime: Infinity });
+      queryClient.setQueryData(key, list([]));
+    }
     await userEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
     expect(screen.getByLabelText("Date of birth")).toHaveValue("1910");
     await userEvent.type(screen.getByLabelText("Bio"), " continued");
@@ -56,6 +67,8 @@ describe("Catalog editors", () => {
     await userEvent.click(screen.getByRole("button", { name: "Remove photo" }));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    for (const key of searches) expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(home)?.isInvalidated).toBe(false);
     expect(saved).toEqual({
       bio: "Early life continued",
       nicknames: ["First", "Second"],

@@ -94,6 +94,19 @@ function EditorSheet({ target, close }: { target: CatalogEditorTarget; close: ()
           },
         });
         client.setQueryData(keys.person(person.id), updated);
+        if (person.nicknames?.join("\n") !== updated.nicknames?.join("\n")) {
+          // A new alias can turn a cached empty search into a match.
+          await Promise.all([
+            client.invalidateQueries({ queryKey: ["people"] }),
+            client.invalidateQueries({
+              queryKey: ["songs"],
+              predicate: ({ queryKey }) => {
+                const filters = queryKey.at(-1);
+                return !!filters && typeof filters === "object" && "q" in filters && !!filters.q;
+              },
+            }),
+          ]);
+        }
         router.refresh();
       } else {
         await apiFetch<void>(`/api/v1/genres/${genre.id}/description`, {

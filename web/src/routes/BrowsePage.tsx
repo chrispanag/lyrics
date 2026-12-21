@@ -287,7 +287,7 @@ export function BrowsePage() {
           <CatalogEditor key={activeGenre.id} genre={activeGenre} />
         </>
       )}
-      {!searching && !isError && data?.artist && (
+      {!searching && (!isError || isFetchNextPageError) && data?.artist && (
         <div className="mb-3">
           <ArtistResult artist={data.artist} />
         </div>

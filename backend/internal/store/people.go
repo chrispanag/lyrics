@@ -74,11 +74,15 @@ func personPrefixes(a *args, words []string) string {
 	}
 	part := "(SELECT app_norm(" + a.next(guard) + "))"
 	terms := a.tsquery(BuildTSQuery(strings.Join(words, " ")))
+	// Match personWords' boundaries before PostgreSQL can interpret a name
+	// like will.i.am or AC/DC as a single host or file path.
 	return fmt.Sprintf(`(
-		(strpos(p.normalized_name, %[1]s) > 0 AND to_tsvector('public.app_simple', p.normalized_name) @@ %[2]s)
+		(strpos(p.normalized_name, %[1]s) > 0 AND
+			to_tsvector('public.app_simple', regexp_replace(p.normalized_name, '[^[:alnum:]]+', ' ', 'g')) @@ %[2]s)
 		OR (strpos(p.slug, %[1]s) > 0 AND to_tsvector('simple', replace(p.slug, '-', ' ')) @@ %[2]s)
 		OR (cardinality(p.nicknames) > 0 AND EXISTS (
-			SELECT FROM unnest(p.nicknames) AS n WHERE to_tsvector('public.app_simple', n) @@ %[2]s
+			SELECT FROM unnest(p.nicknames) AS n
+			WHERE to_tsvector('public.app_simple', regexp_replace(normalize(n, NFC), '[^[:alnum:]]+', ' ', 'g')) @@ %[2]s
 		))
 	)`, part, terms)
 }
