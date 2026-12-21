@@ -252,26 +252,17 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	return songs, total, nil
 }
 
-// searchSongs relaxes a forgotten word only when the filtered search
-// has no matches anywhere, including earlier pages.
+// Rank complete and partial matches together before pagination. Generate
+// snippets only for the page and highlight all matching query words.
 func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]Song, int, error) {
 	terms, err := s.songQuery(ctx, f.Query)
 	if err != nil || terms.match == "" {
 		return nil, 0, err
 	}
-	songs, total, err := s.searchPage(ctx, f, cards, terms)
-	if err == nil && total == 0 && terms.fallback != "" {
-		terms.match = terms.fallback
-		return s.searchPage(ctx, f, cards, terms)
-	}
-	return songs, total, err
-}
-
-// searchPage scores and paginates before ts_headline re-parses any lyrics.
-func (s *Store) searchPage(ctx context.Context, f SongFilter, cards bool, terms songQuery) ([]Song, int, error) {
 	a := &args{}
 	tsqParam := a.tsquery(terms.match)
-	conds := append([]string{"s.search_vector @@ " + tsqParam}, buildSongFilters(f, a)...)
+	cte, predicate := terms.candidates(a, tsqParam)
+	conds := append([]string{predicate}, buildSongFilters(f, a)...)
 	where := strings.Join(conds, " AND ")
 
 	// Count the matching rows before LIMIT, in the same scan that ranks
@@ -300,8 +291,17 @@ func (s *Store) searchPage(ctx context.Context, f SongFilter, cards bool, terms 
 		}
 	}
 
+	// A partial match cannot satisfy the full AND expression. Restrict the
+	// headline to the remembered words actually found in the lyrics.
+	headline := tsqParam
+	if len(terms.clues) >= 2 {
+		headline = `coalesce((
+			SELECT string_agg('(' || expanded::text || ')', ' & ')::tsquery
+			FROM clues WHERE ts_filter(s.search_vector, '{D}') @@ expanded
+		), ` + tsqParam + ")"
+	}
 	query := fmt.Sprintf(`
-		WITH scored AS %s (
+		WITH %s scored AS %s (
 			SELECT s.id, s.normalized_title AS sort_title, s.created_at%s
 			FROM songs s
 			%s
@@ -318,14 +318,14 @@ func (s *Store) searchPage(ctx context.Context, f SongFilter, cards bool, terms 
 		FROM hits h
 		JOIN songs s ON s.id = h.id
 		ORDER BY %s`,
-		materialize, extra, join, where, searchOrderClause(f.Sort, ""),
+		cte, materialize, extra, join, where, searchOrderClause(f.Sort, ""),
 		a.next(f.Limit), a.next(f.Offset), listingColumns(cards), pageScore,
-		tsqParam, a.next(headlineOptions), searchOrderClause(f.Sort, "h."))
+		headline, a.next(headlineOptions), searchOrderClause(f.Sort, "h."))
 
 	var total int
 	songs, err := s.collectSongs(ctx, query, a.values, songPage{cards: cards, size: f.Limit, searchTotal: &total})
 	if err == nil && len(songs) == 0 && f.Offset > 0 {
-		total, err = s.countSongs(ctx, where, filterArgs)
+		total, err = s.count(ctx, "count song matches", "WITH "+cte+" hits AS (SELECT 1 FROM songs s WHERE "+where+") SELECT count(*) FROM hits", filterArgs...)
 	}
 	if err != nil {
 		return nil, 0, err

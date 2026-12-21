@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -98,7 +97,7 @@ type songQuery struct {
 	literal    string
 	equivalent string
 	match      string
-	fallback   string
+	clues      []searchClue
 }
 
 // Expand a term at a time: an artist, title fragment and lyric can match
@@ -179,32 +178,6 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	if literal != BuildTSQuery(strings.Join(words, " ")) {
 		q.match = anyForm([]string{literal, q.match})
 	}
-	q.fallback = missingWordQuery(words, equiv)
+	q.clues = distinctClues(words, equiv, all)
 	return q, nil
-}
-
-// Only after zero results, allow one misremembered word in a short line.
-// Keep two substantial clues and never combine omissions with edit guesses.
-func missingWordQuery(words, equiv []string) string {
-	if len(words) < 4 || len(words) > 8 {
-		return ""
-	}
-	var choices []string
-	for i := range words {
-		var kept []string
-		clues := 0
-		for j, w := range words {
-			if i == j {
-				continue
-			}
-			kept = append(kept, equiv[j])
-			if utf8.RuneCountInString(w) >= 4 {
-				clues++
-			}
-		}
-		if clues >= 2 {
-			choices = append(choices, "("+strings.Join(kept, " & ")+")")
-		}
-	}
-	return strings.Join(choices, " | ")
 }
