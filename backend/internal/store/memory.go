@@ -101,13 +101,15 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 			strong++
 		}
 	}
+	// Read the singleton count as a scalar. Without statistics, a cross
+	// join can inflate the estimated clue count enough to trigger JIT.
 	// With two substantial clues, rarity can still distinguish which one
 	// appeared in the title, even though neither may be dropped.
 	cte = fmt.Sprintf(`clues AS MATERIALIZED (
 		SELECT equivalent, expanded, '(' || expanded::text || ')' AS fragment,
 		       app_search_sound(nullif(anchor, '')) AS sound,
 		       CASE WHEN anchor <> '' AND %s THEN
-		         1 + ln((catalog.total + 1.0) / (1 + (
+		         1 + ln(((SELECT total FROM catalog_song_count) + 1.0) / (1 + (
 		           SELECT count(*) FROM songs d WHERE d.search_vector @@ equivalent
 		         )))
 		       WHEN anchor <> '' THEN 1.0 ELSE 0.25 END::float8 AS weight
@@ -115,7 +117,7 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 		  SELECT to_tsquery('public.app_simple', e) AS equivalent,
 		         to_tsquery('public.app_simple', x) AS expanded, anchor
 		  FROM unnest(%s::text[], %s::text[], %s::text[]) t(e,x,anchor)
-		) parsed CROSS JOIN catalog_song_count catalog
+		) parsed
 	),`, a.next(strong >= 2), a.next(equiv), a.next(expanded), a.next(anchors))
 	if len(q.clues) < 3 || strong < 2 {
 		return cte, predicate
