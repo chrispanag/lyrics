@@ -183,13 +183,13 @@ func TestSearchToleratesMisspelledArtist(t *testing.T) {
 	st := testutil.NewStore(t)
 	seedCatalog(t, st)
 
-	// "Θεοδορακης" drops a letter and the accents from "Θεοδωράκης".
+	// "Θεοδορακης" substitutes ο for ω and drops the accents.
 	songs, total, err := st.ListSongs(context.Background(), store.SongFilter{Query: "Θεοδορακης"})
 	if err != nil {
 		t.Fatalf("ListSongs: %v", err)
 	}
 	if total == 0 {
-		t.Fatal("expected trigram similarity to match a misspelled artist name")
+		t.Fatal("expected a misspelled artist name to match")
 	}
 	for _, s := range songs {
 		if s.Score == nil {
@@ -198,8 +198,8 @@ func TestSearchToleratesMisspelledArtist(t *testing.T) {
 	}
 }
 
-// Fuzzy matching must not decay as a song accumulates credits (word_similarity,
-// not similarity). The extra names are performers, so this also pins that
+// Fuzzy matching must not decay as a song accumulates credits.
+// The extra names are performers, so this also pins that
 // performers reach credits_text.
 func TestFuzzyArtistMatchSurvivesManyCredits(t *testing.T) {
 	st := testutil.NewStore(t)
@@ -1216,7 +1216,7 @@ func TestFuzzySearchFollowsEdits(t *testing.T) {
 			t.Fatalf("%q: total=%d want %d err=%v", query, total, want, err)
 		}
 	}
-	// Typos exclude exact token matches, exercising the trigram indexes.
+	// Typos exclude exact token matches, exercising the spelling lookup.
 	check("Θεοδορακης", 2)
 	if _, err := st.UpdatePerson(ctx, song.Credits[0].PersonID, "Νέος Συνθέτης"); err != nil {
 		t.Fatal(err)

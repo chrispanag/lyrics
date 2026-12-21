@@ -192,7 +192,7 @@ func truncate(tb testing.TB, st *store.Store) {
 	tb.Helper()
 
 	_, err := st.Pool().Exec(context.Background(),
-		`TRUNCATE songs, people, genres, users, lists, list_items,
+		`TRUNCATE songs, search_words, people, genres, users, lists, list_items,
 		          song_credits, song_genres, recordings, recording_credits,
 		          song_popularity, song_clicks
 		          RESTART IDENTITY CASCADE`)

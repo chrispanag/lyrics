@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
@@ -78,18 +79,6 @@ func (a *args) next(v any) string {
 // for an untyped array literal.
 const weightArray = `'{0.1,0.3,0.6,1.0}'::float4[]`
 
-// The score blends full-text rank (exact) with trigram similarity (tolerant of
-// misspelling); text rank leads so an exact match beats an approximate one.
-const (
-	textRankWeight = 0.65
-	trgmWeight     = 0.35
-)
-
-// wordSimilarityThreshold is the cutoff for a fuzzy match. word_similarity, not
-// similarity: the latter decays as a song gains credits. Below Postgres's 0.6
-// default so a one-letter Greek misspelling still matches.
-const wordSimilarityThreshold = 0.45
-
 // Snippet highlight delimiters. Never `<b>`: ts_headline returns lyrics
 // verbatim, so HTML delimiters would make them a stored XSS vector. The client
 // splits on these sentinels and builds elements itself.
@@ -102,3 +91,37 @@ const (
 // phone than one long one.
 const headlineOptions = "StartSel=" + SnippetStartSel + ",StopSel=" + SnippetStopSel +
 	",MaxFragments=2,MinWords=4,MaxWords=16,FragmentDelimiter= … "
+
+// An uncorrelated subquery keeps PostgreSQL from reparsing the expanded
+// search once per row when pgx switches to a generic plan.
+func (a *args) tsquery(expression string) string {
+	return "(SELECT to_tsquery('public.app_simple', " + a.next(expression) + "))"
+}
+
+// Normalization 32 keeps proximity below one, so a repeated chorus cannot
+// outrank an exact title. Only sound out titles matching every term.
+func (q songQuery) score(a *args, expanded string) string {
+	raw := a.next(q.raw)
+	return fmt.Sprintf(`(
+		CASE
+		  WHEN s.normalized_title = %[1]s THEN 12
+		  WHEN app_norm(s.alt_title) = %[1]s THEN 11
+		  WHEN starts_with(s.normalized_title, %[1]s) THEN 9
+		  WHEN ts_filter(s.search_vector, '{A}') @@ %[2]s THEN
+		    CASE
+		      WHEN app_search_sound(s.title) = %[3]s THEN 10
+		      WHEN starts_with(app_search_sound(s.title), %[3]s) THEN 8
+		      ELSE 6
+		    END
+		  WHEN ts_filter(s.search_vector, '{A,B}') @@ %[2]s THEN 4
+		  ELSE 0
+		END +
+		CASE
+		  WHEN s.search_vector @@ %[4]s THEN 3
+		  WHEN s.search_vector @@ %[5]s THEN 2
+		  ELSE 0
+		END +
+		ts_rank_cd(%[6]s, s.search_vector, %[2]s, 32)
+	)`, "(SELECT app_norm("+raw+"))", expanded, "(SELECT app_search_sound("+raw+"))",
+		a.tsquery(q.literal), a.tsquery(q.equivalent), weightArray)
+}
