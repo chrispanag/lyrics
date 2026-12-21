@@ -102,11 +102,11 @@ func (a *args) tsquery(expression string) string {
 // outrank an exact title. Only sound out titles matching every term.
 func (q songQuery) score(a *args, expanded string) string {
 	raw := a.next(q.raw)
-	return fmt.Sprintf(`(
+	base := fmt.Sprintf(`(
 		CASE
-		  WHEN s.normalized_title = %[1]s THEN 12
-		  WHEN app_norm(s.alt_title) = %[1]s THEN 11
-		  WHEN starts_with(s.normalized_title, %[1]s) THEN 9
+		  WHEN s.normalized_title = %[1]s THEN 13
+		  WHEN app_norm(s.alt_title) = %[1]s THEN 12
+		  WHEN starts_with(s.normalized_title, %[1]s) THEN 11
 		  WHEN ts_filter(s.search_vector, '{A}') @@ %[2]s THEN
 		    CASE
 		      WHEN app_search_sound(s.title) = %[3]s THEN 10
@@ -124,4 +124,8 @@ func (q songQuery) score(a *args, expanded string) string {
 		ts_rank_cd(%[6]s, s.search_vector, %[2]s, 32)
 	)`, "(SELECT app_norm("+raw+"))", expanded, "(SELECT app_search_sound("+raw+"))",
 		a.tsquery(q.literal), a.tsquery(q.equivalent), weightArray)
+	if len(q.clues) < 2 {
+		return base
+	}
+	return base + " + " + clueScore
 }

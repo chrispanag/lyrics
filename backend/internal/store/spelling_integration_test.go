@@ -164,16 +164,6 @@ func TestSearchGreeklishTitlePriority(t *testing.T) {
 	}
 }
 
-func TestSearchOnlyRelaxesAnEmptyResult(t *testing.T) {
-	st := testutil.NewStore(t)
-	mustSongWithLyrics(t, st, "Only a fragment", "there was a secret chord")
-	mustSongWithLyrics(t, st, "All the words", "there was a secret chord yesterday")
-	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: "there was a secret chord yesterday", Offset: 1})
-	if err != nil || total != 1 || len(got) != 0 {
-		t.Errorf("empty page must not relax a successful query: %v total=%d err=%v", titles(got), total, err)
-	}
-}
-
 func TestSearchCardsDistinguishEnglishLyricWords(t *testing.T) {
 	st := testutil.NewStore(t)
 	mustSongWithLyrics(t, st, "Different meaning", "a good day")

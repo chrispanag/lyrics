@@ -459,10 +459,31 @@ get priority over repeated words in the lyrics. Spelling and proximity
 break ties within those groups.
 
 Queries of up to 12 words get spelling alternatives. A one-word typo only
-matches titles and credits. For a longer query at least one word must match
-without an edit. If a four- to eight-word query has no hits, search tries
-omitting one word while keeping at least two words of four or more characters.
-Explicit filters and sort orders apply to every pass.
+matches titles and credits. Longer pasted passages use the original full-text
+query. The catalog and quick search rank complete and partial matches together
+before pagination, with the same filters and explicit sort options.
+
+| Distinct words | Minimum matching words |
+|---|---|
+| 1–2 | All |
+| 3–5 | All but one |
+| 6–12 | At least 75%, rounded up |
+
+Partial matches need at least two distinct clues of four or more characters
+that contain letters and match without a typo guess. Greeklish counts. A word
+and its shorter prefix cannot provide both clues. Keyboard and Greeklish
+variants matching the same word also count as one clue for this check.
+For example, a remembered singer, a title word and a lyric can still find
+the song when the fourth word is wrong.
+
+Search uses the existing vector index to count songs matching each substantial
+clue across the catalog. Missing a rare word costs more than missing a common
+one, and repeating a chorus doesn't inflate the document count. Independent
+matches across titles, recording performers, writers and lyrics earn a bonus.
+A performer on any recording counts, even when another artist recorded the
+song first. The same clue can earn credit for just one field. When one word
+is missing, lyric clues close together still outrank the same clues scattered
+throughout the song, all else being equal.
 
 Migration 000020 fills the vocabulary from existing songs. A trigger adds
 new spellings on edits, including changes to credits and performers.
