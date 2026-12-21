@@ -39,6 +39,9 @@ func TestBuildTSQuery(t *testing.T) {
 		{"punctuation-only term dropped", "αγαπη ...", `'αγαπη':*`},
 		{"all terms unusable", "... ---", ""},
 
+		{"capital sigma before punctuation", "ΦΩΣ! μου", "('ΦΩΣ!':* | 'ΦΩς!':*) & 'μου':*"},
+		{"typed sigma still permits prefixes", "φωσ", "('φωσ':* | 'φως':*)"},
+		{"final sigma accepts uppercase source words", "φως", "('φως':* | 'φωσ')"},
 		{"digits are searchable", "1960", `'1960':*`},
 		{"mixed scripts", "rock ρεμπετικο", `'rock':* & 'ρεμπετικο':*`},
 	}

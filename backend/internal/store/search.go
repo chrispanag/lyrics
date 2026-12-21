@@ -15,6 +15,10 @@ import (
 // Returns "" when no term is usable, which callers treat as "no full-text
 // component"; an empty quoted lexeme would be a syntax error in to_tsquery.
 func BuildTSQuery(raw string) string {
+	return buildTSQuery(raw, " & ")
+}
+
+func buildTSQuery(raw, join string) string {
 	fields := strings.FieldsFunc(raw, unicode.IsSpace)
 
 	terms := make([]string, 0, len(fields))
@@ -24,11 +28,30 @@ func BuildTSQuery(raw string) string {
 		if !hasSearchableRune(field) {
 			continue
 		}
-		terms = append(terms, "'"+escapeLexeme(field)+"':*")
+		// Lowercasing Σ produces σ even at the end of a word. Keep
+		// the original prefix (it may still be mid-word) and let the
+		// same query highlight either spelling in the original lyrics.
+		term := prefixLexeme(field)
+		word := strings.TrimRightFunc(field, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		})
+		switch {
+		case strings.HasSuffix(word, "Σ"), strings.HasSuffix(word, "σ"):
+			final := word[:len(word)-len("σ")] + "ς" + field[len(word):]
+			term = "(" + term + " | " + prefixLexeme(final) + ")"
+		case strings.HasSuffix(word, "ς"):
+			// A genuine final sigma can match an all-caps source,
+			// but φως should not pick up a new prefix like φωσφόρος.
+			other := strings.TrimSuffix(word, "ς") + "σ" + field[len(word):]
+			term = "(" + term + " | '" + escapeLexeme(other) + "')"
+		}
+		terms = append(terms, term)
 	}
 
-	return strings.Join(terms, " & ")
+	return strings.Join(terms, join)
 }
+
+func prefixLexeme(field string) string { return "'" + escapeLexeme(field) + "':*" }
 
 // escapeLexeme makes a raw term safe inside a quoted tsquery lexeme by doubling
 // `'` (ends the lexeme) and `\` (tsquery's escape; a trailing one swallows the

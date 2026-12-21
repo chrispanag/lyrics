@@ -66,6 +66,35 @@ function searchAnswers(songs: Song[], total?: number) {
 const box = () => screen.getByRole("combobox", { name: /search songs/i });
 
 describe("SongSearch", () => {
+  it("shows why a compact result matched, including a later performer and an alternate title", async () => {
+    server.use(
+      http.get(`${API}/api/v1/songs`, () =>
+        HttpResponse.json(
+          list([
+            {
+              ...makeSong(),
+              byline: "Original · Composer · Duo",
+              remaining_byline: "Original",
+              matched_title: true,
+              matched_alt_title: "Blue sea",
+              matched_credits: ["Composer · Duo", "Guest"],
+            },
+          ]),
+        ),
+      ),
+    );
+    renderSearch();
+    await userEvent.type(box(), "blue sea");
+    const row = await screen.findByRole("option");
+    expect(row).toHaveTextContent("Also known as Blue sea");
+    expect(row).toHaveTextContent(/Composer · Duo · Guest · Original$/);
+    expect(Array.from(row.querySelectorAll("mark"), (el) => el.textContent)).toEqual([
+      "Θάλασσα Πλατιά",
+      "Blue sea",
+      "Composer · Duo · Guest",
+    ]);
+  });
+
   it("warms only the result the keyboard rests on, skipping the current song", async () => {
     const backend = recordingBackend({ pathname: "/songs/to-tragoydi-tis-limnis" });
     searchAnswers(matches);
