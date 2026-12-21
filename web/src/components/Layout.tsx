@@ -32,7 +32,7 @@ import { SITE_NAME } from "@/lib/site";
  */
 function railEntryClass(lit: boolean, rest?: string, named = false): string {
   return cn(
-    "group relative grid size-12 place-items-center rounded-control transition-colors",
+    "rail-entry group relative grid size-12 place-items-center rounded-control transition-colors",
     named &&
       "pointer-coarse:h-auto pointer-coarse:min-h-12 pointer-coarse:w-14 pointer-coarse:gap-0.5 pointer-coarse:py-1.5",
     litFill(lit),
@@ -73,8 +73,11 @@ export function Layout({ children }: { children?: ReactNode }) {
           Until then the column is the sheet itself, a window tall: a
           phone's screen, and the band beside the rail before the panes split,
           are the surface with their sticky bars on it (`sheet-surface`), as a
-          desk's sheets are. One look for content at every width. */}
-      <main className="@container/app min-w-0 flex-1">
+          desk's sheets are. One look for content at every width.
+
+          Keep sticky headers in their own stacking context so their
+          backdrop blur can't obscure the rail's labels. */}
+      <main className="@container/app min-w-0 flex-1 md:isolate">
         {/* No Suspense boundary here: a server streams the shell the moment
             one sits above a page, so a page's `notFound()` or redirect
             arrives as a 200 with a meta tag rather than a 404 or a 308. */}
@@ -209,7 +212,7 @@ function NavRail() {
               active={current?.identityCard === true}
               className={({ isActive }) => railEntryClass(isActive)}
             >
-              <Avatar user={user} />
+              <Avatar user={user} className="rail-avatar" />
               <RailLabel>
                 <span className="block">{user.display_name ?? user.email}</span>
                 <span className="block font-normal capitalize opacity-75">

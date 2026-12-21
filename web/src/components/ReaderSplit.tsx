@@ -52,9 +52,9 @@ const SHEET = cn(
   sheetChrome,
 );
 
-/** The two panes' frame. `reader-frame`: the specs find the frame by it. */
+/** Only the panes clip their contents. The frame must leave the left ring visible beside the rail. */
 const FRAME = cn(
-  "reader-frame @3xl/app:flex @3xl/app:h-dvh @3xl/app:gap-(--sheet-inset) @3xl/app:overflow-hidden",
+  "reader-frame @3xl/app:flex @3xl/app:h-dvh @3xl/app:gap-(--sheet-inset)",
   sheetFrame,
 );
 
@@ -81,7 +81,7 @@ export function ReaderSplit({ catalog, children }: { catalog: ReactNode; childre
     // The content column. Its width is what the `@3xl/app` queries answer.
     const column = frameEl.closest("main") ?? frameEl.parentElement;
     const apply = () => {
-      const panes = getComputedStyle(frameEl).overflowY === "hidden";
+      const panes = getComputedStyle(frameEl).display === "flex";
       root.classList.toggle("reader-panes", panes);
       if (panes) setSeen(true);
     };

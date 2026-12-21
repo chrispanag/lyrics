@@ -456,6 +456,42 @@
   }
 }
 
+/* Keep the rail's hit areas and labels still while the icons move. */
+@layer components {
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .rail-entry > :is(svg, .rail-avatar) {
+      translate: 0;
+      rotate: 0deg;
+      scale: 1;
+      transition-property: translate, rotate, scale;
+      transition-duration: 180ms;
+      transition-timing-function: ease-out;
+    }
+
+    .rail-entry:hover > :is(svg, .rail-avatar) {
+      translate: 0 -2px;
+      scale: 1.08;
+      transition-timing-function: cubic-bezier(0.25, 1.4, 0.5, 1);
+
+      &.lucide-disc-3 {
+        translate: 0;
+        rotate: 45deg;
+      }
+      &.lucide-search {
+        scale: 1.16;
+        rotate: -10deg;
+      }
+      &.lucide-library,
+      &.lucide-list-music {
+        rotate: 7deg;
+      }
+      &.lucide-log-in {
+        translate: 2px 0;
+      }
+    }
+  }
+}
+
 /* What the bottom bar takes from the foot of a phone's screen. The gap under
    it is the home indicator, or a small margin where there is none; the pill
    hangs from the same line. The clearance is the expanded bar (58px) with
