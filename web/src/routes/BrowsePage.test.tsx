@@ -48,13 +48,19 @@ describe("BrowsePage", () => {
           await held;
           return HttpResponse.json(list([makeSong({ title: "New title" })]));
         }
-        return HttpResponse.json(list([makeSong({ title: "Previous title" })]));
+        return HttpResponse.json({
+          ...list([makeSong({ title: "Previous title" })]),
+          artist: { id: "a1", slug: "old-band", name: "Old Band", song_count: 12 },
+        });
       }),
     );
     renderWithProviders(<BrowsePage />, { route: "/?q=old" });
     const previous = await screen.findByText("Previous title");
+    const artist = screen.getByRole("link", { name: "Artist Old Band 12 songs" });
+    expect(artist).toHaveAttribute("href", "/artists/old-band");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "new" } });
     try {
+      expect(artist).not.toBeInTheDocument();
       expect(previous.closest(".catalog-rows")).toHaveAttribute("inert");
       await waitFor(() => expect(previous).not.toBeInTheDocument());
       expect(screen.getByText("Searching…")).toBeInTheDocument();
@@ -557,7 +563,11 @@ function serveCatalogOf(total: number, { failAt }: { failAt?: number } = {}) {
       const songs = Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) =>
         nthSong(offset + i + 1),
       );
-      return HttpResponse.json(list(songs, { total, limit, offset }));
+      const artist =
+        params.get("q") === "band" && offset === 0
+          ? { id: "a1", slug: "the-band", name: "The Band", song_count: 7 }
+          : undefined;
+      return HttpResponse.json({ ...list(songs, { total, limit, offset }), artist });
     }),
   );
   return offsets;
@@ -609,12 +619,16 @@ describe("BrowsePage infinite scrolling", () => {
     const user = userEvent.setup();
     const offsets = serveCatalogOf(25, { failAt: 20 });
 
-    renderWithProviders(<BrowsePage />);
+    renderWithProviders(<BrowsePage />, { route: "/?q=band" });
     await screen.findByText("Song 20");
     act(() => intersectAll());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
-    // The songs already shown stay.
+    // The artist and songs already shown stay.
+    expect(screen.getByRole("link", { name: /The Band/ })).toHaveAttribute(
+      "href",
+      "/artists/the-band",
+    );
     expect(screen.getByText("Song 1")).toBeInTheDocument();
     act(() => intersectAll());
     expect(offsets).toEqual(["0", "20"]);
@@ -623,7 +637,7 @@ describe("BrowsePage infinite scrolling", () => {
     fireEvent.change(input, { target: { value: "new" } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
-    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.change(input, { target: { value: "band" } });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Song 25")).toBeInTheDocument();

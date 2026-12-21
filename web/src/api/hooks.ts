@@ -20,6 +20,7 @@ import type {
   Person,
   Song,
   SongFilters,
+  SongResults,
   SongList,
 } from "@/lib/types";
 
@@ -41,10 +42,7 @@ export const keys = {
 
 // A punctuation-only query has no searchable terms. Keep the empty
 // result distinct from clearing the field, which loads the catalog.
-function songCards(
-  filters: SongFilters,
-  options: RequestOptions,
-): Promise<ListResponse<CatalogSong>> {
+function songCards(filters: SongFilters, options: RequestOptions): Promise<SongResults> {
   if (filters.q && !/[\p{L}\p{Nd}]/u.test(filters.q)) {
     return Promise.resolve({
       data: [],
@@ -137,7 +135,7 @@ export const queries = {
 export function useSongs(filters: SongFilters, enabled = true) {
   return useQuery({
     ...queries.songs(filters),
-    // Quick search opens the first result on Enter. Never carry a stale match.
+    // Never carry a stale match into the next query.
     enabled,
   });
 }
@@ -159,8 +157,9 @@ export function useSongPages(filters: SongFilters) {
  * `useSongPages`'s view of its pages. Hoisted, so `select` keeps its identity
  * and React Query reruns it only when the pages change, not on every render.
  */
-function loadedSongs(data: InfiniteData<ListResponse<CatalogSong>, number>) {
+function loadedSongs(data: InfiniteData<SongResults, number>) {
   return {
+    artist: data.pages[0]?.artist,
     pageCount: data.pages.length,
     songs: uniqueById(data.pages.flatMap((page) => page.data)),
     total: data.pages.at(-1)?.meta.total ?? 0,

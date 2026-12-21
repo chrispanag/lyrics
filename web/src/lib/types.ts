@@ -145,6 +145,10 @@ export interface RelatedSong {
 
 /** Old API servers and list pages still return full summaries. */
 export type CatalogSong = Song | SongPreview;
+export interface SongResults extends ListResponse<CatalogSong> {
+  artist?: { id: string; slug: string; name: string; song_count: number };
+}
+
 export interface SongPreview
   extends Pick<Song, "id" | "slug" | "title" | "language" | "release_year" | "snippet"> {
   byline: string;

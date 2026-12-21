@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { ArtistResult } from "./ArtistResult";
 import { litFill } from "./cardStyles";
 import { SearchField } from "./SearchField";
 import { SearchHeader } from "./SearchHeader";
@@ -101,14 +102,14 @@ export function SongSearchBox({
   const query = useSongSearchTerm(typed, keys.songs(quickFilters(typed)));
   const open = typed !== "" && !dismissed;
 
-  const { data, isLoading, isError } = useSongs(
+  const { data, isLoading, isError, refetch } = useSongs(
     quickFilters(query),
     // An absent `q` returns the whole catalog, not an empty result.
     open && query === typed,
   );
 
   // A new draft must never select the last query’s song on Enter.
-  const results = query === typed ? (data?.data ?? []) : [];
+  const results = !isError && query === typed ? (data?.data ?? []) : [];
   const total = data?.meta.total ?? 0;
   // Undefined when the results changed under the highlight.
   const activeSong = active >= 0 ? results[active] : undefined;
@@ -141,6 +142,7 @@ export function SongSearchBox({
   });
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Escape") {
       // Browsers empty a `type="search"` field on Escape; the text must stay.
       // jsdom has no such default, so no spec can see this.
@@ -169,10 +171,9 @@ export function SongSearchBox({
     }
 
     if (event.key === "Enter") {
-      // The highlighted row, else the first, else the catalog. Never a row
-      // the reader cannot see: a dismissed panel, or one saying search failed
-      // over rows a failed refetch left held.
-      const song = listShown ? (activeSong ?? results[0]) : undefined;
+      // Enter always searches the catalog unless the reader chose a row.
+      // A response landing just before Enter must not change its destination.
+      const song = listShown ? activeSong : undefined;
       if (song) {
         const { href, replace } = step(song);
         if (replace) router.replace(href);
@@ -248,12 +249,29 @@ export function SongSearchBox({
     }
 
     if (isError && query === typed) {
-      return <p className={cn(noteChrome, "text-fg-danger")}>{copy.searchUnavailable}</p>;
+      return (
+        <div className="flex items-center justify-between gap-2 px-4 text-sm">
+          <p role="alert" className="text-fg-danger">
+            {copy.searchUnavailable}
+          </p>
+          <button
+            type="button"
+            className="min-h-11 shrink-0 font-medium text-fg-accent hover:underline"
+            onClick={() => {
+              wrapper.current?.querySelector("input")?.focus();
+              setActive(-1);
+              void refetch();
+            }}
+          >
+            {t.tryAgain}
+          </button>
+        </div>
+      );
     }
 
     return (
       <p role="status" className={cn(noteChrome, "text-fg-muted")}>
-        {searching ? t.searching : copy.queryEmpty(query)}
+        {searching ? t.searching : `${copy.queryEmpty(query)} ${t.fewerOrCheck}`}
       </p>
     );
   };
@@ -306,6 +324,7 @@ export function SongSearchBox({
             inSheet ? "mt-3" : "absolute inset-x-0 top-full z-dropdown mt-2 shadow-popover",
           )}
         >
+          {!searching && !isError && data?.artist && <ArtistResult artist={data.artist} />}
           {panelBody()}
         </div>
       )}
