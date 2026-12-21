@@ -313,6 +313,11 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 			SELECT string_agg(fragment, ' & ')::tsquery
 			FROM clues WHERE ts_filter(s.search_vector, '{D}') @@ expanded
 		), ` + tsqParam + ")"
+	} else if cards && len(terms.clues) == 0 {
+		// Pasted passages skip spelling expansion. Still match each
+		// field independently after the full query has selected the song.
+		anyTerm = a.tsquery(buildTSQuery(terms.raw, " | "))
+		headline = anyTerm
 	}
 	excerpt := "ts_headline('public.app_simple', s.lyrics, " + headline + ", " + a.next(headlineOptions) + ")"
 	if cards {

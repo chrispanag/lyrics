@@ -78,6 +78,7 @@ const schemas = {
       matched_title: flag,
       matched_alt_title: text,
       matched_credits: array(text),
+      remaining_byline: text,
       genres: array(object({ id: uuid, name: text, slug: text }, ["id", "name", "slug"])),
       snippet: text,
     },

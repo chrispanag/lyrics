@@ -602,9 +602,11 @@ ordering, filters and pagination with a compact display payload. Each row has
 slug and name), plus a search snippet when available. The byline starts with
 the first recording's performers and includes each name once. Search cards
 can also return `matched_title` (boolean), `matched_alt_title` (text) and
-`matched_credits` (names from any recording or work credit). A card omits
-the excerpt when the query matches only metadata. Omit `view` to get the
-full summary with recordings, credits and popularity.
+`matched_credits` (names from any recording or work credit). When a matched
+name appears in the byline, `remaining_byline` contains the other names
+or an empty string if all matched. A card omits the excerpt when the query
+matches only metadata. Omit `view` to get the full summary with recordings,
+credits and popularity.
 
 A song is addressed by its **slug** — `/songs/to-tragoydi-tis-agapis` — and every
 path segment naming a song accepts either that or the UUID, which is what links

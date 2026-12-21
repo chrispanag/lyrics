@@ -29,6 +29,7 @@ type CardMatch struct {
 	MatchedTitle    bool     `json:"matched_title,omitempty"`
 	MatchedAltTitle *string  `json:"matched_alt_title,omitempty"`
 	MatchedCredits  []string `json:"matched_credits,omitempty"`
+	RemainingByline *string  `json:"remaining_byline,omitempty"`
 }
 
 // Only inspect names when a B-weighted word matched. The first recording
@@ -79,6 +80,21 @@ const cardNames = `
  SELECT n.song_id,p.name FROM names n JOIN people p ON p.id=n.person_id
  ORDER BY n.song_id, n.priority, n.position, p.name`
 
+// Remove matches before formatting since a name can contain the separator.
+// The caller reuses the names buffer for the next song.
+func (c *SongCard) setByline(names []string) {
+	c.Byline = strings.Join(names, " · ")
+	if len(c.MatchedCredits) == 0 {
+		return
+	}
+	rest := slices.DeleteFunc(names, func(name string) bool {
+		return slices.Contains(c.MatchedCredits, name)
+	})
+	if len(rest) != len(names) {
+		c.RemainingByline = new(strings.Join(rest, " · "))
+	}
+}
+
 // ListSongCards uses the same filter, ordering and total as ListSongs.
 func (s *Store) ListSongCards(ctx context.Context, f SongFilter) ([]SongCard, int, error) {
 	songs, total, err := s.listSongs(ctx, f, true)
@@ -105,7 +121,7 @@ func (s *Store) ListSongCards(ctx context.Context, f SongFilter) ([]SongCard, in
 		_, err := pgx.ForEachRow(rows, []any{uuidDest(&id), &name}, func() error {
 			if id != last {
 				if len(names) > 0 {
-					index[last].Byline = strings.Join(names, " · ")
+					index[last].setByline(names)
 				}
 				names = names[:0]
 				last = id
@@ -116,7 +132,7 @@ func (s *Store) ListSongCards(ctx context.Context, f SongFilter) ([]SongCard, in
 			return nil
 		})
 		if len(names) > 0 {
-			index[last].Byline = strings.Join(names, " · ")
+			index[last].setByline(names)
 		}
 		return err
 	})

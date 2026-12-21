@@ -340,6 +340,8 @@ describe("BrowsePage", () => {
     renderWithProviders(<BrowsePage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "new" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   // The "Add song" affordance must match what the server would actually allow.
@@ -617,6 +619,11 @@ describe("BrowsePage infinite scrolling", () => {
     act(() => intersectAll());
     expect(offsets).toEqual(["0", "20"]);
 
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "new" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "" } });
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Song 25")).toBeInTheDocument();

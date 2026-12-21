@@ -10,13 +10,7 @@ export function SongHeading({ song, compact = false }: { song: CatalogSong; comp
   const t = useCommon();
   const match = "byline" in song ? song : undefined;
   const names = match?.matched_credits;
-  const byline = songByline(song);
-  const rest = names?.length
-    ? byline
-        .split(" · ")
-        .filter((name) => !names.includes(name))
-        .join(" · ")
-    : byline;
+  const rest = match?.remaining_byline ?? songByline(song);
   const Title = compact ? "span" : "h2";
   const Line = compact ? "span" : "p";
   const secondary = compact

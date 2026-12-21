@@ -15,6 +15,10 @@ import (
 // Returns "" when no term is usable, which callers treat as "no full-text
 // component"; an empty quoted lexeme would be a syntax error in to_tsquery.
 func BuildTSQuery(raw string) string {
+	return buildTSQuery(raw, " & ")
+}
+
+func buildTSQuery(raw, join string) string {
 	fields := strings.FieldsFunc(raw, unicode.IsSpace)
 
 	terms := make([]string, 0, len(fields))
@@ -44,7 +48,7 @@ func BuildTSQuery(raw string) string {
 		terms = append(terms, term)
 	}
 
-	return strings.Join(terms, " & ")
+	return strings.Join(terms, join)
 }
 
 func prefixLexeme(field string) string { return "'" + escapeLexeme(field) + "':*" }

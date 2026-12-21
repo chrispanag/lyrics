@@ -301,7 +301,7 @@ export function BrowsePage() {
       </div>
 
       {/* A later page's failure is said where it happened, below the list. */}
-      {isError && !isFetchNextPageError && (
+      {!editing && isError && !isFetchNextPageError && (
         <ErrorMessage>
           {t.locale === "en" && error instanceof ApiError ? error.message : t.loadSongsFailed}
         </ErrorMessage>
@@ -354,7 +354,7 @@ export function BrowsePage() {
         ))}
       </div>
 
-      {isFetchingNextPage && (
+      {!editing && isFetchingNextPage && (
         <Skeletons
           count={2}
           className="h-14 w-full"
@@ -362,7 +362,7 @@ export function BrowsePage() {
         />
       )}
 
-      {isFetchNextPageError && (
+      {!editing && isFetchNextPageError && (
         // Not retried by scrolling: a failing API would be asked on every pixel.
         <div className="mt-4 space-y-3">
           <ErrorMessage>

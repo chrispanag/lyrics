@@ -1280,3 +1280,52 @@ func TestSearchCardShowsMatchingMetadata(t *testing.T) {
 		t.Fatalf("unexpected match details: %+v", c)
 	}
 }
+
+func TestSearchCardLongQueryAcrossFields(t *testing.T) {
+	st := testutil.NewStore(t)
+	const lyrics = "winter willow river bridge snow wind night dawn sun sky light cloud"
+	mustSongWithLyrics(t, st, "Lantern", lyrics)
+	mustSongWithLyrics(t, st, "Other", lyrics)
+	cards, total, err := st.ListSongCards(t.Context(), store.SongFilter{Query: "lantern " + lyrics})
+	if err != nil || len(cards) != 1 || total != 1 {
+		t.Fatalf("long query: %+v total=%d err=%v", cards, total, err)
+	}
+	c := cards[0]
+	if !c.MatchedTitle || c.Snippet == nil || !strings.Contains(*c.Snippet, store.SnippetStartSel) {
+		t.Fatalf("missing title or lyric match: %+v", c)
+	}
+}
+
+func TestSearchCardPreservesWholeCreditNames(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	names := []string{"Composer · Duo", "Original Duo"}
+	performers := make([]store.RecordingPerformer, 0, len(names))
+	for i, name := range names {
+		person, err := st.UpsertPerson(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		performers = append(performers, store.RecordingPerformer{PersonID: person.ID, Position: i})
+	}
+	_, err := st.CreateSong(ctx, store.SongInput{
+		Title: "River", Lyrics: "Winter", Language: "en",
+		Recordings: []store.RecordingInput{{IsFirst: true, Performers: performers}},
+	}, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string]string{"composer": "Original Duo", "duo": ""} {
+		cards, _, err := st.ListSongCards(ctx, store.SongFilter{Query: query})
+		if err != nil || len(cards) != 1 {
+			t.Fatalf("%s: %+v err=%v", query, cards, err)
+		}
+		c := cards[0]
+		if c.Byline != "Composer · Duo · Original Duo" || c.RemainingByline == nil {
+			t.Fatalf("%s: missing byline details: %+v", query, c)
+		}
+		if *c.RemainingByline != want {
+			t.Fatalf("%s: remaining byline %q, want %q", query, *c.RemainingByline, want)
+		}
+	}
+}

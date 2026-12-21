@@ -73,10 +73,11 @@ describe("SongSearch", () => {
           list([
             {
               ...makeSong(),
-              byline: "Original · Composer",
+              byline: "Original · Composer · Duo",
+              remaining_byline: "Original",
               matched_title: true,
               matched_alt_title: "Blue sea",
-              matched_credits: ["Composer", "Guest"],
+              matched_credits: ["Composer · Duo", "Guest"],
             },
           ]),
         ),
@@ -86,11 +87,11 @@ describe("SongSearch", () => {
     await userEvent.type(box(), "blue sea");
     const row = await screen.findByRole("option");
     expect(row).toHaveTextContent("Also known as Blue sea");
-    expect(row).toHaveTextContent("Composer · Guest · Original");
+    expect(row).toHaveTextContent(/Composer · Duo · Guest · Original$/);
     expect(Array.from(row.querySelectorAll("mark"), (el) => el.textContent)).toEqual([
       "Θάλασσα Πλατιά",
       "Blue sea",
-      "Composer · Guest",
+      "Composer · Duo · Guest",
     ]);
   });
 
