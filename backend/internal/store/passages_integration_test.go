@@ -197,6 +197,9 @@ func TestLyricPassageMixedClues(t *testing.T) {
 				cards[0].Snippet == nil || *cards[0].Snippet != *got[0].Snippet {
 				t.Fatalf("%q %s: got %v total=%d err=%v", query, order, cards, count, err)
 			}
+			if !cards[0].MatchedTitle || !slices.Equal(cards[0].MatchedCredits, []string{singer.Name}) {
+				t.Fatalf("%q %s: missing title or performer alongside passage: %+v", query, order, cards[0])
+			}
 		}
 	}
 }
@@ -218,6 +221,39 @@ func TestLyricPassageExcerpt(t *testing.T) {
 		}
 		if got := *cards[0].Snippet; got != tc.want {
 			t.Errorf("%q: got %q, want %q", tc.query, got, tc.want)
+		}
+	}
+}
+
+func TestLyricPassageTitleInAnotherVerse(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "A lantern", "winter by the river")
+	mustSongWithLyrics(t, st, "Z lantern", "winter river\n\nlantern")
+	f := store.SongFilter{Query: "lantern winter river", Limit: 1}
+	cards, total, err := st.ListSongCards(t.Context(), f)
+	if err != nil || total != 2 || len(cards) != 1 || cards[0].Title != "Z lantern" {
+		t.Fatalf("closer words should win despite a repeated title: %+v total=%d err=%v", cards, total, err)
+	}
+}
+
+func TestLyricDensityOverlappingPrefixes(t *testing.T) {
+	st := testutil.NewStore(t)
+	for _, tc := range []struct {
+		body string
+		want float64
+	}{
+		{"winner wind winter", 1},
+		{"winter wind winner", 1},
+		{"winter x wind", 0},
+		{"winner x wind winter", 0.5},
+		{"winner x x x wind winter winner", 1},
+	} {
+		var got float64
+		err := st.Pool().QueryRow(t.Context(), `
+			SELECT app_lyric_density(to_tsvector('simple', $1),
+				ARRAY['winter:*', 'wind:*', 'win:*']::tsquery[])`, tc.body).Scan(&got)
+		if err != nil || got != tc.want {
+			t.Errorf("%q: density %v err=%v, want %v", tc.body, got, err, tc.want)
 		}
 	}
 }

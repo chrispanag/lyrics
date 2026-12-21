@@ -20,7 +20,15 @@ CREATE FUNCTION app_lyric_density(words tsvector, terms tsquery[])
 RETURNS double precision LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 DECLARE
   n integer := cardinality(terms);
-  last_seen integer[] := array_fill(0, ARRAY[n]);
+  -- Each clue owns at most one position. Slot n+1 holds the incoming
+  -- word. Each bit in choices says which clue that word could cover.
+  assigned integer[] := array_fill(0, ARRAY[n]);
+  choices integer[] := array_fill(0, ARRAY[n+1]);
+  parent integer[];
+  queue integer[];
+  head integer;
+  src integer;
+  dest integer;
   hit record;
   first_pos integer;
   best integer;
@@ -36,19 +44,47 @@ BEGIN
     END LOOP;
   END IF;
 
-  -- At each right edge the oldest last-seen position is the latest
-  -- possible left edge. Clues are bounded to 12 by the query builder.
+  -- Keep the most recent independent positions as the right edge moves.
+  -- With overlapping prefixes (win, wind, winter), a word can fill only
+  -- one slot. Follow possible reassignments to fill an empty slot or
+  -- retire the oldest reachable word. At most 12 clues are expanded.
   FOR hit IN
-    SELECT t.i, p.pos
+    SELECT p.pos, bit_or(1 << (t.i::integer - 1)) AS mask
     FROM unnest(words) w
     JOIN unnest(terms) WITH ORDINALITY t(term, i)
       ON (quote_literal(w.lexeme) || ':1')::tsvector @@ t.term
     CROSS JOIN LATERAL unnest(w.positions) p(pos)
-    ORDER BY p.pos
+    GROUP BY p.pos ORDER BY p.pos
   LOOP
-    last_seen[hit.i] := hit.pos;
-    SELECT min(x) INTO first_pos FROM unnest(last_seen) x;
-    IF first_pos > 0 AND hit.pos - first_pos >= n - 1 THEN
+    choices[n+1] := hit.mask;
+    parent := array_fill(0, ARRAY[n]);
+    queue := ARRAY[n+1];
+    head := 1;
+    dest := NULL;
+    WHILE head <= cardinality(queue) LOOP
+      src := queue[head];
+      FOR i IN 1..n LOOP
+        IF parent[i] = 0 AND (choices[src] & (1 << (i-1))) <> 0 THEN
+          parent[i] := src;
+          queue := array_append(queue, i);
+          IF dest IS NULL OR assigned[i] < assigned[dest] THEN dest := i; END IF;
+        END IF;
+      END LOOP;
+      EXIT WHEN assigned[dest] = 0;
+      head := head + 1;
+    END LOOP;
+
+    -- Move words along the path, leaving the incoming word at its root.
+    WHILE parent[dest] <> n+1 LOOP
+      src := parent[dest];
+      assigned[dest] := assigned[src];
+      choices[dest] := choices[src];
+      dest := src;
+    END LOOP;
+    assigned[dest] := hit.pos;
+    choices[dest] := hit.mask;
+    SELECT min(x) INTO first_pos FROM unnest(assigned) x;
+    IF first_pos > 0 THEN
       best := least(best, hit.pos - first_pos);
       IF best = n - 1 THEN RETURN 1; END IF;
     END IF;
