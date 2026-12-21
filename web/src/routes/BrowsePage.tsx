@@ -281,7 +281,7 @@ export function BrowsePage() {
         </Tally>
         {hasRole(user?.role, "contributor") && (
           <ButtonLink href="/songs/new" prefetch={false} variant="secondary" size="sm">
-            <Plus aria-hidden className="size-4" />
+            <Plus aria-hidden className="turn-icon size-4" />
             {t.addSong}
           </ButtonLink>
         )}

@@ -46,7 +46,7 @@ export function SearchField({
     <div className={cn("relative", className)}>
       <Search
         aria-hidden
-        className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-subtle"
+        className="search-lens pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-subtle"
       />
       <input
         type="search"
@@ -64,7 +64,7 @@ export function SearchField({
           aria-label={t.clearSearch}
           className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-fg-subtle hover:bg-subtle"
         >
-          <X aria-hidden className="size-4" />
+          <X aria-hidden className="turn-icon size-4" />
         </button>
       )}
     </div>

@@ -56,7 +56,7 @@ export function ListsPage() {
         className="mb-6"
         actions={
           <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus aria-hidden className="size-4" />
+            <Plus aria-hidden className="turn-icon size-4" />
             {t.newList}
           </Button>
         }

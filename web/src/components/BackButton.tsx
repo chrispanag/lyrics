@@ -41,7 +41,7 @@ export function BackButton({
         className,
       )}
     >
-      <ArrowLeft aria-hidden className="size-4 shrink-0" />
+      <ArrowLeft aria-hidden className="browse-arrow size-4 shrink-0" />
       {children ?? t.back}
     </button>
   );
