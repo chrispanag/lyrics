@@ -488,9 +488,32 @@ clue across the catalog. Missing a rare word costs more than missing a common
 one, and repeating a chorus doesn't inflate the document count. Independent
 matches across titles, recording performers, writers and lyrics earn a bonus.
 A performer on any recording counts, even when another artist recorded the
-song first. The same clue can earn credit for just one field. When one word
-is missing, lyric clues close together still outrank the same clues scattered
-throughout the song, all else being equal.
+song first. The same clue can earn credit for just one field.
+
+#### Lyric lines, verses and choruses
+
+Migration 000021 builds `song_lyric_passages` for existing songs. A trigger
+refreshes just the affected song on insert or a change to its lyrics. Blank
+lines and section headings separate verses. Each line and each multi-line
+verse keeps its original text, one-based source line numbers and a search
+vector. A single line also serves as its own verse.
+
+The song index finds candidates first. When two or more clues match lyrics,
+the best passage determines proximity before pagination, even if a clue was
+wrong or another matched the artist. More clues together win. At equal
+coverage a line beats a verse, and closer words score higher in either order.
+Words in separate verses get no proximity bonus. A title word can also help
+locate the right line in the lyrics.
+
+Standalone headings such as `[Chorus]` and `Ρεφρέν:`, repeated multi-line
+verses and recurring lines of at least two words and eight normalized
+characters indicate a likely refrain. Detection ignores case, accents and
+punctuation. A chorus gets a small bonus once, regardless of how often it
+repeats. This is a text heuristic and can miss unmarked variations.
+
+The catalog and quick search highlight the best passage in the existing
+`snippet` field. Short passages keep their punctuation and line breaks.
+Longer ones use the usual bounded excerpts.
 
 Migration 000020 fills the vocabulary from existing songs. A trigger adds
 new spellings on edits, including changes to credits and performers.

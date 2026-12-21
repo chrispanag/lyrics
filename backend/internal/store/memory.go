@@ -154,9 +154,11 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 // The field bonuses can lift a strong partial over scattered lyric hits.
 // Weight the share of the query explained by metadata and penalize each
 // omission, with a larger penalty for missing a rare word.
-// The full query scores zero proximity on a partial hit. Measure the
-// surviving lyric words together, independent of the artist/title position.
-const clueScore = `(
+// Measure lyric proximity separately from the field assignment: a word
+// in the title may also be part of a remembered line. Normalize the best
+// passage by the number of surviving lyric clues to keep its score below 1.
+func clueScore(wholeSongProximity string) string {
+	return `(
 	SELECT CASE WHEN count(DISTINCT field) >= 2 THEN
 	          3 * bool_or(field = 'performer')::int +
 	          2 * bool_or(field = 'title')::int +
@@ -164,14 +166,14 @@ const clueScore = `(
 	              bool_or(field = 'lyric')::int +
 	              coalesce(sum(weight) FILTER (WHERE field IN ('title','performer','writer')), 0) / sum(weight)
 	        ELSE 0 END
-	        + CASE WHEN bool_or(field IS NULL) AND count(*) FILTER (WHERE field = 'lyric') >= 2 THEN
-	            ts_rank_cd(` + weightArray + `, ts_filter(s.search_vector, '{D}'),
-	              (string_agg(fragment, ' & ') FILTER (WHERE field = 'lyric'))::tsquery, 32)
-	          ELSE 0 END
+	        + CASE WHEN count(*) FILTER (WHERE in_lyrics) >= 2 THEN
+	            coalesce((SELECT strength FROM (` + bestPassage + `) best WHERE best.n >= 2), 0)
+	              / count(*) FILTER (WHERE in_lyrics)
+	          ELSE ` + wholeSongProximity + ` END
 	        - 0.5 * count(*) FILTER (WHERE field IS NULL)
 	        - 4.0 * coalesce(sum(weight) FILTER (WHERE field IS NULL), 0) / sum(weight)
 	FROM (
-	  SELECT weight, fragment, CASE
+	  SELECT weight, ts_filter(s.search_vector, '{D}') @@ c.expanded AS in_lyrics, CASE
 	    WHEN NOT (s.search_vector @@ c.expanded) THEN NULL
 	    WHEN ts_filter(s.search_vector, '{A}') @@ c.expanded THEN 'title'
 	    WHEN ts_filter(s.search_vector, '{B}') @@ c.expanded THEN
@@ -192,3 +194,4 @@ const clueScore = `(
 	  FROM clues c OFFSET 0
 	) evidence
 )`
+}

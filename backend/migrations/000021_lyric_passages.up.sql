@@ -1,0 +1,89 @@
+-- The song GIN index still selects candidates. Within one candidate, the
+-- primary key finds its lines and verses together. A one-line verse needs
+-- only one row. Source line numbers include blank lines and section labels.
+CREATE TABLE song_lyric_passages (
+  song_id uuid NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  verse_no integer NOT NULL,
+  first_line integer NOT NULL,
+  last_line integer NOT NULL,
+  is_chorus boolean NOT NULL,
+  body text NOT NULL,
+  words tsvector GENERATED ALWAYS AS (
+    to_tsvector('public.app_simple', public.app_norm(body))
+  ) STORED,
+  PRIMARY KEY (song_id, first_line, last_line)
+);
+
+-- Use the same parser for the initial catalog and all subsequent writes.
+-- Normalize only the repetition keys. Keep spelling, punctuation and
+-- indentation intact for snippets.
+CREATE FUNCTION app_lyric_passages(lyrics text)
+RETURNS TABLE (verse_no integer, first_line integer, last_line integer,
+               is_chorus boolean, body text)
+LANGUAGE sql IMMUTABLE STRICT AS $$
+  WITH lines AS (
+    SELECT pos::integer AS n, raw,
+           btrim(regexp_replace(replace(app_norm(raw), 'ς', 'σ'),
+                                '[^[:alnum:]]+', ' ', 'g')) AS key
+    FROM string_to_table(replace(replace(lyrics, E'\r\n', E'\n'), E'\r', E'\n'),
+                         E'\n') WITH ORDINALITY AS t(raw, pos)
+  ), labels AS (
+    SELECT *, key ~ '^(chorus|refrain|ρεφρεν)( x?[0-9]+)?$' AS chorus,
+           key ~ '^(verse|κουπλε|στροφη|bridge|γεφυρα|intro|outro|εισαγωγη|pre chorus)( [0-9]+)?$' AS section
+    FROM lines
+  ), blocks AS (
+    SELECT *, count(*) FILTER (WHERE key = '' OR chorus OR section)
+                  OVER (ORDER BY n) AS block
+    FROM labels
+  ), marked AS (
+    -- Permit a blank line after a heading. A new heading ends the old one.
+    SELECT *, lag(chorus, 1, false) OVER (ORDER BY n) AS follows_chorus
+    FROM blocks WHERE key <> ''
+  ), content AS (
+    SELECT n, raw, key, dense_rank() OVER (ORDER BY block)::integer AS v,
+           follows_chorus, lag(key) OVER (ORDER BY n) AS previous
+    FROM marked WHERE NOT chorus AND NOT section
+  ), verses AS (
+    SELECT v, min(n) AS first, max(n) AS last, bool_or(follows_chorus) AS labeled,
+           string_agg(raw, E'\n' ORDER BY n) AS text,
+           array_agg(key ORDER BY n) AS signature
+    FROM content GROUP BY v
+  ), sections AS (
+    SELECT *, labeled OR (first <> last AND count(*) OVER (PARTITION BY signature) > 1)
+              AS refrain
+    FROM verses
+  ), repeated AS (
+    -- A refrain may also be embedded in otherwise different verses. Ignore
+    -- one-word interjections and consecutive copies within a single run.
+    SELECT key FROM content
+    WHERE key LIKE '% %' AND length(key) >= 8
+    GROUP BY key
+    HAVING min(v) <> max(v) OR count(*) FILTER (WHERE previous IS DISTINCT FROM key) > 1
+  )
+  SELECT c.v, c.n, c.n, s.refrain OR r.key IS NOT NULL, c.raw
+  FROM content c JOIN sections s USING (v) LEFT JOIN repeated r USING (key)
+  UNION ALL
+  SELECT v, first, last, refrain, text FROM sections WHERE first <> last;
+$$;
+
+CREATE FUNCTION refresh_lyric_passages() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.lyrics IS NOT DISTINCT FROM OLD.lyrics THEN
+      RETURN NULL;
+    END IF;
+    DELETE FROM song_lyric_passages WHERE song_id = NEW.id;
+  END IF;
+  INSERT INTO song_lyric_passages (song_id, verse_no, first_line, last_line, is_chorus, body)
+  SELECT NEW.id, p.* FROM app_lyric_passages(NEW.lyrics) p;
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER songs_lyric_passages AFTER INSERT OR UPDATE OF lyrics ON songs
+  FOR EACH ROW EXECUTE FUNCTION refresh_lyric_passages();
+
+INSERT INTO song_lyric_passages (song_id, verse_no, first_line, last_line, is_chorus, body)
+SELECT s.id, p.* FROM songs s CROSS JOIN LATERAL app_lyric_passages(s.lyrics) p;
+ANALYZE song_lyric_passages;

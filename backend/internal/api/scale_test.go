@@ -149,7 +149,20 @@ func reportLatencies(t *testing.T, name string, samples []time.Duration) {
 // workload. The synthetic artist typo matches nearly every credit, so scope
 // it to a single genre to measure a realistic number of ranked results.
 func TestGreekSearchScale(t *testing.T) {
-	measureGreekSearch(t, scaleStore(t))
+	st := scaleStore(t)
+	// Give the selective group multiple verses and a repeated chorus so
+	// ranking has to choose among real passages for every matching song.
+	if _, err := st.Pool().Exec(t.Context(), `
+		UPDATE songs SET lyrics = lyrics || E'\n\n' ||
+		  repeat(E'Στους δρόμους του χειμώνα\nΔίπλα στη φωτιά\nΟ ήλιος θα φανεί\n\n' ||
+		         E'Γύρνα πάλι κοντά μου\nΜε τα κύματα στον άνεμο\nΦέρε μου την αυγή\n\n', 3)
+		WHERE search_vector @@ to_tsquery('public.app_simple', 'θαλασσα')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Pool().Exec(t.Context(), "VACUUM (ANALYZE) songs, song_lyric_passages"); err != nil {
+		t.Fatal(err)
+	}
+	measureGreekSearch(t, st)
 }
 
 func measureGreekSearch(t *testing.T, st *store.Store) {
@@ -165,6 +178,7 @@ func measureGreekSearch(t *testing.T, st *store.Store) {
 		{"newest", "q=θαλασσα&sort=newest"},
 		{"typo", "q=Μουσκός&genre_slug=genre-12"},
 		{"memory", "q=μουσικος+θαλασσα+ξεχασμενη"},
+		{"passage", "q=κυματα+ανεμο+ξεχασμενη"},
 	} {
 		path := "/api/v1/songs?view=card&limit=20&" + tc.query
 		samples := make([]time.Duration, 30)

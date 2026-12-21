@@ -252,8 +252,8 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	return songs, total, nil
 }
 
-// Rank complete and partial matches together before pagination. Generate
-// snippets only for the page and highlight all matching query words.
+// Rank complete and partial matches together before pagination. Highlight
+// the strongest lyric passage only for songs on the requested page.
 func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]Song, int, error) {
 	terms, err := s.songQuery(ctx, f.Query)
 	if err != nil || terms.match == "" {
@@ -301,15 +301,6 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		}
 	}
 
-	// A partial match cannot satisfy the full AND expression. Restrict the
-	// headline to the remembered words actually found in the lyrics.
-	headline := tsqParam
-	if len(terms.clues) >= 2 {
-		headline = `coalesce((
-			SELECT string_agg(fragment, ' & ')::tsquery
-			FROM clues WHERE ts_filter(s.search_vector, '{D}') @@ expanded
-		), ` + tsqParam + ")"
-	}
 	query := fmt.Sprintf(`
 		WITH %s scored AS %s (
 			SELECT s.id, s.normalized_title AS sort_title, s.created_at%s
@@ -323,14 +314,13 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 			ORDER BY %s
 			LIMIT %s OFFSET %s
 		)
-		SELECT %s, h.total, %s,
-		       ts_headline('public.app_simple', s.lyrics, %s, %s)
+		SELECT %s, h.total, %s, %s
 		FROM hits h
 		JOIN songs s ON s.id = h.id
 		ORDER BY %s`,
 		cte, materialize, extra, join, where, searchOrderClause(f.Sort, ""),
 		a.next(f.Limit), a.next(f.Offset), listingColumns(cards), pageScore,
-		headline, a.next(headlineOptions), searchOrderClause(f.Sort, "h."))
+		terms.headline(a, tsqParam), searchOrderClause(f.Sort, "h."))
 
 	var total int
 	songs, err := s.collectSongs(ctx, query, a.values, songPage{cards: cards, size: f.Limit, searchTotal: &total})
