@@ -593,20 +593,10 @@
   }
 }
 
-/* Keep quick navigations invisible, including with reduced motion. */
-.navigation-progress {
-  animation: reveal-progress 100ms 150ms backwards;
-
-  @media (prefers-reduced-motion: no-preference) {
-    > div {
-      animation: slide-progress 1.3s ease-in-out infinite;
-    }
-  }
-}
-
-@keyframes reveal-progress {
-  from {
-    opacity: 0;
+/* Start with the bar already in view, even if the browser suspends motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .navigation-progress > div {
+    animation: slide-progress 1.3s ease-in-out -360ms infinite;
   }
 }
 
