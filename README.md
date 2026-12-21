@@ -461,9 +461,12 @@ Song search expands each word separately. For example, `tsitsanis kiriaki`
 can match a composer and a title, and `secret cord` can highlight “secret
 chord” in the original lyrics. A Latin word of four or more letters also gets
 a Greek keyboard reading (`ualassa` → `θαλασσα`). Exact titles and alternate
-titles lead the ranking. Title prefixes, other title matches, and credits
-get priority over repeated words in the lyrics. Spelling and proximity
-break ties within those groups.
+titles lead the ranking. In relevance order an exact main title takes
+priority over the combined score, including bonuses for hits across fields.
+Search accepts both Greek sigma endings in the query and highlights the
+original spelling, including in longer pasted verses. Title prefixes, other
+title matches and credits get priority over repeated words in the lyrics.
+Spelling and proximity break ties within those groups.
 
 Queries of up to 12 words get spelling alternatives. A one-word typo only
 matches titles and credits. Longer pasted passages use the original full-text
@@ -597,8 +600,11 @@ For catalog rows and quick search, `GET /songs?view=card` returns the same
 ordering, filters and pagination with a compact display payload. Each row has
 `id`, `slug`, `title`, `language`, `release_year`, `byline` and `genres` (id,
 slug and name), plus a search snippet when available. The byline starts with
-the first recording's performers and includes each name once. Omit `view`
-to get the full summary with recordings, credits and popularity.
+the first recording's performers and includes each name once. Search cards
+can also return `matched_title` (boolean), `matched_alt_title` (text) and
+`matched_credits` (names from any recording or work credit). A card omits
+the excerpt when the query matches only metadata. Omit `view` to get the
+full summary with recordings, credits and popularity.
 
 A song is addressed by its **slug** — `/songs/to-tragoydi-tis-agapis` — and every
 path segment naming a song accepts either that or the UUID, which is what links

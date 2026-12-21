@@ -15,10 +15,10 @@ import { litFill } from "./cardStyles";
 import { SearchField } from "./SearchField";
 import { SearchHeader } from "./SearchHeader";
 import { Snippet } from "./Snippet";
+import { SongHeading } from "./SongHeading";
 import { keys, useSongs } from "@/api/hooks";
 import { browseHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
-import { songByline } from "@/lib/credits";
 import { songHref, songMatchesRef, songRefFromPath } from "@/lib/listContext";
 import type { CatalogSong } from "@/lib/types";
 import { useSongSearchTerm } from "@/lib/useSongSearchTerm";
@@ -340,7 +340,6 @@ const SongOption = memo(function SongOption({
   song: CatalogSong;
   active: boolean;
 }) {
-  const credits = songByline(song);
   const { prefetch } = useRouter();
   const warm = useCallback(() => {
     if (!replace) prefetch(href);
@@ -365,10 +364,7 @@ const SongOption = memo(function SongOption({
       replace={replace}
       className={cn("block px-4 py-2.5 transition-colors", litFill(active))}
     >
-      <span className="block truncate font-medium">{song.title}</span>
-      {/* fg-tertiary rather than fg-muted for the secondary lines: on the
-          highlighted row's fill, fg-muted is under 4.5:1. */}
-      {credits && <span className="block truncate text-xs text-fg-tertiary">{credits}</span>}
+      <SongHeading song={song} compact />
       {/* One line, without `whitespace-pre-line`, so a verse break stays a row. */}
       {song.snippet && (
         <Snippet text={song.snippet} className="mt-0.5 line-clamp-1 text-xs text-fg-tertiary" />

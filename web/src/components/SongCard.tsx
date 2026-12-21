@@ -3,8 +3,8 @@ import { memo, useCallback } from "react";
 import { litFill, songRowInset } from "./cardStyles";
 import { GenreTag } from "./GenreTag";
 import { Snippet } from "./Snippet";
+import { SongHeading } from "./SongHeading";
 import { cn } from "@/lib/cn";
-import { songByline } from "@/lib/credits";
 import { songHref, songMatchesRef, songRefFromPath } from "@/lib/listContext";
 import { Link, usePathname, useRouter } from "@/lib/navigation";
 import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
@@ -31,7 +31,6 @@ export const SongCard = memo(function SongCard({
   /** Catalog filters to keep on the song's address, as a query string. */
   search?: string;
 }) {
-  const credits = songByline(song);
   const open = songRefFromPath(usePathname());
   const current = open !== null && songMatchesRef(song, open);
 
@@ -57,12 +56,7 @@ export const SongCard = memo(function SongCard({
       )}
     >
       <div className="min-w-0 flex-1">
-        {/* h2: both pages that list songs (the catalog and a list) put them
-            directly under the page's h1, and an h3 there skips a level. */}
-        <h2 className="truncate font-semibold text-fg">{song.title}</h2>
-        {/* fg-tertiary rather than fg-muted: under the pointer and on the open
-            song the row is a fill, where fg-muted is under 4.5:1. */}
-        {credits && <p className="truncate text-sm text-fg-tertiary">{credits}</p>}
+        <SongHeading song={song} />
 
         {song.snippet && (
           <Snippet

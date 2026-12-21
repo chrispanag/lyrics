@@ -180,6 +180,8 @@ type Song struct {
 	CreatedAt      time.Time   `json:"created_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
 
+	cardMatch CardMatch
+
 	// Snippet is a highlighted lyrics excerpt, present only on search results.
 	Snippet *string `json:"snippet,omitempty"`
 	// Score is the blended relevance score, present only on search results.

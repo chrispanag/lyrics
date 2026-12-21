@@ -1227,3 +1227,56 @@ func TestFuzzySearchFollowsEdits(t *testing.T) {
 	}
 	check("Θεοδορακης", 1)
 }
+
+func TestSearchFinalSigmaAndTitlePriority(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	mustSong(t, st, "Φως")
+	mustSongWithLyrics(t, st, "Άλλο", "φως φως φως φως φως")
+	mustSong(t, st, "Φωσφόρος")
+	for _, q := range []string{"ΦΩΣ", "φωσ"} {
+		cards, total, err := st.ListSongCards(ctx, store.SongFilter{Query: q, Limit: 1})
+		if err != nil || total != 3 || len(cards) != 1 || cards[0].Title != "Φως" || !cards[0].MatchedTitle || cards[0].Snippet != nil {
+			t.Fatalf("%s first page: %+v total=%d err=%v", q, cards, total, err)
+		}
+		cards, _, err = st.ListSongCards(ctx, store.SongFilter{Query: q, Limit: 1, Offset: 1})
+		if err != nil || len(cards) != 1 || cards[0].Title != "Φωσφόρος" {
+			t.Fatalf("%s prefix: %+v err=%v", q, cards, err)
+		}
+		cards, _, err = st.ListSongCards(ctx, store.SongFilter{Query: q, Sort: store.SortNewest})
+		if err != nil || len(cards) != 3 || cards[0].Title != "Φωσφόρος" || cards[1].Snippet == nil || !strings.Contains(*cards[1].Snippet, "⟦φως⟧") {
+			t.Fatalf("%s newest: %+v err=%v", q, cards, err)
+		}
+	}
+	// A pasted passage bypasses the spelling dictionary entirely.
+	passage := strings.Repeat("φως ", 13)
+	mustSongWithLyrics(t, st, "Στίχοι", passage)
+	got, _, err := st.ListSongs(ctx, store.SongFilter{Query: strings.ToUpper(passage) + "ΦΩΣ!"})
+	if err != nil || !slices.Contains(titles(got), "Στίχοι") {
+		t.Fatalf("pasted passage: %v err=%v", titles(got), err)
+	}
+}
+
+func TestSearchCardShowsMatchingMetadata(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	artist, err := st.UpsertPerson(ctx, "Βασίλης Τσιτσάνης")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.CreateSong(ctx, store.SongInput{
+		Title: "Κυριακή", AltTitle: ptr("Σύννεφα"), Lyrics: "Άλλες λέξεις", Language: "el",
+		Recordings: []store.RecordingInput{{IsFirst: true}, {Performers: []store.RecordingPerformer{{PersonID: artist.ID}}}},
+	}, uuid.Nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards, _, err := st.ListSongCards(ctx, store.SongFilter{Query: "tsitsanis συννεφα"})
+	if err != nil || len(cards) != 1 {
+		t.Fatalf("search: %+v err=%v", cards, err)
+	}
+	c := cards[0]
+	if c.MatchedTitle || c.MatchedAltTitle == nil || *c.MatchedAltTitle != "Σύννεφα" || !slices.Equal(c.MatchedCredits, []string{artist.Name}) || c.Snippet != nil || c.Byline != "" {
+		t.Fatalf("unexpected match details: %+v", c)
+	}
+}

@@ -1,5 +1,5 @@
 import { useCommon } from "@/i18n/common";
-import type { InputHTMLAttributes } from "react";
+import { useRef, type InputHTMLAttributes } from "react";
 import { Search, X } from "lucide-react";
 
 import { fieldChrome } from "@/components/fieldStyles";
@@ -21,7 +21,7 @@ import { cn } from "@/lib/cn";
 const fieldClasses = cn(
   fieldChrome,
   // Drops the browser's own clear cross; see styles/index.css.
-  "search-own-clear h-12 w-full rounded-card pl-10 pr-10 text-base",
+  "search-own-clear h-12 w-full rounded-card pl-10 pr-12 text-base",
 );
 
 /**
@@ -41,6 +41,7 @@ export function SearchField({
   onChange: (value: string) => void;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
   const t = useCommon();
+  const input = useRef<HTMLInputElement>(null);
 
   return (
     <div className={cn("relative", className)}>
@@ -49,6 +50,7 @@ export function SearchField({
         className="search-lens pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-fg-subtle"
       />
       <input
+        ref={input}
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -63,9 +65,12 @@ export function SearchField({
         disabled={!value}
         aria-hidden={!value}
         type="button"
-        onClick={() => onChange("")}
+        onClick={() => {
+          input.current?.focus();
+          onChange("");
+        }}
         aria-label={t.clearSearch}
-        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-fg-subtle hover:bg-subtle disabled:invisible"
+        className="absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-fg-subtle hover:bg-subtle disabled:invisible"
       >
         <X aria-hidden className="turn-icon size-4" />
       </button>

@@ -47,11 +47,18 @@ function applyQuery(params: URLSearchParams, query: string) {
 }
 
 // Keep individual keystrokes local to the field, even on a long catalog.
-function CatalogSearch({ query }: { query: string }) {
+function CatalogSearch({
+  query,
+  onEditing,
+}: {
+  query: string;
+  onEditing: (editing: boolean) => void;
+}) {
   const params = useSearchParams();
   const setParams = useSetSearchParams();
   const address = useNavigationKey();
-  const [draft, setDraft] = useState(query);
+  const [input, setInput] = useState(query);
+  const draft = input.trim();
 
   // replaceState moves the URL immediately, but Next renders it in a
   // transition. The field may already be several letters ahead by then.
@@ -60,8 +67,13 @@ function CatalogSearch({ query }: { query: string }) {
   const [sync, setSync] = useState({ address, submitted: query });
   if (address !== sync.address) {
     setSync({ address, submitted: query });
-    if (query !== sync.submitted) setDraft(query);
+    if (query !== sync.submitted) setInput(query);
   }
+
+  // Tell the list only when typing starts or settles. Until the URL
+  // catches up, keep the old rows in place but out of the tab order.
+  const editing = draft !== query;
+  useEffect(() => onEditing(editing), [editing, onEditing]);
 
   const pending = new URLSearchParams(params.toString());
   applyQuery(pending, draft);
@@ -76,7 +88,7 @@ function CatalogSearch({ query }: { query: string }) {
     setSync({ address, submitted: draft });
   }, [debounced, draft, query, address, sync.submitted, setParams]);
 
-  return <SearchField value={draft} onChange={setDraft} {...{ [CATALOG_SEARCH_ATTRIBUTE]: "" }} />;
+  return <SearchField value={input} onChange={setInput} {...{ [CATALOG_SEARCH_ATTRIBUTE]: "" }} />;
 }
 
 /** Each 18-unit track has a four-unit gap beside its handle. Drawing the
@@ -121,6 +133,7 @@ export function BrowsePage() {
   const params = useSearchParams();
   const setParams = useSetSearchParams();
   const user = useContext(UserContext);
+  const [editing, setEditing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Derived as the server route derives it (`app/(shell)/(reader)/catalogPage.tsx`), so the
@@ -168,6 +181,10 @@ export function BrowsePage() {
   // The button and its badge count the same keys the clears lift.
   const filterCount = FILTER_KEYS.filter((key) => filters[key]).length;
   const hasFilters = filterCount > 0;
+  const sortLabel =
+    query &&
+    activeSort !== "relevance" &&
+    { title: t.alphabetic, popularity: t.popular, newest: t.newest, oldest: t.oldest }[activeSort];
   const total = data?.total ?? 0;
   const songs = data?.songs ?? [];
 
@@ -179,7 +196,8 @@ export function BrowsePage() {
   // A person's or a genre's page is a place of its own, linked to and indexed,
   // so its name is shown; a search is named by its box, the catalog by nothing.
   const landing = view.subject === "person" || view.subject === "genre" ? named : undefined;
-  const empty = !isPending && data !== undefined && songs.length === 0;
+  const searching = editing || isPending;
+  const empty = !searching && data !== undefined && songs.length === 0;
   // The filters each card's link keeps, so the list beside the song is this one.
   const cardSearch = catalogQuery(params);
   // Only link through the default ordering of unfiltered or single-subject
@@ -220,8 +238,9 @@ export function BrowsePage() {
             </Button>
           }
           below={
-            hasFilters && (
+            (hasFilters || sortLabel) && (
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                {sortLabel && <Chip onRemove={() => setParam("sort", null)}>{sortLabel}</Chip>}
                 {personId && (
                   <Chip onRemove={() => setParam("person", null)}>
                     {activePerson?.name ?? t.artist}
@@ -246,7 +265,7 @@ export function BrowsePage() {
           }
         >
           {/* Marked for the phone's Search button, which comes here. */}
-          <CatalogSearch query={query} />
+          <CatalogSearch query={query} onEditing={setEditing} />
         </SearchHeader>
       }
     >
@@ -271,7 +290,7 @@ export function BrowsePage() {
         {/* Still announced when empty, but not drawn above the empty state,
             which says the same. */}
         <Tally className={empty ? "sr-only" : ""}>
-          {isPending ? t.searching : t.songCount(total)}
+          {searching ? t.searching : t.songCount(total)}
         </Tally>
         {hasRole(user?.role, "contributor") && (
           <ButtonLink href="/songs/new" prefetch={false} variant="secondary" size="sm">
@@ -314,7 +333,7 @@ export function BrowsePage() {
         />
       )}
 
-      {pageBase && view.page > 1 && (
+      {!editing && pageBase && view.page > 1 && (
         <a
           href={catalogPageHref(pageBase, view.page - 1)}
           rel="prev"
@@ -325,8 +344,10 @@ export function BrowsePage() {
       )}
 
       <div
+        inert={editing}
+        aria-busy={searching}
         data-public-ready={data ? "" : undefined}
-        className={cn("catalog-rows", songStackBleed, songStack)}
+        className={cn("catalog-rows", songStackBleed, songStack, editing && "opacity-60")}
       >
         {songs.map((song) => (
           <SongCard key={song.id} song={song} search={cardSearch} />
@@ -360,11 +381,11 @@ export function BrowsePage() {
 
       {/* Not while a refetch runs either: `fetchNextPage` would cancel it and
             append to the stale pages it was replacing. */}
-      {hasNextPage && !isFetching && !isFetchNextPageError && (
+      {!editing && hasNextPage && !isFetching && !isFetchNextPageError && (
         <InfiniteScrollTrigger onLoadMore={() => fetchNextPage()} />
       )}
 
-      {pageBase && data && hasNextPage && (
+      {!editing && pageBase && data && hasNextPage && (
         <a
           href={catalogPageHref(pageBase, view.page + data.pageCount)}
           rel="next"

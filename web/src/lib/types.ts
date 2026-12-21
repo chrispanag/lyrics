@@ -148,6 +148,9 @@ export type CatalogSong = Song | SongPreview;
 export interface SongPreview
   extends Pick<Song, "id" | "slug" | "title" | "language" | "release_year" | "snippet"> {
   byline: string;
+  matched_title?: boolean;
+  matched_alt_title?: string;
+  matched_credits?: string[];
   genres: Pick<Genre, "id" | "slug" | "name">[];
 }
 

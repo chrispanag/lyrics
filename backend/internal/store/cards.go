@@ -12,6 +12,7 @@ import (
 
 // SongCard carries just what the catalog and quick search render.
 type SongCard struct {
+	CardMatch
 	ID          uuid.UUID   `json:"id"`
 	Title       string      `json:"title"`
 	Slug        string      `json:"slug"`
@@ -21,6 +22,31 @@ type SongCard struct {
 	Byline      string      `json:"byline"`
 	Genres      []CardGenre `json:"genres"`
 }
+
+// CardMatch identifies matching metadata without changing the canonical
+// title or the first recording's byline. Only search cards populate it.
+type CardMatch struct {
+	MatchedTitle    bool     `json:"matched_title,omitempty"`
+	MatchedAltTitle *string  `json:"matched_alt_title,omitempty"`
+	MatchedCredits  []string `json:"matched_credits,omitempty"`
+}
+
+// Only inspect names when a B-weighted word matched. The first recording
+// can omit the performer the reader searched for.
+const cardMatchesSQL = `
+    ts_filter(s.search_vector, '{A}') @@ %[1]s,
+    CASE WHEN setweight(to_tsvector('public.app_simple', app_norm(s.alt_title)), 'B') @@ %[1]s
+         THEN s.alt_title END,
+    CASE WHEN ts_filter(s.search_vector, '{B}') @@ %[1]s THEN ARRAY(
+        SELECT p.name FROM (
+            SELECT person_id FROM song_credits WHERE song_id = s.id
+            UNION
+            SELECT rc.person_id FROM recordings r
+            JOIN recording_credits rc ON rc.recording_id = r.id WHERE r.song_id = s.id
+        ) credits JOIN people p ON p.id = credits.person_id
+        WHERE setweight(to_tsvector('public.app_simple', p.normalized_name), 'B') @@ %[1]s
+        ORDER BY p.name
+    ) END`
 
 // CardGenre omits the description and timestamps from a genre tag.
 type CardGenre struct {
@@ -64,7 +90,8 @@ func (s *Store) ListSongCards(ctx context.Context, f SongFilter) ([]SongCard, in
 	ids := make([][16]byte, len(songs))
 	for i, song := range songs {
 		cards[i] = SongCard{
-			ID: song.ID, Title: song.Title, Slug: song.Slug, Language: song.Language,
+			CardMatch: song.cardMatch,
+			ID:        song.ID, Title: song.Title, Slug: song.Slug, Language: song.Language,
 			ReleaseYear: song.ReleaseYear, Snippet: song.Snippet, Genres: []CardGenre{},
 		}
 		index[song.ID] = &cards[i]

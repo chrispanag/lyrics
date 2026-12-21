@@ -55,7 +55,8 @@ export const commonEl: CommonMessages = {
 
   explore: "Εξερευνήστε τον κατάλογο",
 
-  searchPlaceholder: "Αναζήτηση τραγουδιών και στίχων",
+  searchPlaceholder: "Τίτλος, καλλιτέχνης ή στίχοι",
+  alsoKnownAs: "Εναλλακτικός τίτλος",
   searchSongs: "Αναζήτηση τραγουδιών",
   clearSearch: "Εκκαθάριση αναζήτησης",
 
