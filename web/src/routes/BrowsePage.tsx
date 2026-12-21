@@ -3,7 +3,7 @@
 import type { CommonMessages } from "@/i18n/common.en";
 import { useCommon } from "@/i18n/common";
 import { lazy, Suspense, useContext, useEffect, useState } from "react";
-import { Plus, SixteenthNotes, SlidersHorizontal } from "lucide-react";
+import { Plus, SixteenthNotes } from "lucide-react";
 
 import { ApiError } from "@/api/client";
 import { keys, useGenreDescription, useGenres, usePerson, useSongPages } from "@/api/hooks";
@@ -79,6 +79,40 @@ function CatalogSearch({ query }: { query: string }) {
   }, [debounced, draft, query, address, sync.submitted, setParams]);
 
   return <SearchField value={draft} onChange={setDraft} {...{ [CATALOG_SEARCH_ATTRIBUTE]: "" }} />;
+}
+
+/** Each 18-unit track has a four-unit gap beside its handle. Drawing the
+ * middle track backwards makes its gap travel in the opposite direction. */
+function FilterIcon() {
+  return (
+    <svg
+      aria-hidden
+      className="size-5 [&_path]:transition-[translate,stroke-dashoffset] [&_path]:duration-180 [&_path]:ease-out"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      <g strokeDasharray="18 4">
+        <path
+          d="M3 5H21"
+          strokeDashoffset="11"
+          className="motion-safe:group-hover/filters:[stroke-dashoffset:15]"
+        />
+        <path
+          d="M21 12H3 M3 19H21"
+          strokeDashoffset="9"
+          className="motion-safe:group-hover/filters:[stroke-dashoffset:13]"
+        />
+      </g>
+      <path
+        d="M14 3v4 M16 17v4"
+        className="translate-0 motion-safe:group-hover/filters:-translate-x-[4px]"
+      />
+      <path d="M8 10v4" className="translate-0 motion-safe:group-hover/filters:translate-x-[4px]" />
+    </svg>
+  );
 }
 
 /** What an empty result suggests, by what narrowed it. */
@@ -180,9 +214,9 @@ export function BrowsePage() {
               // A bare number, not "(1", so the label holds the badge's visible
               // text as a word, which voice control matches on.
               aria-label={hasFilters ? t.activeFilters(filterCount) : t.filters}
-              className="relative"
+              className="group/filters relative"
             >
-              <SlidersHorizontal aria-hidden className="size-5" />
+              <FilterIcon />
               {hasFilters && (
                 <span
                   aria-hidden
