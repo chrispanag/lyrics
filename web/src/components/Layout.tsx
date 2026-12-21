@@ -20,6 +20,7 @@ import { BrandMark } from "@/components/Wordmark";
 import { cn } from "@/lib/cn";
 import { Link, NavLink, usePathname, useSearchParams } from "@/lib/navigation";
 import { revealChrome } from "@/lib/scrollChrome";
+import { animateTap, pressIcon } from "@/lib/animateTap";
 import { SITE_NAME } from "@/lib/site";
 
 /**
@@ -58,7 +59,13 @@ export function Layout({ children }: { children?: ReactNode }) {
   }, [pathname]);
 
   return (
-    <div className="min-h-dvh md:flex">
+    <div
+      className="min-h-dvh md:flex"
+      onPointerDownCapture={pressIcon}
+      onPointerUpCapture={pressIcon}
+      onPointerCancelCapture={pressIcon}
+      onClickCapture={animateTap}
+    >
       <NavRail />
 
       {/* `app` is the content column. The list and the lyrics become two

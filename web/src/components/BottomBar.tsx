@@ -133,7 +133,7 @@ export function BottomBar() {
               <BarTab key={item.to} item={item} user={user} active={item === current} />
             ))}
             <button type="button" onClick={search} className={cn(tabChrome, idleTab)}>
-              <Search aria-hidden className="size-5" />
+              <Search aria-hidden className="tab-icon size-5" />
               {t.search}
             </button>
           </div>
@@ -228,13 +228,10 @@ function usePillScale() {
   return { barRef, navRef, faceRef };
 }
 
-/**
- * A tab that is not lit, and Search: muted, shaded on a hover, and on a press
- * shaded and giving a little, so a tap answers before the next screen does;
- * hover alone never fires on a touch. Not the lit tab, which a press leads
- * nowhere and whose shading, `LitTabMark`, would stay full size around it.
- */
-const idleTab = "text-fg-tertiary hover:bg-subtle active:bg-subtle motion-safe:active:scale-95";
+// A mouse press scales the idle tab. On touch, only the icon moves so
+// the label and the active tab's LitTabMark stay put.
+const idleTab =
+  "text-fg-tertiary hover:bg-subtle active:bg-subtle motion-safe:pointer-fine:active:scale-95";
 
 /**
  * A tab's box: a column of icon and label, a thumb's width. Every tab is
@@ -301,9 +298,9 @@ function BarTab({ item, user, active }: { item: NavItem; user: User | null; acti
       }
     >
       {item.identityCard && user ? (
-        <Avatar user={user} size="xs" />
+        <Avatar user={user} size="xs" className="tab-icon" />
       ) : (
-        <Icon aria-hidden className="size-5" />
+        <Icon aria-hidden className="tab-icon size-5" />
       )}
       <span className="max-w-full truncate">{t[item.label]}</span>
     </NavLink>

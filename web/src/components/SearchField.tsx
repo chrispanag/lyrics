@@ -57,16 +57,18 @@ export function SearchField({
         className={fieldClasses}
         {...rest}
       />
-      {value && (
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          aria-label={t.clearSearch}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-fg-subtle hover:bg-subtle"
-        >
-          <X aria-hidden className="turn-icon size-4" />
-        </button>
-      )}
+      {/* Keep the icon mounted through the tap fade. Clearing disables the
+          button immediately, including for keyboard and assistive tech. */}
+      <button
+        disabled={!value}
+        aria-hidden={!value}
+        type="button"
+        onClick={() => onChange("")}
+        aria-label={t.clearSearch}
+        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-2 text-fg-subtle hover:bg-subtle disabled:invisible"
+      >
+        <X aria-hidden className="turn-icon size-4" />
+      </button>
     </div>
   );
 }
