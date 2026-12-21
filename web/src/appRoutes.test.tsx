@@ -21,7 +21,7 @@ function splitPanes(): void {
   vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
     const style = real(element, pseudo);
     if (element.classList.contains("reader-frame")) {
-      Object.defineProperty(style, "overflowY", { value: "hidden" });
+      Object.defineProperty(style, "display", { value: "flex" });
     }
     return style;
   });
