@@ -112,8 +112,11 @@ const (
 
 // headlineOptions configures ts_headline. Two short fragments read better on a
 // phone than one long one.
-const headlineOptions = "StartSel=" + SnippetStartSel + ",StopSel=" + SnippetStopSel +
-	",MaxFragments=2,MinWords=4,MaxWords=16,FragmentDelimiter= … "
+const (
+	headlineSelectors = "StartSel=" + SnippetStartSel + ",StopSel=" + SnippetStopSel
+	headlineOptions   = headlineSelectors + ",MaxFragments=2,MinWords=4,MaxWords=16,FragmentDelimiter= … "
+	passageOptions    = headlineSelectors + ",HighlightAll=true"
+)
 
 // An uncorrelated subquery keeps PostgreSQL from reparsing the expanded
 // search once per row when pgx switches to a generic plan.
@@ -143,12 +146,12 @@ func (q songQuery) score(a *args, expanded string) string {
 		  WHEN s.search_vector @@ %[4]s THEN 3
 		  WHEN s.search_vector @@ %[5]s THEN 2
 		  ELSE 0
-		END +
-		ts_rank_cd(%[6]s, s.search_vector, %[2]s, 32)
+		END
 	)`, "(SELECT app_norm("+raw+"))", expanded, "(SELECT app_search_sound("+raw+"))",
-		a.tsquery(q.literal), a.tsquery(q.equivalent), weightArray)
+		a.tsquery(q.literal), a.tsquery(q.equivalent))
+	proximity := "ts_rank_cd(" + weightArray + ", s.search_vector, " + expanded + ", 32)"
 	if len(q.clues) < 2 {
-		return base
+		return base + " + " + proximity
 	}
-	return base + " + " + clueScore
+	return base + " + " + clueScore(proximity)
 }

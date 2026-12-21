@@ -252,8 +252,8 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	return songs, total, nil
 }
 
-// Rank complete and partial matches together before pagination. Generate
-// snippets only for the page and highlight all matching query words.
+// Rank complete and partial matches together before pagination. Highlight
+// the strongest lyric passage only for songs on the requested page.
 func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]Song, int, error) {
 	terms, err := s.songQuery(ctx, f.Query)
 	if err != nil || terms.match == "" {
@@ -319,7 +319,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		anyTerm = a.tsquery(buildTSQuery(terms.raw, " | "))
 		headline = anyTerm
 	}
-	excerpt := "ts_headline('public.app_simple', s.lyrics, " + headline + ", " + a.next(headlineOptions) + ")"
+	excerpt := terms.headline(a, tsqParam, headline)
 	if cards {
 		// Only parse lyrics for a real lyric hit. The metadata projection
 		// also runs after LIMIT, and uses the same spelling alternatives.
