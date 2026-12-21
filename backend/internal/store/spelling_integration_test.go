@@ -52,15 +52,28 @@ func TestGreeklishPrefixesNarrowResults(t *testing.T) {
 	}
 }
 
-func TestGreeklishInitialDigraphs(t *testing.T) {
+func TestGreeklishDigraphs(t *testing.T) {
 	st := testutil.NewStore(t)
 	mustSong(t, st, "Νταλίκα")
 	mustSong(t, st, "Μπλε")
 	mustSong(t, st, "Χάρτινο")
+	mustSong(t, st, "Φεγγάρι")
+	mustSong(t, st, "Ξενιτιά")
+	mustSong(t, st, "Αιγαίο")
+	mustSong(t, st, "Μαχαίρι")
+	mustSong(t, st, "Οικογένεια")
+	mustSong(t, st, "Είσαι")
+	mustSong(t, st, "Δρόμος")
 	for _, tc := range []struct{ typed, title string }{
 		{"nta", "Νταλίκα"},
 		{"mpl", "Μπλε"},
 		{"cha", "Χάρτινο"},
+		{"feggari", "Φεγγάρι"},
+		{"ksenitia", "Ξενιτιά"},
+		{"aigaio", "Αιγαίο"},
+		{"machairi", "Μαχαίρι"},
+		{"oikogeneia", "Οικογένεια"},
+		{"eisai", "Είσαι"},
 	} {
 		for i := range len(tc.typed) {
 			q := tc.typed[:i+1]
@@ -68,8 +81,30 @@ func TestGreeklishInitialDigraphs(t *testing.T) {
 			if err != nil || !slices.Contains(titles(got), tc.title) {
 				t.Errorf("%q: got %v err=%v, want %s", q, titles(got), err, tc.title)
 			}
+			if q == "n" && slices.Contains(titles(got), "Δρόμος") {
+				t.Error("unfinished nt should not include unrelated δ words")
+			}
 		}
 	}
+}
+
+func TestGreeklishPrefixFollowsEdits(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSong(t, st, "Love")
+	mustSong(t, st, "Lone")
+	check := func() {
+		t.Helper()
+		got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: "love"})
+		if err != nil || total != 2 || !slices.Contains(titles(got), "Lone") {
+			t.Errorf("got %v total=%d err=%v, want the English spelling correction", titles(got), total, err)
+		}
+	}
+	check()
+	song := mustSong(t, st, "Λόβε")
+	if _, err := st.UpdateSong(t.Context(), song.ID, store.SongInput{Title: "Άλλο", Language: "el"}, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	check()
 }
 
 func TestGreeklishPrefixBeforeTypos(t *testing.T) {

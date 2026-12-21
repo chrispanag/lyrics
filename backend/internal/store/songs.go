@@ -264,9 +264,10 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	tsqParam := a.tsquery(terms.match)
 	// A newly eligible typo can otherwise add unrelated songs mid-word.
 	// Choose once across the filtered catalog, including earlier pages.
-	if terms.preferPrefix && terms.match != terms.equivalent {
+	// Vocabulary entries survive edits, so require a live Greek prefix hit.
+	if terms.greekPrefix != "" {
 		prefix := a.tsquery(terms.equivalent)
-		check := append([]string{"s.search_vector @@ " + prefix}, filters...)
+		check := append([]string{"s.search_vector @@ " + a.tsquery(terms.greekPrefix)}, filters...)
 		tsqParam = "(SELECT CASE WHEN EXISTS (SELECT FROM songs s WHERE " +
 			strings.Join(check, " AND ") + ") THEN " + prefix + " ELSE " + tsqParam + " END)"
 	}

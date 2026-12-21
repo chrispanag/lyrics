@@ -452,9 +452,10 @@ vice versa. Instead:
 
 Greeklish prefixes work from the first keystroke. For example, `f`, `fr`,
 `fra` and `frag` all find Φραγκοσυριανή. Search groups matching Greek
-spellings by prefix so a crowded vocabulary cannot hide a title. For a
-single Greeklish word with a known Greek prefix, spelling corrections
-are a fallback when no direct matches survive the active filters.
+spellings by prefix so a crowded vocabulary cannot hide a title. It also
+checks unfinished letter pairs, keeping Φεγγάρι visible through `fe`, `feg`
+and `fegg`. For a single Greeklish word, spelling corrections stay out of
+the results while a Greek prefix matches a song within the active filters.
 
 Song search expands each word separately. For example, `tsitsanis kiriaki`
 can match a composer and a title, and `secret cord` can highlight “secret

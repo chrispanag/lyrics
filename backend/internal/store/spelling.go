@@ -17,7 +17,7 @@ import (
 // Keep the separate spelling corrections bounded.
 const spellingSQL = `
 	WITH input AS MATERIALIZED (
-		SELECT ord, app_norm(term) AS term, app_search_sound(spelling) AS k
+		SELECT ord, app_norm(term) AS term, app_search_sound(spelling || extra) AS k, ending
 		FROM unnest($1::text[]) WITH ORDINALITY AS t(term, ord)
 		-- Also try visual Greeklish (x for χ, h for η, w for ω).
 		-- The primary reading keeps x for ξ in e.g. Alexiou.
@@ -26,6 +26,20 @@ const spellingSQL = `
 			UNION ALL SELECT translate(replace(lower(term), 'th', 'θ'), 'xhw', 'χηω')
 			WHERE replace(lower(term), 'th', '') ~ '[xhw]'
 		) spellings
+		-- A final letter can be half of a digraph that changes the sound
+		-- key. Probe the completed key too, only for Greek prefixes. Require
+		-- the corresponding spelling so e.g. "n" sees ντ but not δ.
+		CROSS JOIN LATERAL (
+			SELECT '' AS extra, NULL::text AS ending
+			UNION ALL
+			SELECT extra, ending FROM (VALUES
+				('a','i','αι'), ('e','i','ει'), ('o','i','οι'),
+				('g','g','γγ'), ('c','h','χ'), ('k','s','ξ'),
+				('n','t','ντ'), ('m','p','μπ')
+			) pairs(initial, extra, ending)
+			WHERE right(lower(spelling), 1) = initial
+			  AND (initial NOT IN ('n','m') OR length(term) = 1)
+		) continuation
 		WHERE length(term) BETWEEN 1 AND 32
 	)
 	SELECT ord, k, word, sound, is_prefix,
@@ -36,24 +50,27 @@ const spellingSQL = `
 		   WHERE term COLLATE "C" ~ '^[a-z]+$' AND word COLLATE "C" ~ '^[α-ω]+$'
 		     AND sound >= k AND sound < k || '{'
 		 ), prefixes(prefix) AS (
-		   SELECT DISTINCT left(word, length(k)) FROM greek
+		   -- One Greek letter can represent two sound characters (θ, ψ).
+		   -- Start at the shortest possible length to find the boundary.
+		   SELECT DISTINCT left(word, (length(k) + 1) / 2) FROM greek
 		   UNION
 		   SELECT left(g.word, length(p.prefix) + 1)
 		   FROM prefixes p JOIN greek g ON starts_with(g.word, p.prefix)
 		   WHERE NOT starts_with(app_search_sound(p.prefix), k)
 		 )
 		 SELECT prefix AS word, k AS sound, true AS is_prefix FROM prefixes
-		 WHERE starts_with(app_search_sound(prefix), k))
+		 WHERE starts_with(app_search_sound(prefix), k)
+		   AND (ending IS NULL OR right(prefix, length(ending)) = ending))
 		UNION ALL
 		(SELECT word, sound, false FROM search_words
-		 WHERE length(k) >= 2 AND sound >= k AND sound < k || '{'
+		 WHERE ending IS NULL AND length(k) >= 2 AND sound >= k AND sound < k || '{'
 		   AND NOT (term COLLATE "C" ~ '^[a-z]+$' AND word COLLATE "C" ~ '^[α-ω]+$')
 		   AND (length(k) >= 3 OR sound = k)
 		   AND NOT starts_with(word, term)
 		 ORDER BY sound, word LIMIT 16)
 		UNION ALL
 		(SELECT word, sound, false FROM search_words
-		 WHERE (length(k) >= 4 OR ($2 AND length(k) = 3 AND length(word) >= 4))
+		 WHERE ending IS NULL AND (length(k) >= 4 OR ($2 AND length(k) = 3 AND length(word) >= 4))
 		   AND app_search_deletions(sound) && app_search_deletions(k)
 		   AND NOT starts_with(sound, k) AND NOT starts_with(word, term)
 		 ORDER BY similarity(word, term) DESC, word LIMIT 16)
@@ -113,12 +130,12 @@ func anyForm(forms []string) string {
 }
 
 type songQuery struct {
-	raw          string
-	literal      string
-	equivalent   string
-	match        string
-	preferPrefix bool
-	clues        []searchClue
+	raw         string
+	literal     string
+	equivalent  string
+	match       string
+	greekPrefix string
+	clues       []searchClue
 }
 
 // Expand a term at a time: an artist, title fragment and lyric can match
@@ -141,16 +158,6 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 		if greek := greekKeyboard(word); greek != "" {
 			terms[i].prefixes = append(terms[i].prefixes, greek)
 		}
-		// At the first keystroke the sound of a digraph is still unknown.
-		// For example ντ is indexed under d, so n alone would miss Νταλάρας.
-		switch strings.ToLower(word) {
-		case "n":
-			terms[i].prefixes = append(terms[i].prefixes, "ν")
-		case "m":
-			terms[i].prefixes = append(terms[i].prefixes, "μ")
-		case "c":
-			terms[i].prefixes = append(terms[i].prefixes, "χ")
-		}
 	}
 
 	rows, err := s.pool.Query(ctx, spellingSQL, words, len(words) > 1)
@@ -158,6 +165,7 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 		return q, fmt.Errorf("search spellings: %w", err)
 	}
 	defer rows.Close()
+	var greekPrefixes []string
 	for rows.Next() {
 		var ord int
 		var key, word, sound string
@@ -170,7 +178,9 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 			if !slices.Contains(term.prefixes, word) {
 				term.prefixes = append(term.prefixes, word)
 			}
-			q.preferPrefix = len(terms) == 1
+			if len(terms) == 1 {
+				greekPrefixes = append(greekPrefixes, BuildTSQuery(word))
+			}
 			continue
 		}
 		// Folding double letters helps with Greeklish, but English words
@@ -214,6 +224,9 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	}
 	q.equivalent = strings.Join(equiv, " & ")
 	q.match = strings.Join(all, " & ")
+	if len(greekPrefixes) > 0 && len(terms[0].typos) > 0 {
+		q.greekPrefix = anyForm(greekPrefixes)
+	}
 	if allAllowTypos && len(terms) > 1 {
 		// At least one real clue must survive spelling correction.
 		q.match += " & " + anyForm(equiv)
