@@ -317,3 +317,11 @@ Genre, year and decade archives now request compact cards. The first genre page 
 | `/decades/1960` | 24,178 B | 6,051 B | 75.0% |
 
 The cold-load benchmark above now reports `totalRequests`, `totalBodyBytes`, `routeRequests` and `nextPageGets`. The production browser tests check that idle links stay quiet, focus still warms song links, and scrolling still loads the next page.
+
+## Mobile PageSpeed follow-up
+
+Limiting Tailwind's scan to application and Storybook sources removed utilities generated from test assertions and tooling. Against `8ae1f94`, the shared stylesheet shrank from 12,140 to 11,470 bytes with Brotli and from 72,475 to 67,124 bytes after decompression. It still blocks first paint and can be reused across pages. Inter continues to load on demand.
+
+On a synthetic Greek catalog, median first contentful paint improved from 676 ms to 648 ms. A loopback proxy alternated the original and updated stylesheet bodies in batches of four (original, updated, updated, original) for ten cold loads each against the same production app. Chromium ran at 393 × 851 with 4× CPU slowdown, 150 ms latency and 1.6 Mbps download. The observed startup layout shift was 0.0002 in both cases. This experiment used a slower network profile than the benchmark above.
+
+To track these costs on future builds, `node scripts/benchmark.mjs` now reports the number of CSS responses (`styleCount`), encoded body bytes for CSS and WOFF2 (`styleBytes` and `fontBytes`) and the time from navigation start to the last CSS response in milliseconds (`lastStyleMs`).
