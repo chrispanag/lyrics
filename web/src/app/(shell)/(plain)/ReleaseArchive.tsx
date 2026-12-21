@@ -85,7 +85,7 @@ export async function ReleaseArchive(period: Period, props: ReleaseProps) {
         href={single ? `/decades/${decade.start}` : "/catalog#decades"}
         className={linkClasses("muted", "inline-flex items-center gap-2 py-2 text-sm")}
       >
-        <ArrowLeft aria-hidden className="size-4" />
+        <ArrowLeft aria-hidden className="browse-arrow size-4" />
         {single ? t.decade(decade.start) : t.catalog}
       </a>
       <header className="mt-7 mb-6">

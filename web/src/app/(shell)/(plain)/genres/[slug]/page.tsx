@@ -108,7 +108,7 @@ export default async function GenrePage(props: Props) {
         href="/catalog"
         className={linkClasses("muted", "inline-flex items-center gap-2 py-2 text-sm")}
       >
-        <ArrowLeft aria-hidden className="size-4" />
+        <ArrowLeft aria-hidden className="browse-arrow size-4" />
         {t.catalog}
       </a>
       <header className="my-8">

@@ -55,12 +55,12 @@ export default async function CatalogIndex() {
                 className="group flex items-center gap-3 rounded-control border border-line p-3 transition-colors hover:bg-subtle"
               >
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-subtle text-fg-accent-subtle">
-                  <Icon aria-hidden className="size-5" />
+                  <Icon aria-hidden className="catalog-icon size-5" />
                 </span>
                 <span className="font-medium">{t[title]}</span>
                 <ChevronRight
                   aria-hidden
-                  className="ml-auto size-4 text-fg-muted group-hover:text-fg-accent"
+                  className="browse-arrow ml-auto size-4 text-fg-muted group-hover:text-fg-accent"
                 />
               </a>
             );
@@ -81,7 +81,7 @@ export default async function CatalogIndex() {
                 <span className="ml-auto shrink-0 text-sm text-fg-muted">
                   {t.songCount(genre.song_count ?? 0)}
                 </span>
-                <ChevronRight aria-hidden className="size-4 shrink-0 text-fg-muted" />
+                <ChevronRight aria-hidden className="browse-arrow size-4 shrink-0 text-fg-muted" />
               </a>
             </li>
           ))}
@@ -103,7 +103,7 @@ export default async function CatalogIndex() {
                     </span>
                     <span className="text-sm text-fg-muted">{t.songCount(total)}</span>
                   </span>
-                  <ChevronRight aria-hidden className="size-4 text-fg-muted" />
+                  <ChevronRight aria-hidden className="browse-arrow size-4 text-fg-muted" />
                 </a>
               </li>
             ))}

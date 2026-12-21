@@ -40,7 +40,7 @@ export function HomeCopy({ heading = false }: { heading?: boolean }) {
           href="/catalog"
           className="mt-7 hidden items-center gap-2 rounded-full bg-accent-subtle px-5 py-3 text-sm font-medium text-fg-accent-subtle hover:underline @3xl/app:inline-flex"
         >
-          {t.explore} <ArrowRight aria-hidden className="size-4" />
+          {t.explore} <ArrowRight aria-hidden className="browse-arrow size-4" />
         </a>
       )}
     </div>

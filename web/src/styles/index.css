@@ -456,11 +456,20 @@
   }
 }
 
-/* Keep the rail's hit areas and labels still while the icons move. */
+/* Keep labels and hit areas still. The search lens has its own vertical offset. */
 @layer components {
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .rail-entry > :is(svg, .rail-avatar) {
+    .rail-entry > :is(svg, .rail-avatar),
+    .browse-arrow,
+    .catalog-icon {
       translate: 0;
+    }
+
+    .rail-entry > :is(svg, .rail-avatar),
+    .search-lens,
+    .turn-icon,
+    .browse-arrow,
+    .catalog-icon {
       rotate: 0deg;
       scale: 1;
       transition-property: translate, rotate, scale;
@@ -489,6 +498,58 @@
         translate: 2px 0;
       }
     }
+
+    .search-lens:has(+ input:focus) {
+      rotate: -12deg;
+      scale: 1.12;
+    }
+
+    :is(a, button):hover > .turn-icon {
+      rotate: 90deg;
+    }
+
+    :is(a, button):hover > .browse-arrow {
+      translate: 3px;
+      &.lucide-arrow-left {
+        translate: -3px;
+      }
+    }
+
+    a:hover .catalog-icon {
+      &.lucide-users {
+        scale: 1.1;
+      }
+      &.lucide-mic-vocal {
+        rotate: -14deg;
+      }
+      &.lucide-music-2 {
+        animation: catalog-hop 200ms ease-in-out;
+      }
+      &.lucide-pen-line {
+        animation: catalog-write 200ms ease-in-out;
+      }
+    }
+  }
+}
+
+@keyframes catalog-hop {
+  45% {
+    translate: 0 -3px;
+    rotate: 8deg;
+  }
+}
+
+@keyframes catalog-write {
+  25% {
+    translate: -2px 1px;
+    rotate: -8deg;
+  }
+  55% {
+    translate: 1px -1px;
+  }
+  80% {
+    translate: 2px 1px;
+    rotate: 5deg;
   }
 }
 

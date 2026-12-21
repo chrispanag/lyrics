@@ -93,7 +93,7 @@ export default async function ArtistPage(props: Props) {
         href="/people"
         className={linkClasses("muted", "inline-flex items-center gap-2 py-2 text-sm")}
       >
-        <ArrowLeft aria-hidden className="size-4" />
+        <ArrowLeft aria-hidden className="browse-arrow size-4" />
         {t.artists}
       </a>
       <header className="my-8 flex items-center gap-5 sm:my-11 sm:gap-7">
