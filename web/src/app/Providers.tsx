@@ -3,16 +3,41 @@
 import type { Locale } from "@/i18n/messages";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useOptimistic, useState } from "react";
 
 import { PersonalNotesProvider } from "@/api/PersonalNotesProvider";
 import { shouldRetry } from "@/api/client";
 import { AuthProvider } from "@/auth/AuthProvider";
+import { useCommon } from "@/i18n/common";
+import { routerTransitions } from "@/instrumentation-client";
 import { NextNavigation } from "@/lib/nextNavigation";
 import { VerificationGate } from "@/routes/guards";
 import { StartupSplash } from "./StartupSplash";
 
 const Reporter = lazy(() => import("./web-vitals/Reporter"));
+
+function NavigationProgress() {
+  const t = useCommon();
+  // React drops the optimistic state when the navigation finishes or is
+  // superseded, even if the address stays the same.
+  const [pending, setPending] = useOptimistic(false);
+  useEffect(() => {
+    const start = () => setPending(true);
+    routerTransitions.addEventListener("start", start);
+    return () => routerTransitions.removeEventListener("start", start);
+  }, [setPending]);
+
+  if (!pending) return null;
+  return (
+    <div
+      role="progressbar"
+      aria-label={t.loading}
+      className="navigation-progress pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-floating h-[2px] overflow-hidden bg-fg-accent/15"
+    >
+      <div className="h-full w-1/3 bg-fg-accent" />
+    </div>
+  );
+}
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -56,6 +81,7 @@ export function Providers({
       <NextNavigation>
         {/* Inside the query client: it invalidates caches on sign-in/out. */}
         <LocaleProvider locale={locale}>
+          <NavigationProgress />
           <AuthProvider>
             <StartupSplash />
             <VerificationGate>

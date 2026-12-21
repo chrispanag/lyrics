@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { deferred } from "../src/test/deferred";
+
 /*
  * The guest half needs only a running seeded stack. The signed-in half needs a
  * real Prelude application (the SDK cannot be stubbed) and skips without one.
@@ -17,6 +19,29 @@ test.beforeEach(async ({ context, baseURL }) => {
 });
 
 test.describe("browsing as a guest", () => {
+  test("shows progress over the current page while navigation waits", async ({ page }) => {
+    const [held, release] = deferred();
+    await page.route("**/register?*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/login");
+    await page.waitForFunction(
+      () => performance.getEntriesByName("songfolio-session-ready").length > 0,
+    );
+    const link = page.getByRole("link", { name: "Create one" });
+    const progress = page.getByRole("progressbar", { name: "Loading", exact: true });
+    await link.click();
+    try {
+      await expect(progress).toHaveCSS("opacity", "1");
+      await expect(link).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(page).toHaveURL("/register");
+    await expect(progress).toHaveCount(0);
+  });
+
   test("only explicit Markdown requests switch the catalog and missing pages", async ({
     request,
   }) => {

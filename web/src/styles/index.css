@@ -553,6 +553,32 @@
   }
 }
 
+/* Keep quick navigations invisible, including with reduced motion. */
+.navigation-progress {
+  animation: reveal-progress 100ms 150ms backwards;
+
+  @media (prefers-reduced-motion: no-preference) {
+    > div {
+      animation: slide-progress 1.3s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes reveal-progress {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slide-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
 /* What the bottom bar takes from the foot of a phone's screen. The gap under
    it is the home indicator, or a small margin where there is none; the pill
    hangs from the same line. The clearance is the expanded bar (58px) with
