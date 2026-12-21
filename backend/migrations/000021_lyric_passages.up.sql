@@ -14,6 +14,49 @@ CREATE TABLE song_lyric_passages (
   PRIMARY KEY (song_id, first_line, last_line)
 );
 
+-- Score the shortest span covering every matched clue, in either order.
+-- ts_rank_cd sums all covers, so repetitions can outweigh a closer match.
+CREATE FUNCTION app_lyric_density(words tsvector, terms tsquery[])
+RETURNS double precision LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
+DECLARE
+  n integer := cardinality(terms);
+  last_seen integer[] := array_fill(0, ARRAY[n]);
+  hit record;
+  first_pos integer;
+  best integer;
+BEGIN
+  -- The common case is a pair of nearby words. Test those positions
+  -- directly without expanding the whole vector into rows.
+  IF n = 2 THEN
+    FOR distance IN 1..4 LOOP
+      IF words @@ tsquery_phrase(terms[1], terms[2], distance)
+         OR words @@ tsquery_phrase(terms[2], terms[1], distance) THEN
+        RETURN 1.0 / distance;
+      END IF;
+    END LOOP;
+  END IF;
+
+  -- At each right edge the oldest last-seen position is the latest
+  -- possible left edge. Clues are bounded to 12 by the query builder.
+  FOR hit IN
+    SELECT t.i, p.pos
+    FROM unnest(words) w
+    JOIN unnest(terms) WITH ORDINALITY t(term, i)
+      ON (quote_literal(w.lexeme) || ':1')::tsvector @@ t.term
+    CROSS JOIN LATERAL unnest(w.positions) p(pos)
+    ORDER BY p.pos
+  LOOP
+    last_seen[hit.i] := hit.pos;
+    SELECT min(x) INTO first_pos FROM unnest(last_seen) x;
+    IF first_pos > 0 AND hit.pos - first_pos >= n - 1 THEN
+      best := least(best, hit.pos - first_pos);
+      IF best = n - 1 THEN RETURN 1; END IF;
+    END IF;
+  END LOOP;
+  RETURN coalesce(1.0 / (best - n + 2), 0);
+END;
+$$;
+
 -- Use the same parser for the initial catalog and all subsequent writes.
 -- Normalize only the repetition keys. Keep spelling, punctuation and
 -- indentation intact for snippets.

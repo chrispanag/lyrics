@@ -108,6 +108,56 @@ func TestLyricPassageRanking(t *testing.T) {
 	}
 }
 
+func TestLyricPassageTitleProximity(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "A winter by the river", "other words")
+	mustSongWithLyrics(t, st, "Z winter river", "winter\n\nriver")
+	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: "winter river"})
+	if err != nil || total != 2 || len(got) != 2 || got[0].Title != "Z winter river" {
+		t.Fatalf("got %v total=%d err=%v", titles(got), total, err)
+	}
+}
+
+func TestLyricPassageSpelling(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "Song", "[Chorus]\nbright light\n\nbright night")
+	for _, query := range []string{"bright night", "brihgt night"} {
+		got, _, err := st.ListSongCards(t.Context(), store.SongFilter{Query: query})
+		if err != nil || len(got) != 1 || got[0].Snippet == nil {
+			t.Fatalf("%q: got %v err=%v", query, got, err)
+		}
+		if line := *got[0].Snippet; line != "⟦bright⟧ ⟦night⟧" {
+			t.Errorf("%q: got %q", query, line)
+		}
+	}
+}
+
+func TestLyricPassageClosestSpan(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "A scattered", strings.Repeat("winter wind wind wind river rain rain rain ", 5))
+	mustSongWithLyrics(t, st, "Z close", "winter rain rain rain rain rain winter wind river")
+	for _, query := range []string{"river winter", "wind river wint"} {
+		got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: query})
+		if err != nil || total != 2 || len(got) != 2 || got[0].Title != "Z close" {
+			t.Fatalf("%q: got %v total=%d err=%v", query, titles(got), total, err)
+		}
+	}
+}
+
+func TestLyricPassageAcrossVerses(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "Song", "cold winter\n\nby the river")
+	for _, query := range []string{"winter river", "winter nowhere river"} {
+		got, _, err := st.ListSongCards(t.Context(), store.SongFilter{Query: query})
+		if err != nil || len(got) != 1 || got[0].Snippet == nil {
+			t.Fatalf("%q: got %v err=%v", query, got, err)
+		}
+		if line := *got[0].Snippet; !strings.Contains(line, "⟦winter⟧") || !strings.Contains(line, "⟦river⟧") {
+			t.Errorf("%q: got %q", query, line)
+		}
+	}
+}
+
 func TestLyricPassageMixedClues(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := t.Context()

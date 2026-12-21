@@ -154,9 +154,9 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 // The field bonuses can lift a strong partial over scattered lyric hits.
 // Weight the share of the query explained by metadata and penalize each
 // omission, with a larger penalty for missing a rare word.
-// Measure lyric proximity separately from the field assignment: a word
-// in the title may also be part of a remembered line. Normalize the best
-// passage by the number of surviving lyric clues to keep its score below 1.
+// Keep the original proximity for matches explained by metadata. When
+// lyrics are needed, count title words in the remembered line too. Divide
+// by the number of surviving lyric clues to keep the bonus below 1.
 func clueScore(wholeSongProximity string) string {
 	return `(
 	SELECT CASE WHEN count(DISTINCT field) >= 2 THEN
@@ -166,8 +166,8 @@ func clueScore(wholeSongProximity string) string {
 	              bool_or(field = 'lyric')::int +
 	              coalesce(sum(weight) FILTER (WHERE field IN ('title','performer','writer')), 0) / sum(weight)
 	        ELSE 0 END
-	        + CASE WHEN count(*) FILTER (WHERE in_lyrics) >= 2 THEN
-	            coalesce((SELECT strength FROM (` + bestPassage + `) best WHERE best.n >= 2), 0)
+	        + CASE WHEN bool_or(field = 'lyric') AND count(*) FILTER (WHERE in_lyrics) >= 2 THEN
+	            coalesce((` + lyricRankingSQL + ` SELECT strength FROM best WHERE n >= 2), 0)
 	              / count(*) FILTER (WHERE in_lyrics)
 	          ELSE ` + wholeSongProximity + ` END
 	        - 0.5 * count(*) FILTER (WHERE field IS NULL)
