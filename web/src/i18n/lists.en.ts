@@ -1,0 +1,18 @@
+export const listsEn = {
+  availableOffline: "Available offline",
+  backToLists: "Back to lists",
+  browseSongs: "Browse songs",
+  listUnavailable: "List not available",
+  noPersonalNotes: "No notes yet",
+  notesEmptyHint: "Choose Add note on any song to see it here.",
+  notesPending: "Pending sync",
+  saveToLists: "Save to my lists",
+  signInNotes: "Sign in to see your notes",
+  unavailableList: "This list is not available.",
+  notesSyncError: "Notes couldn’t sync. We’ll retry automatically.",
+  notesStorageError: "Can’t save notes on this device. Check your browser storage and try again.",
+  private: "Private",
+  public: "Public",
+  emptyList: "This list is empty",
+  emptyListHint: "Open a song and use Add to list to put it here.",
+};

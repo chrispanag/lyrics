@@ -1,16 +1,7 @@
-"use client";
+import { SongsPane } from "@/routes/SongsPane";
 
-import { lazy, Suspense } from "react";
-
-// Only a direct song link uses this slot. A phone may never show it, so
-// keep the catalog off the song's initial download. Catalog and list pages
-// still render their own slots on the server.
-const SongsPane = lazy(() => import("@/routes/SongsPane").then((m) => ({ default: m.SongsPane })));
-
+// On a direct song link ReaderSplit mounts the slot only when visible.
+// SongsPane loads just the pane named in the URL after the document loads.
 export default function SongsBesideSong() {
-  return (
-    <Suspense fallback={null}>
-      <SongsPane />
-    </Suspense>
-  );
+  return <SongsPane />;
 }

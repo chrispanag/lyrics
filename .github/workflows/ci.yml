@@ -220,6 +220,7 @@ jobs:
         working-directory: web
         run: |
           pnpm run build
+          pnpm run test:bundles
           pnpm run benchmark
           WITH_WORKER=1 pnpm run benchmark -g 'production catalog'
 

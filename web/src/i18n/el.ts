@@ -1,8 +1,10 @@
+import { listsEl } from "./lists.el";
 import { commonEl } from "./common.el";
 import type { Messages } from "./en";
 import { apiError } from "./errors.el";
 export const el: Messages = {
   ...commonEl,
+  ...listsEl,
   apiError,
   selectSong: "Επιλέξτε τραγούδι",
   lyricsHere: "Εδώ θα εμφανιστούν οι στίχοι του.",
@@ -11,7 +13,6 @@ export const el: Messages = {
   about: "Σχετικά",
   privacy: "Απόρρητο",
   apiDocs: "Οδηγός API",
-  browseSongs: "Περιήγηση στα τραγούδια",
   homeDescription:
     "Βρείτε στίχους ελληνικών τραγουδιών με βάση τον τίτλο, τον καλλιτέχνη ή μια φράση. Ανακαλύψτε τραγούδια ανά μουσικό είδος.",
   personDescription: (name: string, count: string) =>
@@ -234,16 +235,8 @@ export const el: Messages = {
   addNote: "Προσθήκη σημείωσης",
   saveNote: "Αποθήκευση",
   personalNote: "Προσωπική σημείωση",
-  notesStorageError:
-    "Δεν ήταν δυνατή η αποθήκευση. Ελέγξτε τον χώρο αποθήκευσης του προγράμματος περιήγησης.",
   noteChanged:
     "Η σημείωση άλλαξε κατά την επεξεργασία. Αντιγράψτε τις αλλαγές σας και ανοίξτε την ξανά.",
-  notesSyncError: "Ο συγχρονισμός των σημειώσεων απέτυχε. Θα προσπαθήσουμε ξανά αυτόματα.",
-  signInNotes: "Συνδεθείτε για να δείτε τις σημειώσεις σας",
-  noPersonalNotes: "Δεν έχετε σημειώσεις ακόμη",
-  notesEmptyHint: "Επιλέξτε «Προσθήκη σημείωσης» σε ένα τραγούδι για να εμφανιστεί εδώ.",
-  notesPending: "Αναμονή συγχρονισμού",
-  availableOffline: "Διαθέσιμο εκτός σύνδεσης",
   noteHint: "Τονικότητα, ρυθμός, υπενθυμίσεις…",
   onlyYou: "Μόνο εσείς",
   deleteNote: "Διαγραφή σημείωσης",
@@ -304,8 +297,6 @@ export const el: Messages = {
   discardChanges: "Απόρριψη των μη αποθηκευμένων αλλαγών;",
   saveChanges: "Αποθήκευση αλλαγών",
 
-  public: "Δημόσια",
-  private: "Ιδιωτική",
   createListFailed: "Δεν ήταν δυνατή η δημιουργία της λίστας.",
   yourLists: "Οι λίστες σας",
   newList: "Νέα λίστα",
@@ -313,17 +304,11 @@ export const el: Messages = {
   noListsHint: "Δημιουργήστε μια λίστα με τραγούδια που θέλετε να ξαναβρείτε.",
   listExample: "Αγαπημένα ρεμπέτικα",
   createList: "Δημιουργία λίστας",
-  listUnavailable: "Η λίστα δεν είναι διαθέσιμη",
-  unavailableList: "Αυτή η λίστα δεν είναι διαθέσιμη.",
-  backToLists: "Επιστροφή στις λίστες",
   makePrivate: "Μετατροπή σε ιδιωτική",
   makePublic: "Μετατροπή σε δημόσια",
   copyListFailed: "Δεν ήταν δυνατή η αντιγραφή της λίστας.",
-  saveToLists: "Αποθήκευση στις λίστες μου",
   share: "Κοινοποίηση",
   deleteList: "Διαγραφή λίστας",
-  emptyList: "Αυτή η λίστα είναι κενή",
-  emptyListHint: "Ανοίξτε ένα τραγούδι και επιλέξτε «Προσθήκη σε λίστα» για να το προσθέσετε εδώ.",
   orderFailed: "Δεν ήταν δυνατή η αποθήκευση της νέας σειράς.",
   removeSongFailed: "Δεν ήταν δυνατή η αφαίρεση του τραγουδιού.",
   shareList: "Κοινοποίηση λίστας",
@@ -340,10 +325,6 @@ export const el: Messages = {
   textSize: "Μέγεθος κειμένου",
   decreaseSize: "Μείωση μεγέθους κειμένου",
   increaseSize: "Αύξηση μεγέθους κειμένου",
-
-  searchResults: "Αποτελέσματα αναζήτησης τραγουδιών",
-  searchUnavailable: "Η αναζήτηση δεν είναι διαθέσιμη αυτή τη στιγμή.",
-  queryEmpty: (query: string) => `Δεν βρέθηκαν τραγούδια για «${query}».`,
 
   songNavigation: "Πλοήγηση στα τραγούδια",
   previous: "Προηγούμενο",
@@ -430,7 +411,6 @@ export const el: Messages = {
     "Κατάλογος ελληνικών και αγγλικών τραγουδιών. Βρείτε στίχους και δημιουργήστε λίστες τραγουδιών.",
   siteDescription:
     "Στο Songfolio θα βρείτε στίχους ελληνικών και αγγλικών τραγουδιών και θα δημιουργήσετε τις δικές σας λίστες.",
-  seeAllSongs: (count: string) => `Προβολή όλων των αποτελεσμάτων (${count})`,
   showRecordings: (n: number) =>
     n === 1 ? "Προβολή 1 ηχογράφησης" : `Προβολή και των ${n} ηχογραφήσεων`,
   genreCount: (n: number) => `${n} ${n === 1 ? "είδος" : "είδη"}`,

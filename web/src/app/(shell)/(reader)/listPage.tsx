@@ -14,7 +14,7 @@ import { listJsonLd } from "@/lib/jsonLd";
 import { listHref, NOTES_LIST_ID } from "@/lib/listContext";
 import { OG_BASE, SITE_ORIGIN } from "@/lib/site";
 import type { SongList } from "@/lib/types";
-import { ListDetailPage } from "@/routes/ListsPages";
+import { ListDetailPage } from "@/routes/ListDetailPage";
 import { SongsPane } from "@/routes/SongsPane";
 
 /*

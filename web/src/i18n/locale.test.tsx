@@ -9,6 +9,7 @@ import { makeUser, makePopularity } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";
 
 import { resolveLocale } from "./locale";
+import { searchCopy } from "./search";
 import { messages } from "./messages";
 
 describe("language preference", () => {
@@ -87,7 +88,7 @@ describe("translated messages", () => {
       el.reorder(title),
       el.removeFromList(title),
       el.youtubeTitle(title),
-      el.queryEmpty(title),
+      searchCopy.el.queryEmpty(title),
     ])
       expect(text).toContain(title);
     expect(el.performerName(2, 3)).toBe("Όνομα ερμηνευτή 2 στην ηχογράφηση 3");

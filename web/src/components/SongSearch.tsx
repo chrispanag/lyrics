@@ -1,4 +1,5 @@
-import { useMessages } from "@/i18n/client";
+import { useCommon } from "@/i18n/common";
+import { searchCopy } from "@/i18n/search";
 import {
   memo,
   useCallback,
@@ -63,7 +64,8 @@ export function SongSearchBox({
   onEscape?: () => void;
   autoFocus?: boolean;
 }) {
-  const t = useMessages();
+  const t = useCommon();
+  const copy = t.locale === "en" ? searchCopy.en : searchCopy.el;
 
   const inSheet = variant === "sheet";
   const router = useRouter();
@@ -214,7 +216,7 @@ export function SongSearchBox({
           <div
             id={listboxId}
             role="listbox"
-            aria-label={t.searchResults}
+            aria-label={copy.searchResults}
             // In the sheet, the sheet's body is what scrolls.
             className={cn("py-1", !inSheet && "max-h-[50dvh] overflow-y-auto overscroll-contain")}
           >
@@ -238,7 +240,7 @@ export function SongSearchBox({
               href={browseHref({ q: query })}
               className="block border-t border-line px-4 py-3 text-sm font-medium text-fg-accent hover:bg-subtle"
             >
-              {t.seeAllSongs(t.songCount(total))}
+              {copy.seeAllSongs(t.songCount(total))}
             </Link>
           )}
         </>
@@ -246,12 +248,12 @@ export function SongSearchBox({
     }
 
     if (isError && query === typed) {
-      return <p className={cn(noteChrome, "text-fg-danger")}>{t.searchUnavailable}</p>;
+      return <p className={cn(noteChrome, "text-fg-danger")}>{copy.searchUnavailable}</p>;
     }
 
     return (
       <p role="status" className={cn(noteChrome, "text-fg-muted")}>
-        {searching ? t.searching : t.queryEmpty(query)}
+        {searching ? t.searching : copy.queryEmpty(query)}
       </p>
     );
   };

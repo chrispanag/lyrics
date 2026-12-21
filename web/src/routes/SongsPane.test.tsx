@@ -30,7 +30,7 @@ describe("SongsPane", () => {
       { route: "/lists/list-1" },
     );
     // The module the pane's `lazy` names, so the list waits on its own import.
-    await import("@/routes/ListsPages");
+    await import("@/routes/ListDetailPage");
     expect(await screen.findByRole("heading", { name: "Ρεμπέτικα" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: "Open a song" }));
@@ -43,7 +43,7 @@ describe("SongsPane", () => {
   it("shows the list a song's address names", async () => {
     server.use(listById(catalogList(3)));
     renderWithProviders(<SongsPane />, { route: "/songs/thalassa-platia?list=list-1" });
-    await import("@/routes/ListsPages");
+    await import("@/routes/ListDetailPage");
     expect(await screen.findByRole("heading", { name: "Ρεμπέτικα" })).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: "Search songs" })).not.toBeInTheDocument();
   });

@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { HttpResponse, http } from "msw";
 import { expect } from "storybook/test";
 
-import { ListDetailPage, ListsPage } from "./ListsPages";
+import { ListDetailPage } from "./ListDetailPage";
+import { ListsPage } from "./ListsPages";
 import { SongOpenContext } from "@/lib/catalogPane";
 import { catalogList } from "@/test/catalog";
 import { API, list, listById, makeList, makeUser } from "@/test/handlers";

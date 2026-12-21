@@ -325,3 +325,50 @@ Limiting Tailwind's scan to application and Storybook sources removed utilities 
 On a synthetic Greek catalog, median first contentful paint improved from 676 ms to 648 ms. A loopback proxy alternated the original and updated stylesheet bodies in batches of four (original, updated, updated, original) for ten cold loads each against the same production app. Chromium ran at 393 × 851 with 4× CPU slowdown, 150 ms latency and 1.6 Mbps download. The observed startup layout shift was 0.0002 in both cases. This experiment used a slower network profile than the benchmark above.
 
 To track these costs on future builds, `node scripts/benchmark.mjs` now reports the number of CSS responses (`styleCount`), encoded body bytes for CSS and WOFF2 (`styleBytes` and `fontBytes`) and the time from navigation start to the last CSS response in milliseconds (`lastStyleMs`).
+
+## Guest JavaScript on cold visits
+
+Against `44b3b7c`, initial JavaScript fell by 9.3% on artist and genre pages, 8.1% on public lists, 1.7% on mobile songs and 4.6% on desktop songs. The homepage already deferred quick search and gained 346 bytes. Directory pages gained 227 bytes initially. Warming the search field costs another 3,121 bytes on a phone outside Browse.
+
+### Encoded script bytes
+
+Each row represents a fresh Chromium context with Greek as the default interface language, a viewport height of 851 pixels and the service worker disabled. Both production builds used the same local server, Brotli support and synthetic API responses. The harness holds the load event open through hydration and viewport measurement. Initial bytes include every script requested before the end of that event, even if it finished later. The background column covers automatic requests through network idle. All baseline scripts started before the end of load.
+
+| Guest URL | Width (px) | Before (B) | Initial (B) | Initial change (B) | Background (B) | Total (B) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/` | 393 | 156,134 | 156,480 | +346 | 0 | 156,480 |
+| `/?q=test` | 393 | 156,134 | 156,480 | +346 | 0 | 156,480 |
+| `/?genre_slug=folk&sort=newest` | 393 | 156,134 | 156,480 | +346 | 0 | 156,480 |
+| `/catalog` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/people` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/composers` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/lyricists` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/performers` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/years/1990` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/decades/1990` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/genres/folk` | 393 | 165,135 | 149,699 | -15,436 | 3,121 | 152,820 |
+| `/lists/notes` | 393 | 175,873 | 161,553 | -14,320 | 7,873 | 169,426 |
+| `/artists/test-artist` | 393 | 165,135 | 149,699 | -15,436 | 3,121 | 152,820 |
+| `/about` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/privacy` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/developers` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/profile` | 393 | 168,682 | 169,154 | +472 | 3,121 | 172,275 |
+| `/login` | 393 | 165,534 | 166,022 | +488 | 0 | 166,022 |
+| `/register` | 393 | 165,534 | 166,022 | +488 | 0 | 166,022 |
+| `/forgot-password` | 393 | 165,534 | 166,022 | +488 | 0 | 166,022 |
+| `/songs/test-song` | 393 | 177,185 | 174,173 | -3,012 | 5,004 | 179,177 |
+| `/songs/with-media` | 393 | 177,185 | 174,173 | -3,012 | 6,898 | 181,071 |
+| `/songs/test-song?list=[listId]` | 393 | 177,185 | 174,173 | -3,012 | 6,355 | 180,528 |
+| `/lists/[listId]` | 393 | 175,873 | 161,553 | -14,320 | 7,525 | 169,078 |
+| `/songs/missing` | 393 | 177,185 | 174,173 | -3,012 | 4,190 | 178,363 |
+| `/unknown-route` | 393 | 148,910 | 149,137 | +227 | 3,121 | 152,258 |
+| `/songs/test-song` | 800 | 177,185 | 174,173 | -3,012 | 5,004 | 179,177 |
+| `/songs/test-song` | 1280 | 182,504 | 174,173 | -8,331 | 6,436 | 180,609 |
+
+These are Resource Timing encoded body sizes for external JavaScript. They exclude headers, HTML, inline data, CSS, fonts and API responses. Build hashes and CDN compression can change the numbers. The table measures transfer size only.
+
+The media song has two recordings and a video. Its total grew by 3,886 bytes after warming search, the phone's location label, Stats, Recordings and the player. The YouTube iframe still waits for playback intent. A public list warms the catalog module without fetching rows and saves 6,795 bytes overall. Member controls and admin editors remain out of guest requests.
+
+### Reproduce the checks
+
+From `web`, run `pnpm run build && pnpm run test:bundles` with Playwright Chromium installed. The [browser checks](web/scripts/guest-bundles.mjs) enforce initial and cumulative limits in KiB. They also check chunk contents before any interaction and verify that opening Stats, Recordings and Search needs no further script requests. CI runs them alongside the catalog benchmark, which separately checks decoded bytes and service worker behavior.

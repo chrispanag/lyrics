@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { embedUrl, extractVideoId, watchUrl } from "./youtube";
+import { extractVideoId } from "./youtube";
+import { embedUrl, watchUrl } from "./youtubeLinks";
 
 describe("extractVideoId", () => {
   // Every shape here is one `parseYouTubeURL` accepts; the preview must agree.

@@ -48,7 +48,7 @@ describe("Catalog editors", () => {
       }),
     );
     renderWithProviders(<CatalogEditor person={person} />, { user: admin });
-    await userEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
     expect(screen.getByLabelText("Date of birth")).toHaveValue("1910");
     await userEvent.type(screen.getByLabelText("Bio"), " continued");
     await userEvent.type(screen.getByLabelText("Nicknames"), "{enter}Second");
@@ -74,7 +74,7 @@ describe("Catalog editors", () => {
       }),
     );
     renderWithProviders(<CatalogEditor person={person} />, { user: admin });
-    await userEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
     await userEvent.upload(
       screen.getByLabelText("Profile photo"),
       new File(["portrait"], "photo.jpg", { type: "image/jpeg" }),
@@ -102,7 +102,7 @@ describe("Catalog editors", () => {
     stubImagePipeline();
     server.use(http.get(`/api/v1/people/${person.id}/photo`, () => new HttpResponse("photo")));
     renderWithProviders(<CatalogEditor person={person} />, { user: admin });
-    await userEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
     await userEvent.type(screen.getByLabelText("Bio"), " draft");
     await userEvent.click(screen.getByRole("button", { name: "Adjust photo" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Use photo" })).toBeEnabled());
@@ -116,7 +116,7 @@ describe("Catalog editors", () => {
 
   it("keeps the previous picture if decoding fails", async () => {
     renderWithProviders(<CatalogEditor person={person} />, { user: admin });
-    await userEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
     vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("invalid photo")));
     const original = screen.getByAltText("Profile preview").getAttribute("src");
     await userEvent.upload(
@@ -138,7 +138,7 @@ describe("Catalog editors", () => {
     );
     renderWithProviders(<CatalogEditor genre={genre} compact />, { user: admin });
     expect(reads).toBe(0);
-    await userEvent.click(screen.getByRole("button", { name: /Edit description/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Edit description/ }));
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
     await userEvent.click(retry);
