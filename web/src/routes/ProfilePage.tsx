@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 
 import { errorDetails, errorMessage } from "@/api/client";
-import { useRemoveAvatar, useUpdateProfile, useUploadAvatar } from "@/api/hooks";
+import { useRemoveAvatar, useUpdateProfile, useUploadAvatar } from "@/api/userHooks";
 import { useAuth } from "@/auth/useAuth";
 import { Avatar } from "@/components/Avatar";
 import { InstallApp } from "@/components/InstallApp";

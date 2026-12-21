@@ -3,7 +3,8 @@
 import { useMessages } from "@/i18n/client";
 import { Check } from "lucide-react";
 import { errorMessage } from "@/api/client";
-import { useLists, useSongLists, useToggleSongInList } from "@/api/hooks";
+import { useLists, useSongLists } from "@/api/hooks";
+import { useToggleSongInList } from "@/api/listMutations";
 import { ErrorMessage, Sheet, Spinner } from "@/components/ui";
 import { cn } from "@/lib/cn";
 

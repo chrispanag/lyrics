@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ListDetailPage, ListsPage } from "./ListsPages";
 import { deferred } from "@/test/deferred";
-import { keys, listOrder, useReorderList } from "@/api/hooks";
+import { keys } from "@/api/hooks";
+import { listOrder, useReorderList } from "@/api/listMutations";
 import { API, apiError, list, listById, makeList, makeSong, makeUser } from "@/test/handlers";
 import { stubRowRects } from "@/test/rects";
 import { renderWithProviders } from "@/test/render";

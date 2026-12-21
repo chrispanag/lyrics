@@ -12,12 +12,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChartColumn, ListPlus, Pencil, Play, SixteenthNotes, Trash, X } from "lucide-react";
+import { ChartColumn, ListPlus, Pencil, Play, SixteenthNotes, X } from "lucide-react";
 
 import { usePersonalNotes } from "@/api/personalNotes";
 import { AddNote, NoteEditor, NotePreview } from "@/components/PersonalNote";
 import { errorMessage } from "@/api/client";
-import { useDeleteSong, useSong } from "@/api/hooks";
+import { useSong } from "@/api/hooks";
 import { useRecordSongClick } from "@/api/recordSongClick";
 import { useListPosition } from "@/api/useListPosition";
 import { useSignInHref } from "@/auth/returnTo";
@@ -33,17 +33,8 @@ import { Fact, FactList } from "@/components/FactList";
 import { GenreTag } from "@/components/GenreTag";
 import { TextSizeControl } from "@/components/TextSizeControl";
 import { actionLabel } from "@/components/buttonStyles";
-import { MenuItem, MoreActionsMenu } from "@/components/MoreActionsMenu";
 import { SongStatsSheet } from "@/components/SongStatsSheet";
-import {
-  Button,
-  ConfirmSheet,
-  EmptyState,
-  ErrorMessage,
-  Sheet,
-  Skeleton,
-  Spinner,
-} from "@/components/ui";
+import { Button, EmptyState, ErrorMessage, Sheet, Skeleton, Spinner } from "@/components/ui";
 import { CREDIT_DISPLAY_LABELS, groupCredits, songPerformers } from "@/lib/credits";
 import { cn } from "@/lib/cn";
 import { songPreviewTitle } from "@/lib/searchMetadata";
@@ -58,7 +49,8 @@ import { FirstRecordingBadge, RecordingNotes, RecordingsSheet } from "@/componen
 import { RelatedSongs } from "@/components/RelatedSongs";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 
-// Only signed-in readers need the membership controls and mutations.
+// Keep admin and list controls out of the guest reader bundle.
+const SongAdminActions = lazy(() => import("@/components/SongAdminActions"));
 const AddToListSheet = lazy(() => import("@/components/AddToListSheet"));
 
 /**
@@ -178,7 +170,6 @@ function SongArticle() {
   // After the session settles, so a signed-in reader is not an anonymous click,
   // and after the full read: a cached card is not a song that has loaded.
   useRecordSongClick(id, !sessionLoading && Boolean(fullSong));
-  const deleteSong = useDeleteSong();
 
   // The whole article is the surface the paging swipe is read across.
   const surface = useRef<HTMLElement>(null);
@@ -193,7 +184,6 @@ function SongArticle() {
   const [listSheetOpen, setListSheetOpen] = useState(false);
   const [recordingsOpen, setRecordingsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
   // A sheet, or the player, belongs to the song it was opened on. Stepping to
   // another (Back, Forward, a step through a list) closes them, rather than showing
@@ -205,7 +195,6 @@ function SongArticle() {
     setListSheetOpen(false);
     setRecordingsOpen(false);
     setStatsOpen(false);
-    setConfirmDelete(false);
     setVideoOpen(false);
   }
   // A refetch that takes the video away closes the player for good: were the
@@ -305,16 +294,11 @@ function SongArticle() {
                 <span className={actionLabel}>{t.edit}</span>
               </ButtonLink>
             )}
-            {/* A step away from a reader's thumb. Waits for the song: the
-                confirmation names it. Only an admin has anything in it, so no
-                one else is shown the menu. */}
-            <MoreActionsMenu disabled={!song}>
-              {hasRole(user?.role, "admin") && (
-                <MenuItem icon={Trash} danger onSelect={() => setConfirmDelete(true)}>
-                  {t.deleteSong}
-                </MenuItem>
-              )}
-            </MoreActionsMenu>
+            {hasRole(user?.role, "admin") && (
+              <Suspense fallback={<span aria-hidden className="h-9 w-10" />}>
+                <SongAdminActions key={id} song={song} />
+              </Suspense>
+            )}
           </div>
         </div>
       </SongToolsBar>
@@ -400,26 +384,6 @@ function SongArticle() {
             open
             onClose={() => setRecordingsOpen(false)}
           />
-        )}
-
-        {song && confirmDelete && (
-          <ConfirmSheet
-            open
-            onClose={() => {
-              setConfirmDelete(false);
-              // The mutation outlives the sheet. Clear any previous refusal.
-              deleteSong.reset();
-            }}
-            title={t.confirmDeleteSong}
-            pending={deleteSong.isPending}
-            // A refused delete is otherwise silent.
-            error={
-              deleteSong.isError ? errorMessage(t, deleteSong.error, t.deleteSongFailed) : undefined
-            }
-            onConfirm={() => deleteSong.mutate(song.id, { onSuccess: () => router.push("/") })}
-          >
-            {t.removeSong(song.title)}
-          </ConfirmSheet>
         )}
       </div>
     </article>

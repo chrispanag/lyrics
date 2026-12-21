@@ -8,14 +8,9 @@ import { useState, type ReactNode, type SubmitEvent } from "react";
 import { Pencil, Plus, Tags, Trash } from "lucide-react";
 
 import { errorDetails, errorMessage } from "@/api/client";
-import {
-  useCreateGenre,
-  useDeleteGenre,
-  useGenres,
-  useSetUserRole,
-  useUpdateGenre,
-  useUsers,
-} from "@/api/hooks";
+import { useCreateGenre, useDeleteGenre, useUpdateGenre } from "@/api/catalogMutations";
+import { useGenres } from "@/api/hooks";
+import { useSetUserRole, useUsers } from "@/api/userHooks";
 import { Avatar } from "@/components/Avatar";
 import { actionLabel, segmentClasses, segmentedTrack } from "@/components/buttonStyles";
 import { cardChrome } from "@/components/cardStyles";

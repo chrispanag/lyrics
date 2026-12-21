@@ -17,16 +17,15 @@ import {
 
 import { usePersonalNotes } from "@/api/personalNotes";
 import { ApiError, errorMessage } from "@/api/client";
+import { useList, useLists } from "@/api/hooks";
 import {
   useCopyList,
   useCreateList,
   useDeleteList,
-  useList,
-  useLists,
   useRemoveSongFromList,
   useReorderList,
   useUpdateList,
-} from "@/api/hooks";
+} from "@/api/listMutations";
 import { useSignInHref } from "@/auth/returnTo";
 import { useAuth } from "@/auth/useAuth";
 import { paneActionLabel } from "@/components/buttonStyles";
