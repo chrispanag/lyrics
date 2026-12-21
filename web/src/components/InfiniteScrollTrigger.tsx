@@ -9,8 +9,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
  * show the whole page keeps loading until it is filled.
  *
  * The root is the list's own scroller when it has one — the catalog beside
- * the lyrics — and the viewport otherwise. A full screen of lookahead can fetch
- * page two before a reader even starts scrolling on tall phones.
+ * the lyrics — and the viewport otherwise.
  */
 /** How long the column's width holds still before the scroller is looked for again. */
 const SETTLE_MS = 100;
@@ -24,24 +23,15 @@ export function InfiniteScrollTrigger({ onLoadMore }: { onLoadMore: () => void }
     const element = target.current;
     if (!element) return;
 
-    let observer: IntersectionObserver | null = null;
-    let root: Element | null = null;
-    let watching = false;
+    let root: Element | null | undefined;
+    let disconnect: (() => void) | undefined;
 
     const connect = () => {
       const next = scrollRoot(element);
-      if (watching && next === root) return;
-      watching = true;
+      if (next === root) return;
+      disconnect?.();
       root = next;
-      observer?.disconnect();
-      observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) load();
-        },
-        // Start loading roughly four to six rows before the end.
-        { root, rootMargin: "0px 0px 320px" },
-      );
-      observer.observe(element);
+      disconnect = watchEnd(element, root, () => load());
     };
 
     connect();
@@ -66,12 +56,45 @@ export function InfiniteScrollTrigger({ onLoadMore }: { onLoadMore: () => void }
     watch.observe(box);
     return () => {
       clearTimeout(settle);
-      observer?.disconnect();
+      disconnect?.();
       watch.disconnect();
     };
   }, []);
 
   return <div ref={target} aria-hidden className="h-px" />;
+}
+
+/** Fill a tall viewport immediately, but only fetch ahead once the list scrolls. */
+function watchEnd(element: Element, root: Element | null, load: () => void) {
+  const scroller = root ?? window;
+  const scrolled = () => (root?.scrollTop ?? window.scrollY) > 0;
+  let observer: IntersectionObserver | undefined;
+
+  const observe = (ahead: boolean) => {
+    observer?.disconnect();
+    observer = new IntersectionObserver(
+      (entries, current) => {
+        if (current === observer && entries.some((entry) => entry.isIntersecting)) load();
+      },
+      { root, rootMargin: ahead ? "0px 0px 320px" : "0px" },
+    );
+    observer.observe(element);
+  };
+  const onScroll = () => {
+    if (!scrolled()) return;
+    scroller.removeEventListener("scroll", onScroll);
+    observe(true);
+  };
+
+  // Later pages remount the trigger with the list already scrolled.
+  const ahead = scrolled();
+  observe(ahead);
+  if (!ahead) scroller.addEventListener("scroll", onScroll, { passive: true });
+  return () => {
+    scroller.removeEventListener("scroll", onScroll);
+    observer?.disconnect();
+    observer = undefined;
+  };
 }
 
 /** The nearest ancestor that scrolls, or none when the page itself does. */
