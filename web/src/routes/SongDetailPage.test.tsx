@@ -861,7 +861,7 @@ describe("SongDetailPage while the song loads", () => {
     renderDetail({ user: makeUser({ id: "admin-1", role: "admin" }) });
 
     // The menu holds nothing that could act yet, so it does not open at all.
-    expect(screen.getByRole("button", { name: "More actions" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "More actions" })).toBeDisabled();
 
     release();
     await screen.findByRole("heading", { name: "Θάλασσα Πλατιά" });

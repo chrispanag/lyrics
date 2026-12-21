@@ -175,7 +175,7 @@ export const AsAdmin: Story = {
   parameters: { user: makeUser({ role: "admin" }) },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("link", { name: /edit/i })).toBeVisible();
-    const more = canvas.getByRole("button", { name: "More actions" });
+    const more = await canvas.findByRole("button", { name: "More actions" });
     // Held shut until the song, which the confirmation names, has arrived.
     await waitFor(() => expect(more).toBeEnabled());
     await userEvent.click(more);
@@ -400,7 +400,7 @@ export const PhoneTools: Story = {
       within(tools).getByRole("button", { name: "Stats" }),
       within(tools).getByRole("button", { name: "Add to list" }),
       await within(tools).findByRole("link", { name: "Edit" }),
-      within(tools).getByRole("button", { name: "More actions" }),
+      await within(tools).findByRole("button", { name: "More actions" }),
     ].map((control) => control.getBoundingClientRect());
 
     await expect(bar.height).toBeLessThanOrEqual(56);

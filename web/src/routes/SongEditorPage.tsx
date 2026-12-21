@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "r
 import { Plus, Trash } from "lucide-react";
 
 import { ApiError, errorDetails, errorMessage } from "@/api/client";
-import { useCreateSong, useGenres, useSong, useUpdateSong } from "@/api/hooks";
+import { useCreateSong, useUpdateSong } from "@/api/catalogMutations";
+import { useGenres, useSong } from "@/api/hooks";
 import { useAuth } from "@/auth/useAuth";
 import { cardChrome } from "@/components/cardStyles";
 import { PageHeader } from "@/components/PageHeader";

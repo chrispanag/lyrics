@@ -3,7 +3,6 @@ import {
   keepPreviousData,
   queryOptions,
   useInfiniteQuery,
-  useMutation,
   useQuery,
   useQueryClient,
   type InfiniteData,
@@ -22,9 +21,7 @@ import type {
   Person,
   Song,
   SongFilters,
-  SongInput,
   SongList,
-  User,
 } from "@/lib/types";
 
 /** Query key factory, so invalidations cannot drift from the keys they target. */
@@ -169,7 +166,7 @@ function loadedSongs(data: InfiniteData<ListResponse<CatalogSong>, number>) {
  * when a row is added mid-scroll, which repeats one across two pages, and a
  * key seen twice is a React error.
  */
-function uniqueById<T extends { id: string }>(rows: T[]): T[] {
+export function uniqueById<T extends { id: string }>(rows: T[]): T[] {
   const seen = new Set<string>();
   return rows.filter((row) => {
     if (seen.has(row.id)) return false;
@@ -251,52 +248,6 @@ export function useGenreDescription(id: string | undefined) {
   return useQuery({ ...queries.genreDescription(id ?? ""), enabled: Boolean(id) });
 }
 
-/** The chips themselves, which is all a brand new genre can be seen in. */
-function invalidateGenreList(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: keys.genres() });
-}
-
-/**
- * Unsettles everything a genre's name is visible through, for rename and delete.
- * `["list"]` is the easy one to forget: the genre sits in `songs[].genres`.
- * Creating needs only `invalidateGenreList`. Callers return the promise so the
- * mutation settles when the caches do.
- */
-function invalidateGenres(queryClient: QueryClient): Promise<unknown> {
-  return Promise.all([
-    invalidateGenreList(queryClient),
-    queryClient.invalidateQueries({ queryKey: ["songs"] }),
-    queryClient.invalidateQueries({ queryKey: ["song"] }),
-    queryClient.invalidateQueries({ queryKey: ["list"] }),
-  ]);
-}
-
-export function useCreateGenre() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (name: string) =>
-      apiFetch<Genre>("/api/v1/genres", { method: "POST", body: { name } }),
-    onSuccess: () => invalidateGenreList(queryClient),
-  });
-}
-
-export function useUpdateGenre() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) =>
-      apiFetch<Genre>(`/api/v1/genres/${id}`, { method: "PATCH", body: { name } }),
-    onSuccess: () => invalidateGenres(queryClient),
-  });
-}
-
-export function useDeleteGenre() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => apiFetch<void>(`/api/v1/genres/${id}`, { method: "DELETE" }),
-    onSuccess: () => invalidateGenres(queryClient),
-  });
-}
-
 export function useLists(enabled: boolean) {
   return useQuery({ ...queries.lists(), enabled });
 }
@@ -319,275 +270,5 @@ export function useSongLists(songId: string | undefined, enabled: boolean) {
     queryKey: keys.songLists(songId ?? ""),
     queryFn: () => apiFetch<{ list_ids: string[] }>(`/api/v1/songs/${songId}/lists`),
     enabled: Boolean(songId) && enabled,
-  });
-}
-
-/**
- * Unsettles everything an edited song is visible through, including `["list"]`,
- * whose cached recordings feed each byline. Genre and artist pages carry
- * counts, so adding a song also invalidates them.
- */
-function invalidateCatalog(queryClient: QueryClient) {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: ["songs"] }),
-    queryClient.invalidateQueries({ queryKey: ["people"] }),
-    queryClient.invalidateQueries({ queryKey: ["person"] }),
-    invalidateGenreList(queryClient),
-  ]);
-}
-
-function invalidateSongs(queryClient: QueryClient): Promise<unknown> {
-  return Promise.all([
-    invalidateCatalog(queryClient),
-    queryClient.invalidateQueries({ queryKey: ["list"] }),
-  ]);
-}
-
-export function useCreateSong() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: SongInput) =>
-      apiFetch<Song>("/api/v1/songs", { method: "POST", body: input }),
-    onSuccess: () => invalidateCatalog(queryClient),
-  });
-}
-
-export function useUpdateSong(id: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: SongInput & { expected_updated_at: string }) =>
-      apiFetch<Song>(`/api/v1/songs/${id}`, { method: "PATCH", body: input }),
-    onSuccess: (song) => {
-      // Also refresh the other address when it was previously visited.
-      queryClient.setQueryData(keys.song(id), song);
-      queryClient.setQueriesData({ queryKey: keys.song(song.id) }, song);
-      queryClient.setQueriesData({ queryKey: keys.song(song.slug) }, song);
-      return invalidateSongs(queryClient);
-    },
-  });
-}
-
-export function useDeleteSong() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => apiFetch<void>(`/api/v1/songs/${id}`, { method: "DELETE" }),
-    onSuccess: () =>
-      Promise.all([
-        invalidateSongs(queryClient),
-        queryClient.invalidateQueries({ queryKey: keys.lists() }),
-      ]),
-  });
-}
-
-export function useCreateList() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { name: string; description?: string; is_public?: boolean }) =>
-      apiFetch<SongList>("/api/v1/lists", { method: "POST", body: input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.lists() }),
-  });
-}
-
-/**
- * Copies a list the caller can read into one they own. Omitting the name keeps
- * the original's. The body is `{}`, never absent: the API rejects an empty body.
- */
-export function useCopyList() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, name }: { id: string; name?: string | undefined }) =>
-      apiFetch<SongList>(`/api/v1/lists/${id}/copy`, {
-        method: "POST",
-        body: name === undefined ? {} : { name },
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.lists() }),
-  });
-}
-
-export function useUpdateList(id: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { name?: string; description?: string | null; is_public?: boolean }) =>
-      apiFetch<SongList>(`/api/v1/lists/${id}`, { method: "PATCH", body: input }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.lists() });
-      void queryClient.invalidateQueries({ queryKey: keys.list(id) });
-    },
-  });
-}
-
-/** Large lists send only the move. Keep the permutation locally for optimistic rendering. */
-export type ListOrder = string[] | { ids: string[]; movedId: string };
-
-export function listOrder(ids: string[], movedId: string): ListOrder {
-  return ids.length > 2000 ? { ids, movedId } : ids;
-}
-
-function reorderBody(order: ListOrder) {
-  if (Array.isArray(order)) return { song_ids: order };
-  const index = order.ids.indexOf(order.movedId);
-  return { song_id: order.movedId, before_id: order.ids[index + 1] ?? null };
-}
-
-/**
- * Saves a new order for a list's songs, optimistically; a failure rolls back
- * and refetches. The response is not written to the cache: an older reply
- * landing last would reinstate a superseded order.
- */
-export function useReorderList(id: string) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationKey: ["reorder", id],
-    // Serializes one list's saves so two drags cannot race at the server.
-    // onMutate still runs immediately.
-    scope: { id: `reorder-${id}` },
-    mutationFn: (order: ListOrder) =>
-      apiFetch<SongList>(`/api/v1/lists/${id}/reorder`, {
-        method: "POST",
-        body: reorderBody(order),
-      }),
-    onMutate: async (order) => {
-      const songIds = Array.isArray(order) ? order : order.ids;
-      // An in-flight read would otherwise land after this write and undo it.
-      await queryClient.cancelQueries({ queryKey: keys.list(id) });
-
-      const previous = queryClient.getQueryData<SongList>(keys.list(id));
-      if (previous?.songs) {
-        const bySongId = new Map(previous.songs.map((song) => [song.id, song]));
-        const reordered = songIds.flatMap((songId) => bySongId.get(songId) ?? []);
-        // Only for an exact permutation of the cache; otherwise a song would
-        // vanish on screen while the server keeps it.
-        if (reordered.length === songIds.length && reordered.length === previous.songs.length) {
-          queryClient.setQueryData<SongList>(keys.list(id), { ...previous, songs: reordered });
-        }
-      }
-      return { previous };
-    },
-    onSettled: (_data, error, _order, context) => {
-      // onSettled includes this save in the count. Only the last queued save
-      // may undo an optimistic move or read the authoritative order.
-      if (queryClient.isMutating({ mutationKey: ["reorder", id] }) !== 1) return;
-      if (error && context?.previous) queryClient.setQueryData(keys.list(id), context.previous);
-      return queryClient.invalidateQueries({ queryKey: keys.list(id) });
-    },
-  });
-}
-
-export function useDeleteList() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => apiFetch<void>(`/api/v1/lists/${id}`, { method: "DELETE" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.lists() }),
-  });
-}
-
-/**
- * Unsettles everything a song's membership of a list is visible through. Shared
- * by every mutation that changes membership, so none goes stale. Returned from
- * `onSuccess`, it keeps the mutation pending until the refetch lands: a row
- * read off the old membership cannot be pressed in between.
- */
-function invalidateMembership(
-  queryClient: QueryClient,
-  listId: string,
-  songId: string,
-): Promise<unknown> {
-  return Promise.all([
-    // A row sends the UUID. The open song and its sheet may use a slug,
-    // especially while the full song is loading.
-    queryClient.invalidateQueries({ queryKey: ["song-lists"] }),
-    queryClient.invalidateQueries({
-      queryKey: ["song"],
-      predicate: ({ queryKey }) => {
-        const song = queryClient.getQueryData<Song>(queryKey);
-        return queryKey[1] === songId || (!!song && songMatchesRef(song, songId));
-      },
-    }),
-    queryClient.invalidateQueries({ queryKey: keys.lists() }),
-    queryClient.invalidateQueries({ queryKey: keys.list(listId) }),
-  ]);
-}
-
-/** Adds or removes a song from a list, from the song's page. */
-export function useToggleSongInList(songId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ listId, present }: { listId: string; present: boolean }) =>
-      apiFetch<void>(`/api/v1/lists/${listId}/songs/${songId}`, {
-        method: present ? "DELETE" : "PUT",
-      }),
-    onSuccess: (_data, { listId }) => invalidateMembership(queryClient, listId, songId),
-  });
-}
-
-/**
- * Takes a song out of one list, from that list's own page. Keyed by list, so
- * one mutation serves every row and `variables` names the row in flight.
- */
-export function useRemoveSongFromList(listId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (songId: string) =>
-      apiFetch<void>(`/api/v1/lists/${listId}/songs/${songId}`, { method: "DELETE" }),
-    onSuccess: (_data, songId) => invalidateMembership(queryClient, listId, songId),
-  });
-}
-
-export function useUsers(query: string, role: string) {
-  return useInfiniteQuery({
-    queryKey: keys.users(query, role),
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      apiFetch<ListResponse<User>>(
-        `/api/v1/admin/users${toQuery({ q: query, role, limit: 50, offset: pageParam })}`,
-        { signal },
-      ),
-    getNextPageParam: (last) => {
-      const next = last.meta.offset + last.data.length;
-      return last.data.length > 0 && next < last.meta.total ? next : undefined;
-    },
-    select: (data) => ({
-      users: uniqueById(data.pages.flatMap((page) => page.data)),
-      total: data.pages.at(-1)?.meta.total ?? 0,
-    }),
-  });
-}
-
-export function useSetUserRole() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, role }: { id: string; role: string }) =>
-      apiFetch<User>(`/api/v1/admin/users/${id}/role`, { method: "PATCH", body: { role } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
-  });
-}
-
-export function useUpdateProfile() {
-  return useMutation({
-    mutationFn: (input: { display_name: string | null }) =>
-      apiFetch<User>("/api/v1/me", { method: "PATCH", body: input }),
-  });
-}
-
-/**
- * Stores a profile picture, replacing any previous one. Answers with the
- * updated user. Unsettles `["users"]`, whose cached `avatar_updated_at` is
- * what `Avatar` decides from.
- */
-export function useUploadAvatar() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (image: Blob) =>
-      apiFetch<User>("/api/v1/me/avatar", { method: "POST", body: image }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
-  });
-}
-
-export function useRemoveAvatar() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => apiFetch<User>("/api/v1/me/avatar", { method: "DELETE" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
   });
 }
