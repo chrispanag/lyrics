@@ -112,3 +112,24 @@ func TestRoleAtLeast(t *testing.T) {
 		}
 	}
 }
+
+func TestOneEdit(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"nik", "nick", true},
+		{"arms", "armz", true},
+		{"hord", "cord", true},
+		{"thalas", "thalasa", true},
+		{"secret", "secert", true},
+		{"chord", "chord", false},
+		{"night", "thing", false},
+		{"abcd", "bcda", false},
+		{"abc", "abcde", false},
+	} {
+		if oneEdit(tc.a, tc.b) != tc.want || oneEdit(tc.b, tc.a) != tc.want {
+			t.Errorf("oneEdit(%q,%q) should be %t in both directions", tc.a, tc.b, tc.want)
+		}
+	}
+}

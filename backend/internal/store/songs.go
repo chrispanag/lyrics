@@ -135,23 +135,6 @@ func buildSongFilters(f SongFilter, a *args) []string {
 	return conds
 }
 
-// matchClause renders the relevance predicate: an exact full-text hit, or a
-// word-similar title or credit. The `<%` operator, not `word_similarity() >= x`,
-// because only the operator uses the GIN trigram indexes; its threshold is set
-// per connection in New. It returns the expressions for scoring and snippets.
-func matchClause(a *args, query string) (clause, tsqParam, normParam string) {
-	// Uncorrelated scalar subqueries become one-time InitPlans, including
-	// when pgx switches to a generic plan. Keep the indexed columns bare.
-	tsqParam = "(SELECT to_tsquery('public.app_simple', " + a.next(BuildTSQuery(query)) + "))"
-	normParam = "(SELECT app_norm(" + a.next(query) + "))"
-	clause = fmt.Sprintf(`(
-		s.search_vector @@ %[1]s
-		OR %[2]s <%% s.normalized_title
-		OR %[2]s <%% s.normalized_credits
-	)`, tsqParam, normParam)
-	return clause, tsqParam, normParam
-}
-
 // Valid reports whether the sort is one this package implements. An empty sort
 // is valid and means "the default for this mode".
 func (s SongSort) Valid() bool {
@@ -269,12 +252,26 @@ func (s *Store) browseSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	return songs, total, nil
 }
 
-// searchSongs handles the relevance case: score and filter, rank and paginate,
-// then snippets. ts_headline re-parses each body, so it runs after the LIMIT.
+// searchSongs relaxes a forgotten word only when the filtered search
+// has no matches anywhere, including earlier pages.
 func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]Song, int, error) {
+	terms, err := s.songQuery(ctx, f.Query)
+	if err != nil || terms.match == "" {
+		return nil, 0, err
+	}
+	songs, total, err := s.searchPage(ctx, f, cards, terms)
+	if err == nil && total == 0 && terms.fallback != "" {
+		terms.match = terms.fallback
+		return s.searchPage(ctx, f, cards, terms)
+	}
+	return songs, total, err
+}
+
+// searchPage scores and paginates before ts_headline re-parses any lyrics.
+func (s *Store) searchPage(ctx context.Context, f SongFilter, cards bool, terms songQuery) ([]Song, int, error) {
 	a := &args{}
-	match, tsqParam, normParam := matchClause(a, f.Query)
-	conds := append([]string{match}, buildSongFilters(f, a)...)
+	tsqParam := a.tsquery(terms.match)
+	conds := append([]string{"s.search_vector @@ " + tsqParam}, buildSongFilters(f, a)...)
 	where := strings.Join(conds, " AND ")
 
 	// Count the matching rows before LIMIT, in the same scan that ranks
@@ -283,20 +280,11 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 
 	// Only relevance needs scores for the entire result set. Other sorts
 	// rank the page after LIMIT, even if the planner considers scoring cheap.
-	creditSimilarity := "word_similarity(" + normParam + ", s.normalized_credits)"
-	score := func(credits string) string {
-		return fmt.Sprintf(`(%v * ts_rank_cd(%s, s.search_vector, %s, 32)
-			+ %v * GREATEST(word_similarity(%s, s.normalized_title), %s))`,
-			textRankWeight, weightArray, tsqParam, trgmWeight, normParam, credits)
-	}
 	var extra, join, materialize, pageScore string
 	if f.Sort == "" || f.Sort == SortRelevance {
-		// Songs often share a lineup. Keep the lateral lookup separate
-		// (OFFSET 0 prevents flattening) so PostgreSQL can memoize it by
-		// normalized credits for this query only. Materialize narrow rows
-		// so the window count doesn't carry every song's search vector.
-		join = "CROSS JOIN LATERAL (SELECT " + creditSimilarity + " AS similarity OFFSET 0) credits"
-		extra = ", " + score("credits.similarity") + " AS score"
+		// Materialize narrow rows so the window count doesn't carry every
+		// song's search vector.
+		extra = ", " + terms.score(a, tsqParam) + " AS score"
 		materialize = "MATERIALIZED"
 		pageScore = "h.score"
 	} else {
@@ -304,7 +292,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		// the page when neither ordering nor the response needs a score.
 		pageScore = "NULL::double precision"
 		if !cards {
-			pageScore = score(creditSimilarity)
+			pageScore = terms.score(a, tsqParam)
 		}
 		if f.Sort == SortPopularity {
 			join = "LEFT JOIN song_popularity pop ON pop.song_id = s.id"

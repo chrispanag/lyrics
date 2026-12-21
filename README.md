@@ -448,7 +448,26 @@ vice versa. Instead:
 | `app_simple` | Text search configuration that unaccents at dictionary level, so `ts_headline` can highlight accented source text. |
 | Weighted `tsvector` | Title **A**, alt title and credits **B**, genres **C**, lyrics **D** — a title hit scores ten times a lyrics-body hit. |
 | Prefix matching | Every term gets `:*`. With no stemmer this is the only recall mechanism for an inflected language: it is what connects a search for `θαλασσα` to the lyric `θάλασσας`. |
-| `word_similarity` | Fuzzy fallback for misspelled titles and artists, scored against the best-matching run of words rather than the whole field. |
+| `search_words` | A vocabulary of original spellings from the song vectors. An indexed phonetic key connects Greek and Greeklish. A second index finds words within one edit, including adjacent transpositions. |
+
+Song search expands each word separately. For example, `tsitsanis kiriaki`
+can match a composer and a title, and `secret cord` can highlight “secret
+chord” in the original lyrics. A Latin word of four or more letters also gets
+a Greek keyboard reading (`ualassa` → `θαλασσα`). Exact titles and alternate
+titles lead the ranking. Title prefixes, other title matches, and credits
+get priority over repeated words in the lyrics. Spelling and proximity
+break ties within those groups.
+
+Queries of up to 12 words get spelling alternatives. A one-word typo only
+matches titles and credits. For a longer query at least one word must match
+without an edit. If a four- to eight-word query has no hits, search tries
+omitting one word while keeping at least two words of four or more characters.
+Explicit filters and sort orders apply to every pass.
+
+Migration 000020 fills the vocabulary from existing songs. A trigger adds
+new spellings on edits, including changes to credits and performers.
+The vocabulary retains old spellings after edits and deletions. Only current
+song vectors can produce a result.
 
 Two behaviors here are easy to break and are pinned by tests:
 
@@ -698,7 +717,7 @@ make check         # both
 
 Backend integration tests run against a real PostgreSQL, because everything
 they cover — the generated search vector, the denormalization triggers,
-`ts_headline`, trigram ranking — lives in the database and cannot be exercised
+`ts_headline`, spelling lookup and ranking — lives in the database and cannot be exercised
 by a fake. Each test binary gets its own database (`go test ./...` runs packages
 in parallel, and a shared one means each package truncates the other's fixtures
 mid-test). They **skip** rather than fail when no database is reachable, so

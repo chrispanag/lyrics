@@ -70,14 +70,6 @@ func NewWithPool(ctx context.Context, databaseURL string, options config.Databas
 	cfg.MaxConnIdleTime = 30 * time.Minute
 	cfg.HealthCheckPeriod = time.Minute
 
-	// `<%` reads its cutoff from this GUC and is the only fuzzy form the GIN
-	// trigram indexes answer; `word_similarity(a, b) >= x` forces a seq scan.
-	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		_, err := conn.Exec(ctx,
-			fmt.Sprintf("SET pg_trgm.word_similarity_threshold = %v", wordSimilarityThreshold))
-		return err
-	}
-
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create connection pool: %w", err)
