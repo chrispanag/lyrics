@@ -91,6 +91,25 @@ func TestMemorySearchCreditsAndLyrics(t *testing.T) {
 	}
 }
 
+func TestMemorySearchPartialProximity(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "Apart Again", "winter "+strings.Repeat("wind ", 40)+"river silent")
+	mustSongWithLyrics(t, st, "Together Again", strings.Repeat("wind ", 80)+"silent winter river")
+	f := store.SongFilter{Query: "winter river silent nowhere"}
+	got, total, err := st.ListSongs(t.Context(), f)
+	if err != nil || total != 2 || len(got) != 2 || got[0].Title != "Together Again" ||
+		got[0].Score == nil || got[1].Score == nil || *got[0].Score <= *got[1].Score {
+		t.Fatalf("got %v total=%d err=%v, want the close lyric match to score higher", titles(got), total, err)
+	}
+	// A title clue should not favor the scattered words nearer the start.
+	f.Query = "again river winter nowhere"
+	f.Limit = 1
+	cards, count, err := st.ListSongCards(t.Context(), f)
+	if err != nil || count != total || len(cards) != 1 || cards[0].Title != "Together Again" {
+		t.Fatalf("got %v total=%d err=%v, want the close lyric match on page one", cards, count, err)
+	}
+}
+
 func TestMemorySearchWordFrequency(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := t.Context()
@@ -144,6 +163,11 @@ func TestMemorySearchCoverage(t *testing.T) {
 		{"winter wint nowhere", 0},
 		{"θάλασσα θαλασσα nowhere", 0},
 		{"θαλασσα thalassa nowhere", 0},
+		{"θαλασσα ualassa nowhere", 0},
+		{"ualassa θαλασσα nowhere", 0},
+		{"thala θαλασσα nowhere", 0},
+		{"ualassa river nowhere", 1},
+		{"θαλασσα ualassa river nowhere", 1},
 		{"and the nowhere", 0},
 		{"winter river silent nowhere", 1},
 		{"winter river silnet nowhere", 1},

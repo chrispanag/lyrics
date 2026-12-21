@@ -81,8 +81,9 @@ func greekKeyboard(term string) string {
 }
 
 type searchTerm struct {
-	forms []string // original prefix and equivalent spellings
-	typos []string // whole words only
+	prefixes  []string // original and keyboard readings
+	spellings []string // equivalent words from the vocabulary
+	typos     []string // whole words only, with optional weight restrictions
 }
 
 func anyForm(forms []string) string {
@@ -116,9 +117,9 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	}
 	terms := make([]searchTerm, len(words))
 	for i, word := range words {
-		terms[i].forms = []string{BuildTSQuery(word)}
+		terms[i].prefixes = []string{word}
 		if greek := greekKeyboard(word); greek != "" {
-			terms[i].forms = append(terms[i].forms, BuildTSQuery(greek))
+			terms[i].prefixes = append(terms[i].prefixes, greek)
 		}
 	}
 
@@ -135,14 +136,14 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 			return q, fmt.Errorf("scan spelling: %w", err)
 		}
 		term := &terms[ord-1]
-		lexeme := "'" + escapeLexeme(word) + "'"
 		// Folding double letters helps with Greeklish, but English words
 		// such as "god" and "good" must still obey the limits on typos.
 		phonetic := strings.HasPrefix(sound, key)
 		switch {
 		case phonetic && !bothLatin:
-			term.forms = append(term.forms, lexeme)
+			term.spellings = append(term.spellings, word)
 		case len(term.typos) < 6 && (phonetic || oneEdit(key, sound)):
+			lexeme := "'" + escapeLexeme(word) + "'"
 			// A typo in the lyrics needs another clue. Short corrections
 			// and searches with just one word stay in titles and credits.
 			if len(terms) == 1 || len(key) < 4 {
@@ -159,10 +160,17 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	all := make([]string, len(terms))
 	allAllowTypos := true
 	for i, t := range terms {
-		equiv[i] = anyForm(t.forms)
+		forms := make([]string, 0, len(t.prefixes)+len(t.spellings)+len(t.typos))
+		for _, prefix := range t.prefixes {
+			forms = append(forms, BuildTSQuery(prefix))
+		}
+		for _, word := range t.spellings {
+			forms = append(forms, "'"+escapeLexeme(word)+"'")
+		}
+		equiv[i] = anyForm(forms)
 		all[i] = equiv[i]
 		if len(t.typos) > 0 {
-			all[i] = anyForm(append(t.forms, t.typos...))
+			all[i] = anyForm(append(forms, t.typos...))
 		} else {
 			allAllowTypos = false
 		}
@@ -178,6 +186,6 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	if literal != BuildTSQuery(strings.Join(words, " ")) {
 		q.match = anyForm([]string{literal, q.match})
 	}
-	q.clues = distinctClues(words, equiv, all)
+	q.clues = distinctClues(terms, equiv, all)
 	return q, nil
 }

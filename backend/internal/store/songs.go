@@ -296,7 +296,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	headline := tsqParam
 	if len(terms.clues) >= 2 {
 		headline = `coalesce((
-			SELECT string_agg('(' || expanded::text || ')', ' & ')::tsquery
+			SELECT string_agg(fragment, ' & ')::tsquery
 			FROM clues WHERE ts_filter(s.search_vector, '{D}') @@ expanded
 		), ` + tsqParam + ")"
 	}

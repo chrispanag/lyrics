@@ -471,16 +471,19 @@ before pagination, with the same filters and explicit sort options.
 
 Partial matches need at least two distinct clues of four or more characters
 that contain letters and match without a typo guess. Greeklish counts. A word
-and its shorter prefix cannot provide both clues. For example, a remembered
-singer, a title word and a lyric can still find the song when the fourth
-word is wrong.
+and its shorter prefix cannot provide both clues. Keyboard and Greeklish
+variants matching the same word also count as one clue for this check.
+For example, a remembered singer, a title word and a lyric can still find
+the song when the fourth word is wrong.
 
 Search uses the existing vector index to count songs matching each substantial
 clue across the catalog. Missing a rare word costs more than missing a common
 one, and repeating a chorus doesn't inflate the document count. Independent
 matches across titles, recording performers, writers and lyrics earn a bonus.
 A performer on any recording counts, even when another artist recorded the
-song first. The same clue can earn credit for just one field.
+song first. The same clue can earn credit for just one field. When one word
+is missing, lyric clues close together still outrank the same clues scattered
+throughout the song, all else being equal.
 
 Migration 000020 fills the vocabulary from existing songs. A trigger adds
 new spellings on edits, including changes to credits and performers.

@@ -10,31 +10,42 @@ import (
 )
 
 type searchClue struct {
-	equivalent string // prefix, Greeklish or keyboard reading
-	expanded   string // also admits the bounded spelling corrections
-	anchor     string // substantial word, empty for short or numeric clues
+	equivalent string   // prefix, Greeklish or keyboard reading
+	expanded   string   // also admits the bounded spelling corrections
+	anchor     string   // substantial word, empty for short or numeric clues
+	readings   []string // possible matches without a typo
+}
+
+func clueKey(word string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		if r == 'ς' {
+			return 'σ'
+		}
+		return unicode.ToLower(r)
+	}, norm.NFD.String(word))
 }
 
 // Repetition still participates in the original phrase rank, but it can't
 // supply two independent clues for dropping another word.
-func distinctClues(words, equivalent, expanded []string) []searchClue {
+func distinctClues(terms []searchTerm, equivalent, expanded []string) []searchClue {
 	seen := make(map[string]bool)
-	clues := make([]searchClue, 0, len(words))
-	for i, word := range words {
-		key := strings.Map(func(r rune) rune {
-			if unicode.Is(unicode.Mn, r) {
-				return -1
-			}
-			if r == 'ς' {
-				return 'σ'
-			}
-			return unicode.ToLower(r)
-		}, norm.NFD.String(word))
+	clues := make([]searchClue, 0, len(terms))
+	for i, term := range terms {
+		key := clueKey(term.prefixes[0])
 		if !seen[key] {
 			seen[key] = true
 			clue := searchClue{equivalent: equivalent[i], expanded: expanded[i]}
 			if utf8.RuneCountInString(key) >= 4 && strings.ContainsFunc(key, unicode.IsLetter) {
 				clue.anchor = key
+				for _, prefix := range term.prefixes {
+					clue.readings = append(clue.readings, clueKey(prefix))
+				}
+				for _, spelling := range term.spellings {
+					clue.readings = append(clue.readings, clueKey(spelling))
+				}
 			}
 			clues = append(clues, clue)
 		}
@@ -50,6 +61,26 @@ func distinctClues(words, equivalent, expanded []string) []searchClue {
 		}
 	}
 	return clues
+}
+
+// Most searches have disjoint readings. Only inspect individual song lexemes
+// when two anchors might refer to the same word (e.g. θαλασσα and ualassa).
+func overlappingAnchors(clues []searchClue) bool {
+	var previous []string
+	for _, c := range clues {
+		if c.anchor == "" {
+			continue
+		}
+		for _, a := range c.readings {
+			for _, b := range previous {
+				if strings.HasPrefix(a, b) || strings.HasPrefix(b, a) {
+					return true
+				}
+			}
+		}
+		previous = append(previous, c.readings...)
+	}
+	return false
 }
 
 // Calculate inverse document frequency once per clue, over the whole catalog.
@@ -73,7 +104,8 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 	// With two substantial clues, rarity can still distinguish which one
 	// appeared in the title, even though neither may be dropped.
 	cte = fmt.Sprintf(`clues AS MATERIALIZED (
-		SELECT equivalent, expanded, app_search_sound(nullif(anchor, '')) AS sound,
+		SELECT equivalent, expanded, '(' || expanded::text || ')' AS fragment,
+		       app_search_sound(nullif(anchor, '')) AS sound,
 		       CASE WHEN anchor <> '' AND %s THEN
 		         1 + ln((catalog.total + 1.0) / (1 + (
 		           SELECT count(*) FROM songs d WHERE d.search_vector @@ equivalent
@@ -92,17 +124,27 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 	// With k omissions a match must contain one of the k+1 rarest strong
 	// terms. Probe those first, then verify coverage instead of enumerating
 	// all subsets. Two substantial clues must survive without typo guesses.
+	// Distinct inputs can still hit the same word through a keyboard reading
+	// or Greeklish prefix. Require a second matching lexeme in the song.
 	allowed := max(1, len(q.clues)/4)
 	predicate = fmt.Sprintf(`(%s OR (
 		s.search_vector @@ (
-		  SELECT string_agg('(' || expanded::text || ')', ' | ')::tsquery
-		  FROM (SELECT expanded FROM clues WHERE sound IS NOT NULL
+		  SELECT string_agg(fragment, ' | ')::tsquery
+		  FROM (SELECT fragment FROM clues WHERE sound IS NOT NULL
 		        ORDER BY weight DESC, expanded LIMIT %d) rare
 		)
 		AND (SELECT count(*) >= %d
 		            AND count(DISTINCT sound) FILTER (WHERE s.search_vector @@ equivalent) >= 2
 		     FROM clues WHERE s.search_vector @@ expanded)
-	))`, predicate, allowed+1, len(q.clues)-allowed)
+		AND (NOT %s OR EXISTS (
+		  SELECT FROM unnest(tsvector_to_array(s.search_vector)) AS words(word)
+		  WHERE array_to_tsvector(ARRAY[word]) @@ (
+		    SELECT string_agg('(' || equivalent::text || ')', ' | ')::tsquery
+		    FROM clues WHERE sound IS NOT NULL
+		  )
+		  OFFSET 1
+		))
+	))`, predicate, allowed+1, len(q.clues)-allowed, a.next(overlappingAnchors(q.clues)))
 	return cte, predicate
 }
 
@@ -112,6 +154,8 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 // The field bonuses can lift a strong partial over scattered lyric hits.
 // Weight the share of the query explained by metadata and penalize each
 // omission, with a larger penalty for missing a rare word.
+// The full query scores zero proximity on a partial hit. Measure the
+// surviving lyric words together, independent of the artist/title position.
 const clueScore = `(
 	SELECT CASE WHEN count(DISTINCT field) >= 2 THEN
 	          3 * bool_or(field = 'performer')::int +
@@ -120,10 +164,14 @@ const clueScore = `(
 	              bool_or(field = 'lyric')::int +
 	              coalesce(sum(weight) FILTER (WHERE field IN ('title','performer','writer')), 0) / sum(weight)
 	        ELSE 0 END
+	        + CASE WHEN bool_or(field IS NULL) AND count(*) FILTER (WHERE field = 'lyric') >= 2 THEN
+	            ts_rank_cd(` + weightArray + `, ts_filter(s.search_vector, '{D}'),
+	              (string_agg(fragment, ' & ') FILTER (WHERE field = 'lyric'))::tsquery, 32)
+	          ELSE 0 END
 	        - 0.5 * count(*) FILTER (WHERE field IS NULL)
 	        - 4.0 * coalesce(sum(weight) FILTER (WHERE field IS NULL), 0) / sum(weight)
 	FROM (
-	  SELECT weight, CASE
+	  SELECT weight, fragment, CASE
 	    WHEN NOT (s.search_vector @@ c.expanded) THEN NULL
 	    WHEN ts_filter(s.search_vector, '{A}') @@ c.expanded THEN 'title'
 	    WHEN ts_filter(s.search_vector, '{B}') @@ c.expanded THEN
