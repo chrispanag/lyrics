@@ -48,13 +48,19 @@ describe("BrowsePage", () => {
           await held;
           return HttpResponse.json(list([makeSong({ title: "New title" })]));
         }
-        return HttpResponse.json(list([makeSong({ title: "Previous title" })]));
+        return HttpResponse.json({
+          ...list([makeSong({ title: "Previous title" })]),
+          artist: { id: "a1", slug: "old-band", name: "Old Band", song_count: 12 },
+        });
       }),
     );
     renderWithProviders(<BrowsePage />, { route: "/?q=old" });
     const previous = await screen.findByText("Previous title");
+    const artist = screen.getByRole("link", { name: "Artist Old Band 12 songs" });
+    expect(artist).toHaveAttribute("href", "/artists/old-band");
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "new" } });
     try {
+      expect(artist).not.toBeInTheDocument();
       expect(previous.closest(".catalog-rows")).toHaveAttribute("inert");
       await waitFor(() => expect(previous).not.toBeInTheDocument());
       expect(screen.getByText("Searching…")).toBeInTheDocument();

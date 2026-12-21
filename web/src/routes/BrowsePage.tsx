@@ -8,6 +8,7 @@ import { Plus, SixteenthNotes } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { keys, useGenreDescription, useGenres, usePerson, useSongPages } from "@/api/hooks";
 import { UserContext } from "@/auth/context";
+import { ArtistResult } from "@/components/ArtistResult";
 import { CatalogEditor } from "@/components/CatalogEditor";
 import { ButtonLink } from "@/components/ButtonLink";
 import { InfiniteScrollTrigger } from "@/components/InfiniteScrollTrigger";
@@ -285,6 +286,11 @@ export function BrowsePage() {
           )}
           <CatalogEditor key={activeGenre.id} genre={activeGenre} />
         </>
+      )}
+      {!searching && !isError && data?.artist && (
+        <div className="mb-3">
+          <ArtistResult artist={data.artist} />
+        </div>
       )}
       <div className="mb-4 flex items-center justify-between gap-3">
         {/* Still announced when empty, but not drawn above the empty state,

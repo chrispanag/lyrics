@@ -135,7 +135,7 @@ describe("SongSearch", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  it("opens the first match on Enter, without one having to be chosen", async () => {
+  it("opens the catalog on Enter even after matches arrive", async () => {
     const user = userEvent.setup();
     searchAnswers(matches);
 
@@ -143,9 +143,11 @@ describe("SongSearch", () => {
     await user.type(box(), "τραγ");
     await screen.findByRole("option", { name: /Λίμνης/ });
 
+    fireEvent.keyDown(box(), { key: "Enter", isComposing: true });
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
     await user.keyboard("{Enter}");
 
-    expect(screen.getByText("Now at /songs/to-tragoydi-tis-limnis")).toBeInTheDocument();
+    expect(screen.getByText(`Now at /?q=${encodeURIComponent("τραγ")}`)).toBeInTheDocument();
   });
 
   it.each(["debouncing", "loading"])("uses the current text on Enter while %s", async (phase) => {
@@ -200,7 +202,7 @@ describe("SongSearch", () => {
 
     renderSearch();
     await user.type(box(), "zzz");
-    expect(await screen.findByText(/No songs matched/)).toBeInTheDocument();
+    expect(await screen.findByText(/No songs matched/)).toHaveTextContent("check the spelling");
 
     await user.keyboard("{Enter}");
 
@@ -216,6 +218,22 @@ describe("SongSearch", () => {
 
     expect(await screen.findByText(/unavailable/i)).toBeInTheDocument();
     expect(screen.queryByText(/No songs matched/)).not.toBeInTheDocument();
+    searchAnswers(matches);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(box()).toHaveFocus();
+    expect(await screen.findByRole("option", { name: /Λίμνης/ })).toBeVisible();
+  });
+
+  it("offers a credited artist separately even when only their nickname matched", async () => {
+    const artist = { id: "artist-1", slug: "nick-cave", name: "Nick Cave", song_count: 7 };
+    server.use(http.get(`${API}/api/v1/songs`, () => HttpResponse.json({ ...list([]), artist })));
+    renderSearch();
+    await userEvent.type(box(), "nickname");
+    const link = await screen.findByRole("link", { name: "Artist Nick Cave 7 songs" });
+    expect(link).toHaveAttribute("href", "/artists/nick-cave");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    fireEvent.change(box(), { target: { value: "different" } });
+    expect(link).not.toBeInTheDocument();
   });
 
   // React Query keeps the last answer when a refetch fails (as it does on a

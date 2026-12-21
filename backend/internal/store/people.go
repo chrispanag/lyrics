@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/text/unicode/norm"
 )
 
 // PersonFilter narrows a people listing.
@@ -51,9 +54,83 @@ func scanProfile(row pgx.Row, p *Person) error {
 	return row.Scan(append(personFields(p), &p.Bio, &p.Nicknames, &p.BirthDate, &p.DeathDate, &p.PhotoUpdatedAt)...)
 }
 
-// ListPeople returns people matching the filter, with the number of songs each
-// is on. Search is trigram-based, to tolerate misspelled or transliterated
-// names in the editor's autocomplete.
+func personWords(q string) []string {
+	return strings.FieldsFunc(q, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}
+
+// personPrefixes matches all words within one display name, slug or
+// nickname. Never build a match by combining two unrelated aliases.
+func personPrefixes(a *args, words []string) string {
+	// Reject most names with a cheap substring check before parsing words.
+	// The last sigma can take either spelling in BuildTSQuery.
+	var guard string
+	for _, word := range words {
+		word = strings.TrimRight(word, "ςσΣ")
+		if len(word) > len(guard) {
+			guard = word
+		}
+	}
+	part := "(SELECT app_norm(" + a.next(guard) + "))"
+	terms := a.tsquery(BuildTSQuery(strings.Join(words, " ")))
+	return fmt.Sprintf(`(
+		(strpos(p.normalized_name, %[1]s) > 0 AND to_tsvector('public.app_simple', p.normalized_name) @@ %[2]s)
+		OR (strpos(p.slug, %[1]s) > 0 AND to_tsvector('simple', replace(p.slug, '-', ' ')) @@ %[2]s)
+		OR (cardinality(p.nicknames) > 0 AND EXISTS (
+			SELECT FROM unnest(p.nicknames) AS n WHERE to_tsvector('public.app_simple', n) @@ %[2]s
+		))
+	)`, part, terms)
+}
+
+// ArtistMatch is a direct route to the credited catalog, independent of
+// the number of songs whose titles or lyrics happen to mention the artist.
+type ArtistMatch struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	SongCount int       `json:"song_count"`
+}
+
+// MatchingArtist returns a unique credited prefix match or an exact name.
+// Typo suggestions are useful in the editor but too weak for a direct link.
+func (s *Store) MatchingArtist(ctx context.Context, query string) (*ArtistMatch, error) {
+	q := norm.NFC.String(strings.TrimSpace(query))
+	words := personWords(q)
+	if len(words) == 0 || len(words) > 6 || !strings.ContainsFunc(q, unicode.IsLetter) ||
+		utf8.RuneCountInString(strings.Join(words, "")) < 3 {
+		return nil, nil
+	}
+	a := &args{}
+	match := personPrefixes(a, words)
+	type candidate struct {
+		ArtistMatch
+		exact bool
+	}
+	// Check the small set of matching names before reading any credits.
+	// Two credited candidates suffice to detect ambiguity.
+	rows, err := queryAll(ctx, s, "matching artist", `
+		SELECT p.id, p.name, p.slug, credits.total, p.exact
+		FROM (
+			SELECT id, name, slug,
+				replace(normalized_name, 'ς', 'σ') = (SELECT replace(app_norm(`+a.next(q)+`), 'ς', 'σ')) AS exact
+			FROM people p WHERE `+match+`
+			ORDER BY exact DESC
+		) p
+		CROSS JOIN LATERAL (
+			SELECT count(*) AS total FROM (`+creditedSongIDs("p.id")+`) AS credited
+		) credits
+		WHERE credits.total > 0
+		ORDER BY p.exact DESC LIMIT 2`, func(row pgx.Row, c *candidate) error {
+		return row.Scan(&c.ID, &c.Name, &c.Slug, &c.SongCount, &c.exact)
+	}, a.values...)
+	if err != nil || len(rows) == 0 || (len(rows) > 1 && (!rows[0].exact || rows[1].exact)) {
+		return nil, err
+	}
+	return &rows[0].ArtistMatch, nil
+}
+
+// ListPeople keeps similar spellings below whole-name and word prefixes.
 func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, error) {
 	f.Limit = clampLimit(f.Limit)
 
@@ -62,16 +139,14 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 	order := "p.name ASC, p.id ASC"
 
 	if q := strings.TrimSpace(f.Query); q != "" {
-		p := a.next(q)
-		// The prefix arm needs escaped wildcards; the trigram arm and ranking
-		// need the query verbatim.
-		prefix := a.next(escapeLike(q))
-		// Prefix match OR trigram similarity: prefix keeps typing responsive,
-		// similarity catches spelling drift once enough has been typed.
-		conds = append(conds, fmt.Sprintf(
-			"(p.normalized_name LIKE app_norm(%[2]s) || '%%' ESCAPE '%[3]s' "+
-				"OR p.normalized_name %% app_norm(%[1]s))", p, prefix, likeEscape))
-		order = fmt.Sprintf("similarity(p.normalized_name, app_norm(%s)) DESC, p.name ASC, p.id ASC", p)
+		q = norm.NFC.String(q)
+		p := "app_norm(" + a.next(q) + ")"
+		match := "starts_with(p.normalized_name, " + p + ")"
+		if words := personWords(q); len(words) > 0 && len(words) <= 12 {
+			match = "(" + match + " OR " + personPrefixes(a, words) + ")"
+		}
+		conds = append(conds, "("+match+" OR p.normalized_name % "+p+")")
+		order = "p.normalized_name = " + p + " DESC, " + match + " DESC, similarity(p.normalized_name, " + p + ") DESC, " + order
 	}
 	// Keep song_count as the overall total for existing API clients.
 	roleCount := "0"
