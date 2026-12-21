@@ -83,6 +83,8 @@ async function load(path) {
       .getEntriesByType("resource")
       .filter((r) => new URL(r.name).origin === location.origin);
     const scripts = resources.filter((r) => new URL(r.name).pathname.endsWith(".js"));
+    const styles = resources.filter((r) => new URL(r.name).pathname.endsWith(".css"));
+    const fonts = resources.filter((r) => new URL(r.name).pathname.endsWith(".woff2"));
     const documentBytes = performance.getEntriesByType("navigation")[0].encodedBodySize;
     return {
       firstPaintMs: fcp,
@@ -105,6 +107,10 @@ async function load(path) {
         const url = new URL(r.name);
         return url.pathname === "/api/v1/songs" && Number(url.searchParams.get("offset")) > 0;
       }).length,
+      styleCount: styles.length,
+      styleBytes: styles.reduce((n, r) => n + r.encodedBodySize, 0),
+      lastStyleMs: Math.round(Math.max(0, ...styles.map((r) => r.responseEnd))),
+      fontBytes: fonts.reduce((n, r) => n + r.encodedBodySize, 0),
       readerMountedMs: Math.round(
         performance.getEntriesByName("songfolio-reader-mounted")[0].startTime,
       ),

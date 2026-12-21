@@ -1,4 +1,9 @@
-@import "tailwindcss";
+/* Keep test assertions and build tooling out of the shared stylesheet.
+   Storybook uses the same CSS, so its examples stay in the scan. */
+@import "tailwindcss" source("../");
+@source "../../.storybook/preview.tsx";
+@source not "../**/*.test.{ts,tsx}";
+@source not "../test";
 
 /* Dark mode follows an explicit `class` on <html> rather than the media query
    alone, so the in-app toggle can override the system preference. */
