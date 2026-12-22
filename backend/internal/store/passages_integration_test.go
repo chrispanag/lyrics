@@ -340,3 +340,17 @@ func TestLyricPhraseWithinLyricsOnly(t *testing.T) {
 		t.Error("only the phrase entirely in the lyrics should earn a point")
 	}
 }
+
+func TestLyricPhraseRepeatedMiddleWord(t *testing.T) {
+	st := testutil.NewStore(t)
+	const phrase = "winter river river light"
+	mustSongWithLyrics(t, st, "A", phrase)
+	mustSongWithLyrics(t, st, "B", phrase+" then winter river light")
+	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: phrase})
+	if err != nil || total != 2 || len(got) != 2 {
+		t.Fatalf("got %v total=%d err=%v", titles(got), total, err)
+	}
+	if *got[0].Score != *got[1].Score {
+		t.Errorf("a shorter partial raised the full phrase score: %v vs %v", *got[0].Score, *got[1].Score)
+	}
+}

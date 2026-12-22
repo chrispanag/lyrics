@@ -6,6 +6,9 @@ package store
 // once per song. Prefer an unedited reading anywhere in the lyrics over
 // a guessed correction, even if the correction occurs in the chorus.
 //
+// A phrase already has maximum density. Computing it from distinct clues
+// would mistake repeated words in the middle for gaps.
+//
 // The same ordering chooses the excerpt after pagination. Use only terms
 // present in that passage, so a missing word or artist cannot spoil a cover.
 // The uncorrelated OR query skips unrelated lines before counting clues.
@@ -17,15 +20,17 @@ func lyricRankingSQL(phrase string) string {
 	  FROM clues
 	  WHERE ts_filter(s.search_vector, '{D}') @@ expanded
 	), best AS (
-	  SELECT p.body, hit.terms, hit.n, p.words @@ ` + phrase + ` AS ordered,
+	  SELECT p.body, hit.terms, hit.n, hit.ordered,
 	         hit.n - 1
 	           + CASE WHEN p.first_line = p.last_line THEN 0.55 ELSE 0.15 END
 	           + CASE WHEN p.is_chorus THEN 0.08 ELSE 0 END
-	           + CASE WHEN hit.n >= 2 THEN 0.30 * app_lyric_density(p.words, hit.terms) ELSE 0 END
+	           + CASE WHEN hit.ordered THEN 0.30
+	                  WHEN hit.n >= 2 THEN 0.30 * app_lyric_density(p.words, hit.terms)
+	                  ELSE 0 END
 	             AS strength
 	  FROM song_lyric_passages p
 	  CROSS JOIN LATERAL (
-	    SELECT count(*) AS n, array_agg(term) AS terms
+	    SELECT count(*) AS n, array_agg(term) AS terms, p.words @@ ` + phrase + ` AS ordered
 	    FROM lyric_clues WHERE p.words @@ term
 	  ) hit
 	  WHERE p.song_id = s.id AND hit.n > 0
