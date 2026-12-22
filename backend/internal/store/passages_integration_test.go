@@ -94,7 +94,7 @@ func TestLyricPassageRanking(t *testing.T) {
 	mustSongWithLyrics(t, st, "F repeated", strings.Repeat("winter river\n\n", 12))
 	mustSong(t, st, "Winter River")
 	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: "winter river"})
-	want := []string{"Winter River", "E chorus", "F repeated", "D close", "C line", "B verse", "A distant"}
+	want := []string{"Winter River", "E chorus", "F repeated", "D close", "B verse", "C line", "A distant"}
 	if err != nil || total != len(want) || !slices.Equal(titles(got), want) {
 		t.Fatalf("got %v total=%d err=%v, want %v", titles(got), total, err, want)
 	}
@@ -255,5 +255,102 @@ func TestLyricDensityOverlappingPrefixes(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("%q: density %v err=%v, want %v", tc.body, got, err, tc.want)
 		}
+	}
+}
+
+func TestLyricPhraseOrder(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "A reverse", "[Chorus]\nΜου αγάπη")
+	mustSongWithLyrics(t, st, "B apart", "αγάπη και μου")
+	mustSongWithLyrics(t, st, "C forward", "Αγάπη, μου!")
+	for _, tc := range []struct{ query, first string }{
+		{"αγαπη μου", "C forward"},
+		{"agapi mou", "C forward"},
+		{"ΑΓΑΠΗ, ΜΟΥ", "C forward"},
+		{"μου αγαπη", "A reverse"},
+	} {
+		f := store.SongFilter{Query: tc.query, Limit: 1}
+		songs, total, err := st.ListSongs(t.Context(), f)
+		if err != nil || total != 3 || len(songs) != 1 || songs[0].Title != tc.first {
+			t.Errorf("%q: got %v total=%d err=%v, want %s first", tc.query, titles(songs), total, err, tc.first)
+		}
+		cards, total, err := st.ListSongCards(t.Context(), f)
+		if err != nil || total != 3 || len(cards) != 1 || cards[0].Title != tc.first {
+			t.Errorf("%q: got %+v total=%d err=%v", tc.query, cards, total, err)
+		}
+	}
+}
+
+func TestLyricPhraseRepetitions(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "A once", "[Chorus]\nstay here")
+	mustSongWithLyrics(t, st, "B apart", "stay here stay")
+	mustSongWithLyrics(t, st, "C twice", "[Chorus]\nstay here\n\nstay stay here")
+	for _, query := range []string{"stay stay", "stay stay here"} {
+		f := store.SongFilter{Query: query}
+		got, total, err := st.ListSongs(t.Context(), f)
+		if err != nil || total != 3 || len(got) != 3 || got[0].Title != "C twice" {
+			t.Fatalf("%q: got %v total=%d err=%v", query, titles(got), total, err)
+		}
+		f.Sort, f.Offset = store.SortTitle, 2
+		cards, count, err := st.ListSongCards(t.Context(), f)
+		if err != nil || count != total || len(cards) != 1 || cards[0].ID != got[0].ID ||
+			cards[0].Snippet == nil || !strings.HasPrefix(*cards[0].Snippet, "⟦stay⟧ ⟦stay⟧") {
+			t.Errorf("%q: got %+v total=%d err=%v", query, cards, count, err)
+		}
+	}
+}
+
+func TestLyricPhraseBoundaries(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "A", "winter\n\nriver")
+	mustSongWithLyrics(t, st, "B", "river\n\nwinter")
+	mustSongWithLyrics(t, st, "C", "[Chorus]\nriver winter\n\nwinter\nriver")
+	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: "winter river"})
+	if err != nil || total != 3 || len(got) != 3 || got[0].Title != "C" {
+		t.Fatalf("got %v total=%d err=%v", titles(got), total, err)
+	}
+	if *got[1].Score != *got[2].Score {
+		t.Error("verse break counted as an ordered phrase")
+	}
+	if got[0].Snippet == nil || *got[0].Snippet != "⟦winter⟧\n⟦river⟧" {
+		t.Errorf("expected the ordered verse instead of the reversed chorus: %+v", got[0])
+	}
+}
+
+func TestLyricPhraseTitleTypo(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "Ναζιάρα μου", "άλλοι στίχοι")
+	mustSongWithLyrics(t, st, "Αλλού", "ναζάρα μου")
+	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: "Ναζάρα μου"})
+	if err != nil || total != 2 || len(got) != 2 || got[0].Title != "Ναζιάρα μου" {
+		t.Fatalf("short phrase outranked a likely title typo: %v total=%d err=%v", titles(got), total, err)
+	}
+}
+
+func TestLyricPhraseWithinLyricsOnly(t *testing.T) {
+	st := testutil.NewStore(t)
+	mustSongWithLyrics(t, st, "A winter", "river")
+	mustSongWithLyrics(t, st, "B winter", "winter river")
+	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: "winter river"})
+	if err != nil || total != 2 || len(got) != 2 || got[0].Title != "B winter" {
+		t.Fatalf("got %v total=%d err=%v", titles(got), total, err)
+	}
+	if *got[0].Score-*got[1].Score < 1 {
+		t.Error("only the phrase entirely in the lyrics should earn a point")
+	}
+}
+
+func TestLyricPhraseRepeatedMiddleWord(t *testing.T) {
+	st := testutil.NewStore(t)
+	const phrase = "winter river river light"
+	mustSongWithLyrics(t, st, "A", phrase)
+	mustSongWithLyrics(t, st, "B", phrase+" then winter river light")
+	got, total, err := st.ListSongs(t.Context(), store.SongFilter{Query: phrase})
+	if err != nil || total != 2 || len(got) != 2 {
+		t.Fatalf("got %v total=%d err=%v", titles(got), total, err)
+	}
+	if *got[0].Score != *got[1].Score {
+		t.Errorf("a shorter partial raised the full phrase score: %v vs %v", *got[0].Score, *got[1].Score)
 	}
 }

@@ -126,7 +126,7 @@ func (a *args) tsquery(expression string) string {
 
 // Normalization 32 keeps proximity below one, so a repeated chorus cannot
 // outrank an exact title. Only sound out titles matching every term.
-func (q songQuery) score(a *args, expanded string) string {
+func (q songQuery) score(a *args, expanded, phrase string) string {
 	raw := a.next(q.raw)
 	base := fmt.Sprintf(`(
 		CASE
@@ -151,7 +151,14 @@ func (q songQuery) score(a *args, expanded string) string {
 		a.tsquery(q.literal), a.tsquery(q.equivalent))
 	proximity := "ts_rank_cd(" + weightArray + ", s.search_vector, " + expanded + ", 32)"
 	if len(q.clues) < 2 {
+		// Repeating a single clue still requires adjacent positions.
+		if q.phrase != "" {
+			base += ` + CASE WHEN EXISTS (
+				SELECT FROM song_lyric_passages p
+				WHERE p.song_id = s.id AND p.words @@ ` + phrase + `
+			) THEN 1 ELSE 0 END`
+		}
 		return base + " + " + proximity
 	}
-	return base + " + " + clueScore(proximity)
+	return base + " + " + clueScore(proximity, phrase)
 }

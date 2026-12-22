@@ -179,6 +179,7 @@ func measureGreekSearch(t *testing.T, st *store.Store) {
 		{"typo", "q=Μουσκός&genre_slug=genre-12"},
 		{"memory", "q=μουσικος+θαλασσα+ξεχασμενη"},
 		{"passage", "q=κυματα+ανεμο+ξεχασμενη"},
+		{"ordered", "q=κυματα+στον+ανεμο"},
 	} {
 		path := "/api/v1/songs?view=card&limit=20&" + tc.query
 		samples := make([]time.Duration, 30)

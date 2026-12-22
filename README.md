@@ -512,8 +512,14 @@ vector. A single line also serves as its own verse.
 
 The song index finds candidates first. When two or more clues match lyrics,
 the best passage determines proximity before pagination, even if a clue was
-wrong or another matched the artist. More clues together win. At equal
-coverage a line beats a verse, and closer words score higher in either order.
+wrong or another matched the artist. For queries of 2–12 words, a complete
+phrase in the typed order earns a bonus. The words must be consecutive
+in one line or verse. Prefixes and Greeklish count, guessed corrections
+do not. Repeated words need separate positions. For example, `αγάπη μου`
+favors that phrase over `μου αγάπη` while keeping both in the results.
+
+Otherwise, more clues together win. At equal coverage a line beats a
+verse, and closer words score higher in either order.
 Words in separate verses get no proximity bonus. A title word can also help
 locate the right line in the lyrics.
 
