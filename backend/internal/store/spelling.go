@@ -133,6 +133,7 @@ type songQuery struct {
 	raw         string
 	literal     string
 	equivalent  string
+	phrase      string
 	match       string
 	greekPrefix string
 	clues       []searchClue
@@ -221,6 +222,11 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 		} else {
 			allAllowTypos = false
 		}
+	}
+	// Keep word order and repetitions before collapsing independent clues.
+	// A guessed typo can retrieve a song but cannot prove a phrase.
+	if len(equiv) > 1 {
+		q.phrase = strings.Join(equiv, " <-> ")
 	}
 	q.equivalent = strings.Join(equiv, " & ")
 	q.match = strings.Join(all, " & ")

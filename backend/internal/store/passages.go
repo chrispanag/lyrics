@@ -1,6 +1,6 @@
 package store
 
-// Each passage gets credit for its distinct clues, regardless of query order.
+// A complete ordered phrase wins. Otherwise count distinct clues in any order.
 // One more clue beats any tie-break. With equal coverage, a line beats a
 // verse, and nearby words beat scattered ones. Give a refrain a small edge,
 // once per song. Prefer an unedited reading anywhere in the lyrics over
@@ -9,14 +9,15 @@ package store
 // The same ordering chooses the excerpt after pagination. Use only terms
 // present in that passage, so a missing word or artist cannot spoil a cover.
 // The uncorrelated OR query skips unrelated lines before counting clues.
-const lyricRankingSQL = `
+func lyricRankingSQL(phrase string) string {
+	return `
 	WITH lyric_clues AS MATERIALIZED (
 	  SELECT CASE WHEN equivalent <> expanded AND ts_filter(s.search_vector, '{D}') @@ equivalent
 	               THEN equivalent ELSE expanded END AS term
 	  FROM clues
 	  WHERE ts_filter(s.search_vector, '{D}') @@ expanded
 	), best AS (
-	  SELECT p.body, hit.terms, hit.n,
+	  SELECT p.body, hit.terms, hit.n, p.words @@ ` + phrase + ` AS ordered,
 	         hit.n - 1
 	           + CASE WHEN p.first_line = p.last_line THEN 0.55 ELSE 0.15 END
 	           + CASE WHEN p.is_chorus THEN 0.08 ELSE 0 END
@@ -29,27 +30,30 @@ const lyricRankingSQL = `
 	  ) hit
 	  WHERE p.song_id = s.id AND hit.n > 0
 	    AND p.words @@ (SELECT string_agg(fragment, ' | ')::tsquery FROM clues)
-	  ORDER BY strength DESC, p.first_line, p.last_line
+	  ORDER BY ordered DESC, strength DESC, p.first_line, p.last_line
 	  LIMIT 1
 	)`
+}
 
 // A single word needs no passage work until we display the page. Long
 // pasted queries also use the original tsquery without spelling expansion.
-func (q songQuery) headline(a *args, expanded, fallback string) string {
+func (q songQuery) headline(a *args, expanded, phrase, fallback string) string {
 	options := a.next(headlineOptions)
 	// If no verse contains two clues, let ts_headline show both
 	// fragments. Drop missing words and metadata from that query.
-	passage := lyricRankingSQL + `
+	passage := lyricRankingSQL(phrase) + `
 		SELECT CASE WHEN best.n = 1 AND (SELECT count(*) FROM lyric_clues) > 1
 		            THEN s.lyrics ELSE best.body END AS body,
-		       (SELECT string_agg('(' || term::text || ')', ' & ')::tsquery
-		        FROM lyric_clues WHERE best.n = 1 OR term = ANY(best.terms)) AS matched
+		       CASE WHEN best.ordered THEN ` + phrase + ` ELSE
+		         (SELECT string_agg('(' || term::text || ')', ' & ')::tsquery
+		          FROM lyric_clues WHERE best.n = 1 OR term = ANY(best.terms)) END AS matched
 		FROM best`
 	if len(q.clues) < 2 {
-		passage = `SELECT p.body, ` + expanded + ` AS matched
+		passage = `SELECT p.body, CASE WHEN p.words @@ ` + phrase + `
+			              THEN ` + phrase + ` ELSE ` + expanded + ` END AS matched
 			FROM song_lyric_passages p
 			WHERE p.song_id = s.id AND p.words @@ ` + expanded + `
-			ORDER BY (p.first_line = p.last_line) DESC, p.is_chorus DESC,
+			ORDER BY (p.words @@ ` + phrase + `) DESC, (p.first_line = p.last_line) DESC, p.is_chorus DESC,
 			         p.first_line, p.last_line LIMIT 1`
 	}
 	// Keep short lines intact, including punctuation after the last word.

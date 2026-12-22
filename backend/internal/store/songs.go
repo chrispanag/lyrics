@@ -278,6 +278,10 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 	// Count the matching rows before LIMIT, in the same scan that ranks
 	// them. A page beyond the end has no row to carry its total.
 	filterArgs := a.values
+	phrase := "NULL::tsquery"
+	if terms.phrase != "" {
+		phrase = a.tsquery(terms.phrase)
+	}
 
 	// Only relevance needs scores for the entire result set. Other sorts
 	// rank the page after LIMIT, even if the planner considers scoring cheap.
@@ -288,7 +292,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		// Cross-field bonuses can outweigh the numeric title bonus.
 		// Keep exact titles first even when a query ends in capital sigma.
 		extra = ", replace(s.normalized_title, 'ς', 'σ') = (SELECT replace(app_norm(" +
-			a.next(terms.raw) + "), 'ς', 'σ')) AS exact_title, " + terms.score(a, tsqParam) + " AS score"
+			a.next(terms.raw) + "), 'ς', 'σ')) AS exact_title, " + terms.score(a, tsqParam, phrase) + " AS score"
 		materialize = "MATERIALIZED"
 		pageScore = "h.score"
 	} else {
@@ -296,7 +300,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		// the page when neither ordering nor the response needs a score.
 		pageScore = "NULL::double precision"
 		if !cards {
-			pageScore = terms.score(a, tsqParam)
+			pageScore = terms.score(a, tsqParam, phrase)
 		}
 		if f.Sort == SortPopularity {
 			join = "LEFT JOIN song_popularity pop ON pop.song_id = s.id"
@@ -319,7 +323,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		anyTerm = a.tsquery(buildTSQuery(terms.raw, " | "))
 		headline = anyTerm
 	}
-	excerpt := terms.headline(a, tsqParam, headline)
+	excerpt := terms.headline(a, tsqParam, phrase, headline)
 	if cards {
 		// Only parse lyrics for a real lyric hit. The metadata projection
 		// also runs after LIMIT, and uses the same spelling alternatives.
