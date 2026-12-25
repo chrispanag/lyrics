@@ -64,6 +64,10 @@ def main():
     tools = ("next", "vitest", "playwright", "tsc", "biome")
     failures += check("web dependencies", all((bins / name).is_file() for name in tools),
                       "cd web && pnpm install --frozen-lockfile")
+    if browser := os.getenv("SONGFOLIO_CHROMIUM"):
+        failures += check("Cloud Chromium", probe(browser, "--version"), "check SONGFOLIO_CHROMIUM")
+        return int(failures > 0)
+
     # CI installs only the headless shell. Full Chromium alone has a different path.
     plan = probe(str(bins / "playwright"), "install", "--dry-run", "--only-shell", "chromium")
     locations = re.findall(r"Install location:\s*(.+)", plan, re.I)

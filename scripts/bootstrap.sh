@@ -19,13 +19,17 @@ lint=$(sed -n '/golangci-lint-action@/,/version:/s/^ *version: v\(.*\)$/\1/p' .g
 (
   cd backend
   go mod download
-  go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v${lint:?missing CI version}"
+  if [[ "$(golangci-lint version --short 2>/dev/null || true)" != "${lint:?missing CI version}" ]]; then
+    go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint"
+  fi
   migrate=$(go list -m -f '{{.Version}}' github.com/golang-migrate/migrate/v4)
   go install -tags postgres "github.com/golang-migrate/migrate/v4/cmd/migrate@$migrate"
 )
 (
   cd web
   pnpm install --frozen-lockfile
-  pnpm exec playwright install --only-shell chromium
+  if [[ -z "${SONGFOLIO_CHROMIUM:-}" ]]; then
+    pnpm exec playwright install --only-shell chromium
+  fi
 )
 python3 scripts/worktree.py
