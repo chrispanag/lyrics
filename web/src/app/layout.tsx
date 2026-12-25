@@ -1,6 +1,6 @@
 import { requestLocale, requestMessages } from "@/i18n/server";
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource-variable/inter";
 
 import { SESSION_BOOT_SCRIPT } from "@/auth/storedUser";
 import { FONT_SIZE_BOOT_SCRIPT } from "@/lib/fontSize";
@@ -19,10 +19,6 @@ import { STARTUP_BOOT_SCRIPT } from "./startup";
  * an empty shell again. Per request, it renders with the real search params.
  */
 export const dynamic = "force-dynamic";
-
-// Self-hosted at build time; `--font-sans` in styles/index.css reads the
-// variable. Greek because most of the catalog is.
-const inter = Inter({ subsets: ["latin", "greek"], variable: "--font-inter", preload: false });
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await requestMessages();
@@ -75,7 +71,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     // The document follows the interface. SongDetailPage marks the lyrics separately.
     // suppressHydrationWarning: the boot scripts edit this element.
-    <html lang={locale} className={inter.variable} suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body>
         {/* Must run before anything with a background color paints, the
             lyrics at their default size, or a signed-in reader's Sign in.

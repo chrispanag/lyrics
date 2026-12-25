@@ -18,7 +18,11 @@ function storybookProject(theme: "light" | "dark") {
       browser: {
         enabled: true,
         headless: true,
-        provider: playwright(),
+        provider: playwright({
+          launchOptions: process.env.AGENT_CHROMIUM
+            ? { executablePath: process.env.AGENT_CHROMIUM }
+            : {},
+        }),
         instances: [{ browser: "chromium" as const }],
       },
     },

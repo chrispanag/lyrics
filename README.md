@@ -41,6 +41,38 @@ on a cold start. Songs in ordinary synced lists also include lyrics.
 Changes sync on reconnect or the next signed-in visit. The last write received
 by the server wins if the same song was edited on two devices.
 
+## Codex Cloud quick start
+
+On Linux x86-64 with Bash, Make, curl, tar, sha256sum, Node/npm and a running
+Docker Compose v2 daemon, start a guest session from the checkout root.
+
+```bash
+make agent-dev       # bootstrap and serve http://127.0.0.1:5173
+# Ctrl+C stops Next and the API. PostgreSQL stays available.
+make agent-check     # bootstrap and run the complete lint and test targets
+```
+
+Both commands run `make agent-setup`. It caches Go, golangci-lint, Node and
+pnpm under the ignored `.agent-tools/`, installs the frozen web lockfile and
+uses system Chromium when available. Set `AGENT_CHROMIUM` to an absolute
+browser path to override detection. Without Chromium, setup downloads the
+Playwright headless shell. Inter ships with the web dependencies.
+
+Existing `.worktree.local` settings supply the database, API and web ports.
+Otherwise the bootstrap starts only the Compose database on port 5433. It creates
+`lyrics_agent`, applies the embedded migrations and loads samples when the
+songs table is empty. The guest API uses that database even if `.env` points
+elsewhere. A local empty signing key set keeps authenticated requests disabled.
+Next proxies browser API calls to the same origin it uses for server reads.
+The API defaults to 18792 because Cloud reserves 8080. To change it, run
+`AGENT_API_PORT=18793 make agent-dev`.
+
+For individual commands run `make agent-setup` and then
+`source scripts/agent-env.sh` in your Bash shell. Setup can also run when
+preparing a Cloud image to warm the tool and dependency caches. The first
+run needs access to npm, Go modules, dl.google.com, GitHub releases and Docker
+Hub. Re-run setup after changing checkout or updating dependencies.
+
 ## Quick start
 
 Run `make doctor` with Python 3.11+ to check your local toolchain. It lists

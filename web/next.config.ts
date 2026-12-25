@@ -55,6 +55,7 @@ const nextConfig: NextConfig = {
   // the ingress routes /api to Go first, and an ungated rewrite would silently
   // start serving /api if that rule were ever dropped.
   async rewrites() {
+    const origin = process.env.API_ORIGIN?.trim().replace(/\/+$/, "") || "http://localhost:8080";
     // Explicit Markdown first. Browser navigation, wildcards, q=0 and RSC
     // requests keep their ordinary routes. Only unmatched paths reach fallback.
     const has = [
@@ -68,12 +69,7 @@ const nextConfig: NextConfig = {
       beforeFiles: [{ source: "/", has, destination: "/markdown/catalog" }],
       afterFiles:
         process.env.NODE_ENV === "development"
-          ? [
-              {
-                source: "/api/:path*",
-                destination: `${process.env.API_ORIGIN || "http://localhost:8080"}/api/:path*`,
-              },
-            ]
+          ? [{ source: "/api/:path*", destination: `${origin}/api/:path*` }]
           : [],
       fallback: [{ source: "/:path*", has, destination: "/markdown/missing" }],
     };

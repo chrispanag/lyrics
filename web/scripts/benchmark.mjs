@@ -8,7 +8,7 @@ if (!baseURL || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL).h
   throw new Error("Set E2E_BASE_URL to a local production build.");
 }
 const median = (samples) => samples.toSorted((a, b) => a - b)[Math.floor(samples.length / 2)];
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.AGENT_CHROMIUM || undefined });
 
 async function openPage(throttle) {
   const page = await browser.newPage({

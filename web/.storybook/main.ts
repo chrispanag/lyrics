@@ -29,14 +29,16 @@ const config: StorybookConfig = {
     // `SortableSongList`) is found mid-run instead, re-optimized and reloaded —
     // which on a cold cache, as in CI, loads a second React and every hook
     // throws. Read from package.json, so a new dependency needs no entry here.
-    // `next` is the exception: the app's shell, which no story imports.
+    // Skip the Next shell and CSS-only fonts. Vite optimizes JavaScript here.
     const { dependencies } = JSON.parse(
       readFileSync(path.join(import.meta.dirname, "../package.json"), "utf8"),
     ) as { dependencies: Record<string, string> };
     config.optimizeDeps ??= {};
     config.optimizeDeps.include = [
       ...(config.optimizeDeps.include ?? []),
-      ...Object.keys(dependencies).filter((name) => name !== "next"),
+      ...Object.keys(dependencies).filter(
+        (name) => name !== "next" && name !== "@fontsource-variable/inter",
+      ),
     ];
     // Next inlines `process.env.NEXT_PUBLIC_*` at build time and Vite does not,
     // so `api/client.ts` would throw on `process` in the browser. Mirror Next:

@@ -96,7 +96,7 @@ before(
       }
     }
     assert.ok(baseURL, "Production server did not start");
-    browser = await chromium.launch();
+    browser = await chromium.launch({ executablePath: process.env.AGENT_CHROMIUM || undefined });
   },
   { timeout: 30000 },
 );

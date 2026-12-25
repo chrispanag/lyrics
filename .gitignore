@@ -37,3 +37,6 @@ songs.ndjson
 
 # Local bootstrap tools
 .tools/
+
+# Local Cloud toolchain and guest API
+/.agent-tools/

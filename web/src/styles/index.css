@@ -28,12 +28,10 @@
    solid for them, and a modal's dim is not blurred. */
 @custom-variant reduced-transparency (@media (prefers-reduced-transparency: reduce));
 
-/* `inline` because `--font-inter` is set by next/font on <html>; see
-   app/layout.tsx. */
 @theme inline {
   --font-sans:
-    var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, "Noto Sans", sans-serif;
 }
 
 @theme {
