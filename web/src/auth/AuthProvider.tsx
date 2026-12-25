@@ -14,6 +14,7 @@ import {
   AuthContext,
   UserContext,
   PASSWORD_CHANGE_UNAVAILABLE_ERROR,
+  PROFILE_LOAD_ERROR,
   RESET_UNCONFIGURED_ERROR,
   namedError,
   type AuthContextValue,
@@ -102,7 +103,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
 
     void (async () => {
-      const token = await getAccessToken();
+      // An SDK chunk failure must settle the guards without erasing the
+      // offline profile. A later sign-in can load the SDK again.
+      const token = await getAccessToken().catch(() => null);
       if (cancelled) return;
 
       if (!token) {
@@ -143,23 +146,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Everything after Prelude mints a session, whichever credential opened it
   // (password reset's code included); skipping a step leaves it half signed in.
-  const completeSignIn = useCallback(async () => {
-    // Before the profile load, whose token would otherwise be answered as a guest's.
-    markSession(true);
-    // The cache still holds the signed-out state until it is dropped.
-    await (await sessionClient()).invalidateCache();
+  const completeSignIn = useCallback(
+    async (email?: string) => {
+      // A new session must never unlock another reader's offline snapshot.
+      const previous = storedUser();
+      if (previous && previous.email.toLowerCase() !== email?.trim().toLowerCase()) storeUser(null);
+      // Before the profile load, whose token would otherwise be answered as a guest's.
+      markSession(true);
+      // The cache still holds the signed-out state until it is dropped.
+      await (await sessionClient()).invalidateCache();
 
-    const profile = await loadProfile();
-    setUser(profile);
-    if (!profile) storeUser(null);
-    // Cached responses were fetched as a guest and may now differ.
-    await queryClient.invalidateQueries();
-  }, [loadProfile, queryClient]);
+      const profile = await loadProfile();
+      setUser(profile);
+      if (!profile) throw namedError(PROFILE_LOAD_ERROR, "Could not load the signed-in profile.");
+      // Cached responses were fetched as a guest and may now differ.
+      await queryClient.invalidateQueries();
+    },
+    [loadProfile, queryClient],
+  );
 
   const login = useCallback(
     async (email: string, password: string) => {
       await (await sessionClient()).loginWithPassword({ identifier: email, password });
-      await completeSignIn();
+      await completeSignIn(email);
     },
     [completeSignIn],
   );

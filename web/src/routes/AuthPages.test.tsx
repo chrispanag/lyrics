@@ -13,6 +13,7 @@ import { TestApp } from "@/test/app";
 import { ApiError } from "@/api/client";
 import {
   PASSWORD_CHANGE_UNAVAILABLE_ERROR,
+  PROFILE_LOAD_ERROR,
   RESET_UNCONFIGURED_ERROR,
   namedError,
   type AuthContextValue,
@@ -999,6 +1000,16 @@ describe("sign-in and sign-up screens", () => {
 
     await waitFor(() => expect(login).toHaveBeenCalledWith("singer@example.com", "a-secret"));
     expect(await screen.findByTestId("location")).toHaveTextContent("/lists/list-1?sort=title");
+  });
+
+  it("offers another sign-in when the profile could not load", async () => {
+    const login = vi.fn().mockRejectedValue(namedError(PROFILE_LOAD_ERROR, "Unavailable"));
+    renderWithProviders(<LoginPage />, { route: "/login", auth: { login } });
+    await userEvent.type(screen.getByLabelText("Email"), "singer@example.com");
+    await userEvent.type(screen.getByLabelText("Password"), "a-secret");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText(/could not load your profile/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 
   // Naming which half was wrong would say which addresses are registered.

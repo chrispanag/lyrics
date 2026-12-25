@@ -5,6 +5,14 @@ import { keys } from "./hooks";
 import { songMatchesRef } from "@/lib/listContext";
 import type { Song, SongList } from "@/lib/types";
 
+// Copy and delete change membership for potentially many songs at once.
+function refreshListsAndMembership(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.lists() }),
+    queryClient.invalidateQueries({ queryKey: ["song-lists"] }),
+  ]);
+}
+
 export function useCreateList() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -26,7 +34,7 @@ export function useCopyList() {
         method: "POST",
         body: name === undefined ? {} : { name },
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.lists() }),
+    onSuccess: () => refreshListsAndMembership(queryClient),
   });
 }
 
@@ -104,7 +112,10 @@ export function useDeleteList() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/api/v1/lists/${id}`, { method: "DELETE" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.lists() }),
+    onSuccess: (_data, id) => {
+      queryClient.removeQueries({ queryKey: keys.list(id), exact: true });
+      return refreshListsAndMembership(queryClient);
+    },
   });
 }
 

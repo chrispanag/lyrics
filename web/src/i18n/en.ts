@@ -104,6 +104,7 @@ export const en = {
   pictureFailed: "Your picture could not be saved.",
   appearance: "Appearance",
 
+  signInProfileFailed: "We could not load your profile. Please try signing in again.",
   invalidLogin: "That email and password combination was not recognized.",
   welcome: "Welcome back",
   signInToManage: "Sign in to manage your lists",
