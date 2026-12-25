@@ -43,6 +43,16 @@ by the server wins if the same song was edited on two devices.
 
 ## Quick start
 
+Run `make doctor` with Python 3.11+ to check your local toolchain. It lists
+missing prerequisites and exits unsuccessfully until they are available.
+It does not install dependencies, start services or require Prelude credentials.
+On a fresh checkout, install the web dependencies before installing Chromium.
+
+See [AGENTS.md](AGENTS.md) for a map of the codebase, focused test commands
+and shared skills. Edit skills under `.agents/skills/` and keep the links
+in `.claude/skills/` pointing there. Run `make test-skills` for the offline
+import tests using only the Python standard library.
+
 ```bash
 cp .env.example .env      # then fill in the Prelude values (see below)
 make up                   # start PostgreSQL

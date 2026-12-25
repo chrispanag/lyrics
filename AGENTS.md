@@ -1,0 +1,84 @@
+# Songfolio
+
+Multilingual song lyrics catalog (Greek + English) at `songfolio.live`: a Go
+REST API with PostgreSQL, a Next.js (App Router) frontend, and authentication
+through Prelude Auth. The repository, Go module and web package are still named
+`lyrics`. `README.md` covers setup, Prelude configuration, the API, the catalog
+import and deployment.
+
+## Layout
+
+```
+backend/
+  cmd/api, cmd/migrate, cmd/import-songs   entry points
+  internal/api        HTTP handlers and router (server.go)
+  internal/store      pgx queries (hand-written)
+  internal/auth       Prelude token verification
+  internal/prelude    Prelude Management API client
+  internal/httpx      handler/error envelope, client IP
+  internal/imaging    avatar normalization
+  internal/testutil   test DB, token issuer, fixtures
+  migrations/         SQL migrations (embedded via embed.go)
+web/
+  src/app/            App Router routes including (auth), (shell)/(plain) and (shell)/(reader)
+  src/routes/         screen components rendered by each page.tsx
+  src/components/     shared UI
+  src/lib/            helpers; navigation.tsx is the routing seam
+  src/api/            client.ts (fetch) and hooks.ts (React Query)
+  src/auth/           auth provider and Prelude SDK session
+  src/test/           MSW handlers, TestProviders, TestRouter, TestApp
+  e2e/                Playwright
+  icons/              icon sources and generator (make icons)
+.do/app.yaml, scripts/deploy-do.sh   DigitalOcean App Platform
+```
+
+## Start here
+
+Read [backend conventions](backend/AGENTS.md) for Go or migrations. For web
+work read [Next.js instructions](web/AGENTS.md) and [frontend conventions](web/src/AGENTS.md).
+Next regenerates web/AGENTS.md and web/CLAUDE.md. Leave those files intact.
+
+Run commands from the repository root. Start with `make doctor` for local
+prerequisites and `make help` for targets. See [Quick start](README.md#quick-start)
+for setup. Use `make up` for PostgreSQL on port 5433, `make seed` for sample
+songs, `make api` for port 8080 and `make web` for port 5173. Use `make mobile`
+for LAN testing and `make icons` to regenerate the app icons.
+
+Worktrees don't inherit the ignored `.env`. Supply required values through
+the environment. Never print or commit credentials. Check the target database
+before seeding or migrating. Avoid `make clean` (deletes the database volume)
+and `make db-reset` (drops the schema) on shared or valuable data.
+
+## Cross-stack rules
+
+- Every song API route accepts both slugs and UUIDs. Build and parse song
+  addresses through `web/src/lib/listContext.ts`.
+- Keep `extractVideoId`, `parseYouTubeURL` and the importer's `youTubeVideoID` in sync.
+- The API omits zero `song_count` values. Treat absence as zero.
+- Lyrics are user input. Preserve `⟦…⟧` snippet markers and use `scriptBody`
+  for JSON-LD. Never render user text as HTML.
+- Map new public settings through both web and mobile in `Makefile`,
+  `docker-compose.yml`, `web/Dockerfile` and `scripts/deploy-do.sh`.
+
+## Verify changes
+
+| Changed area | Local checks |
+| --- | --- |
+| Go or SQL | `make lint-backend test-backend` |
+| Web | `make lint-web test-web` |
+| Both stacks | `make check` |
+| Agent skills | `make test-skills` |
+
+Add regression tests for changed behavior. Run focused tests while iterating
+and the relevant checks before handing off. Inspect the diff and report skipped
+or blocked checks. `make format` rewrites both stacks.
+
+CI also builds binaries and images and tests production web performance
+(see [PERFORMANCE.md](PERFORMANCE.md)). Authenticated `make e2e` needs
+[Prelude credentials](README.md#running-the-end-to-end-tests).
+
+## Shared skills
+
+See [.agents/skills](.agents/skills) for catalog imports (`songfolio-import`),
+comment cleanup (`trim-comments`) and the explicit `ship-pr` workflow, which
+includes pushing and merging. Use the latter only on user request.

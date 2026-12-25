@@ -20,7 +20,7 @@ surrounding density is what is being reduced.
 - **Nothing given**: every tracked source file
   (`git ls-files '*.go' '*.ts' '*.tsx' '*.mjs' '*.sql' '*.sh' Makefile '*.yaml' '*.yml'`).
 
-Over ~15 files, split by directory and hand each batch to a parallel subagent
+When delegation is available and permitted for changes over ~15 files, split by directory and hand each batch to a parallel subagent
 with this file's rubric and the instruction to edit comments only. Batches must
 not share files.
 
@@ -65,7 +65,7 @@ to that point in one or two lines, present tense. Typical keepers after trimming
 - An external quirk the code works around: `// Prelude's iss is the bare host, not https://.`
 - A constraint the code cannot express: ordering, thread-safety, must-run-before.
 
-If the full reasoning matters and is already in `CLAUDE.md`, the comment can be a
+If the full reasoning matters and is already in `AGENTS.md`, the comment can be a
 one-line pointer to that section.
 
 ### Keep untouched
