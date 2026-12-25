@@ -67,11 +67,21 @@ Next proxies browser API calls to the same origin it uses for server reads.
 The API defaults to 18792 because Cloud reserves 8080. To change it, run
 `AGENT_API_PORT=18793 make agent-dev`.
 
-For individual commands run `make agent-setup` and then
-`source scripts/agent-env.sh` in your Bash shell. Setup can also run when
-preparing a Cloud image to warm the tool and dependency caches. The first
-run needs access to npm, Go modules, dl.google.com, GitHub releases and Docker
-Hub. Re-run setup after changing checkout or updating dependencies.
+For the Lyrics Cloud environment, prepare the snapshot from a revision of
+`main` that contains `scripts/agent-setup.sh`. Run the following in the setup
+chat before saving for future chats. Use the same command for a startup
+script if the environment supports one.
+
+```bash
+make -C /workspace/lyrics agent-setup
+```
+
+Setup needs a running Docker daemon and access to npm, Go modules,
+dl.google.com, GitHub releases and Docker Hub on the first run. It stores
+package and build caches under `.agent-tools/cache/` so the home directory
+can stay read-only. Repeating setup starts PostgreSQL if needed and keeps
+existing guest songs. For individual commands after setup, run
+`source scripts/agent-env.sh` in each Bash shell.
 
 ## Quick start
 
