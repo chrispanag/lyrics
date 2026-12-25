@@ -21,12 +21,13 @@ import {
 } from "./context";
 import {
   OTP_LOGIN_CONFIG_ID,
+  SESSION_HINT,
   getAccessToken,
   markSession,
   mayHaveSession,
   sessionClient,
 } from "./session";
-import { SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
+import { PROFILE_KEY, SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
 import type { User } from "@/lib/types";
 
 /**
@@ -47,6 +48,26 @@ const PASSWORD_WRITE_SCOPE = "prld:pwd:write";
  * lives in `./session`, outside React, so a token exists before the first effect.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  // Remount the entire account tree so draft state and in-flight profile
+  // reads from the old session cannot repopulate the new one.
+  const [generation, setGeneration] = useState(0);
+  const reset = useCallback(() => setGeneration((n) => n + 1), []);
+  return (
+    <Session key={generation} external={generation > 0} reset={reset}>
+      {children}
+    </Session>
+  );
+}
+
+function Session({
+  children,
+  external,
+  reset,
+}: {
+  children: ReactNode;
+  external: boolean;
+  reset: () => void;
+}) {
   // A guest, as a server renders, until the last session's snapshot
   // (./storedUser) is taken before the first paint: a refresh flashes no guest
   // chrome. `loading` still means nothing is known; every redirect reads it.
@@ -56,11 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   useLayoutEffect(() => {
     // biome-ignore lint/nursery/useReactCompiler: read once before paint, for the reason above.
-    setUser(storedUser());
+    if (!external) setUser(storedUser());
     // React draws the right chrome from here; the boot script's hint would keep
     // Sign in hidden from a reader who signs out.
     document.documentElement.removeAttribute(SESSION_ATTRIBUTE);
-  }, []);
+  }, [external]);
   const queryClient = useQueryClient();
 
   // The open challenge per scope. Keyed by scope so no flow can reuse another's
@@ -98,14 +119,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [queryClient]);
 
+  useEffect(() => {
+    const checkAccount = () => {
+      const current = mayHaveSession() ? storedUser()?.id : undefined;
+      if (current === user?.id && !loading) return;
+      queryClient.clear();
+      reset();
+    };
+    const changed = (event: StorageEvent) => {
+      if (event.key === null || event.key === SESSION_HINT || event.key === PROFILE_KEY)
+        checkAccount();
+    };
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) checkAccount();
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", restored);
+    };
+  }, [loading, user, queryClient, reset]);
+
   // Restore an existing session on first paint.
   useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      // An SDK chunk failure must settle the guards without erasing the
-      // offline profile. A later sign-in can load the SDK again.
-      const token = await getAccessToken().catch(() => null);
+      // During an account switch the old snapshot can disappear before
+      // the new one arrives. Wait for the new profile event in that gap.
+      const expected = external && mayHaveSession() ? storedUser()?.id : undefined;
+      // An SDK load failure must still settle the guards.
+      const token = external && !expected ? null : await getAccessToken(external).catch(() => null);
       if (cancelled) return;
 
       if (!token) {
@@ -117,14 +162,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const profile = await loadProfile();
       if (cancelled) return;
 
-      setUser(profile);
+      // Never restore a cached token for a different account.
+      setUser(external && profile?.id !== expected ? null : profile);
       setLoading(false);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [loadProfile]);
+  }, [external, loadProfile]);
 
   // Initial guest rendering must not clear the previous account before
   // session restoration. Never sync from the speculative stored profile.

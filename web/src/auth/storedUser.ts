@@ -5,7 +5,7 @@ import { ROLES, type User } from "@/lib/types";
  * runs so a refresh does not flash guest chrome. It decides what to draw, never
  * where anyone goes: redirects read `loading` first. No token is kept here.
  */
-const KEY = "lyrics:last-user";
+export const PROFILE_KEY = "lyrics:last-user";
 
 /**
  * Set on <html> by `SESSION_BOOT_SCRIPT` until `AuthProvider` takes over;
@@ -22,14 +22,14 @@ export const SESSION_ATTRIBUTE = "data-session";
  */
 export const SESSION_BOOT_SCRIPT =
   `try{` +
-  `if(localStorage.getItem(${JSON.stringify(KEY)})!==null)` +
+  `if(localStorage.getItem(${JSON.stringify(PROFILE_KEY)})!==null)` +
   `document.documentElement.setAttribute(${JSON.stringify(SESSION_ATTRIBUTE)},"")` +
   `}catch(e){}`;
 
 /** The profile to paint until the real one arrives, if there is one. */
 export function storedUser(): User | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return null;
     return asUser(JSON.parse(raw));
   } catch {
@@ -41,7 +41,7 @@ export function storedUser(): User | null {
 /** Whether a snapshot is stored at all, valid or not, as the boot script reads it. */
 export function hasStoredUser(): boolean {
   try {
-    return localStorage.getItem(KEY) !== null;
+    return localStorage.getItem(PROFILE_KEY) !== null;
   } catch {
     return false;
   }
@@ -51,8 +51,8 @@ export function hasStoredUser(): boolean {
 export function storeUser(user: User | null): void {
   try {
     const previous = storedUser()?.id;
-    if (user) localStorage.setItem(KEY, JSON.stringify(user));
-    else localStorage.removeItem(KEY);
+    if (user) localStorage.setItem(PROFILE_KEY, JSON.stringify(user));
+    else localStorage.removeItem(PROFILE_KEY);
     if (previous && previous !== user?.id) indexedDB.deleteDatabase(`songfolio-lists-${previous}`);
   } catch {
     // A browser that will not store it only loses the early paint.
