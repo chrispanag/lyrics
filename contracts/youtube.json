@@ -1,0 +1,13 @@
+[
+  ["a1B2c3D4_-5", "a1B2c3D4_-5"],
+  [" https://youtu.be/a1B2c3D4_-5?t=2 ", "a1B2c3D4_-5"],
+  ["https://M.YOUTUBE.COM/watch?v=a1B2c3D4_-5", "a1B2c3D4_-5"],
+  ["https://www.youtube-nocookie.com/embed/a1B2c3D4_-5", "a1B2c3D4_-5"],
+  ["https://music.youtube.com/watch?v=a1B2c3D4_-5", "a1B2c3D4_-5"],
+  ["https://youtube.com/live/a1B2c3D4_-5", "a1B2c3D4_-5"],
+  ["https://youtube.com/shorts/a1B2c3D4_-5", "a1B2c3D4_-5"],
+  ["https://example.org/watch?v=a1B2c3D4_-5", ""],
+  ["https://youtube.com/watch?V=a1B2c3D4_-5", ""],
+  ["https://youtu.be/short", ""],
+  ["", ""]
+]

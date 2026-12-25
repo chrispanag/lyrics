@@ -1,6 +1,10 @@
 package api
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
 // parseYouTubeURL is the authority that extractVideoId (web) and the importer's
 // copy agree with, so every accepted shape is pinned, not a sample.
@@ -89,5 +93,22 @@ func TestParseYouTubeURLRefuses(t *testing.T) {
 				t.Errorf("parseYouTubeURL(%q) returned %q, want refusal: %s", tc.raw, got, tc.why)
 			}
 		})
+	}
+}
+
+func TestSharedVideoLinks(t *testing.T) {
+	data, err := os.ReadFile("../../../contracts/youtube.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases [][2]string
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range cases {
+		got, ok := parseYouTubeURL(tc[0])
+		if ok != (tc[1] != "") || got != tc[1] {
+			t.Errorf("%q yielded %q, want %q", tc[0], got, tc[1])
+		}
 	}
 }

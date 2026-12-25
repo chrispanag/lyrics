@@ -1,7 +1,9 @@
 package api_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
 	"testing"
 
 	"github.com/christos/lyrics/backend/internal/store"
@@ -95,4 +97,37 @@ func TestASongAnswersAtItsSlugAndItsID(t *testing.T) {
 			t.Errorf("slug moved to %q on a retitle", patched.Slug)
 		}
 	})
+}
+
+func TestSongDetailContract(t *testing.T) {
+	data, err := os.ReadFile("../../../contracts/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Components struct {
+			Schemas map[string]struct {
+				Required []string
+			}
+		}
+	}
+	if err := json.Unmarshal(data, &spec); err != nil {
+		t.Fatal(err)
+	}
+	required := spec.Components.Schemas["Song"].Required
+	if len(required) == 0 {
+		t.Fatal("missing Song contract")
+	}
+	h := newHarness(t)
+	id := h.seedSong(nil, "Contract test")
+	resp := h.do(http.MethodGet, "/api/v1/songs/"+id, "", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	song := decode[map[string]any](t, resp)
+	for _, field := range required {
+		if _, ok := song[field].(string); !ok {
+			t.Errorf("missing or non-string field %q", field)
+		}
+	}
 }
