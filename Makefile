@@ -9,6 +9,47 @@ endif
 
 DATABASE_URL ?= postgres://lyrics:lyrics@localhost:5433/lyrics?sslmode=disable
 MIGRATIONS   := backend/migrations
+export PATH := $(CURDIR)/.tools/bin:$(PATH)
+WEB_PORT ?= 5173
+DEMO_PORT ?= 6006
+-include .worktree.local
+
+.PHONY: worktree-init bootstrap demo
+worktree-init: ## Allocate checkout-specific ports and a private Compose project
+	python3 scripts/worktree.py
+
+bootstrap: ## Install project dependencies and start a private test database
+	bash scripts/bootstrap.sh
+	$(MAKE) up doctor
+
+demo: ## Explore fixture-backed pages without Prelude or PostgreSQL
+	@echo "Open http://localhost:$(DEMO_PORT)/?path=/story/pages-browse--catalog"
+	cd web && env -u NEXT_PUBLIC_API_BASE_URL pnpm exec storybook dev --host 127.0.0.1 --exact-port -p $(DEMO_PORT) --no-open
+
+.PHONY: check-fast check-backend check-web check-production check-changed
+check-fast: ## Run Go unit packages and web unit tests without Docker
+	cd backend && go test ./internal/auth ./internal/config ./internal/httpx ./internal/imaging ./internal/prelude
+	cd web && pnpm run test
+
+check-backend: lint-backend test-backend ## Lint, test and build Go
+	cd backend && go build ./...
+
+check-web: lint-web test-web ## Run web lint, coverage and browser stories
+
+check-production: ## Build the web app and check bundles and performance
+	cd web && pnpm run build && pnpm run test:bundles && pnpm run benchmark && WITH_WORKER=1 pnpm run benchmark -g 'production catalog'
+
+BASE ?= origin/main
+.PHONY: check-architecture test-contracts
+check-architecture: ## Check App Router boundaries and offline version against BASE
+	python3 scripts/check-architecture.py "$(BASE)"
+
+test-contracts: up ## Exercise shared video fixtures and song responses on both stacks
+	cd backend && REQUIRE_TEST_DATABASE=1 go test ./internal/api ./cmd/import-songs -run 'TestSharedVideoLinks|TestSongDetailContract|TestASongAnswersAtItsSlugAndItsID' -count=1
+	cd web && pnpm run test src/api/contracts.test.ts
+
+check-changed: check-architecture ## Select checks against BASE, including local and untracked changes
+	@python3 scripts/check-changed.py "$(BASE)"
 
 .PHONY: help
 help: ## Show this help
@@ -22,7 +63,7 @@ doctor: ## Check local development prerequisites without installing anything
 
 .PHONY: test-skills
 test-skills: ## Run offline agent skill regression tests
-	@for skill in ship-pr songfolio-import trim-comments; do \
+	@for skill in ship-pr songfolio-import trim-comments add-api-endpoint database-migration add-ui-feature; do \
 		test .claude/skills/$$skill/SKILL.md -ef .agents/skills/$$skill/SKILL.md || \
 			{ echo "Broken shared skill link: $$skill"; exit 1; }; \
 	done
@@ -30,12 +71,7 @@ test-skills: ## Run offline agent skill regression tests
 
 .PHONY: up
 up: ## Start Postgres and wait for it to accept connections
-	docker compose up -d db
-	@printf 'waiting for postgres'
-	@until docker compose exec -T db pg_isready -U lyrics -d lyrics >/dev/null 2>&1; do \
-		printf '.'; sleep 1; \
-	done
-	@echo ' ready'
+	docker compose up -d --wait --wait-timeout 90 db
 
 .PHONY: up-all
 # The API does not migrate on boot, so a fresh volume leaves it serving 500s
@@ -99,10 +135,9 @@ api: migrate ## Run the API locally
 	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/api
 
 .PHONY: test-backend
-# Integration tests skip themselves without a database, which would quietly
-# turn a broken schema into a green run — so the database is a prerequisite.
+# A failed connection must never turn into a passing run of skipped tests.
 test-backend: up ## Run backend tests with the race detector
-	cd backend && go test ./... -count=1 -race
+	cd backend && REQUIRE_TEST_DATABASE=1 go test ./... -count=1 -race $(GO_TEST_ARGS)
 
 .PHONY: lint-backend
 # CI's golangci-lint pin is the one version; a different local binary is
@@ -129,7 +164,7 @@ web: ## Run the web dev server
 	cd web && NEXT_PUBLIC_PRELUDE_APP_ID="$(PRELUDE_APP_ID)" \
 		NEXT_PUBLIC_PRELUDE_SDK_KEY="$(PRELUDE_SDK_KEY)" \
 		NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN="$(PRELUDE_SESSION_DOMAIN)" \
-		NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID="$(PRELUDE_OTP_LOGIN_CONFIG_ID)" pnpm run dev
+		NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID="$(PRELUDE_OTP_LOGIN_CONFIG_ID)" pnpm exec next dev -p $(WEB_PORT) -H 0.0.0.0
 
 .PHONY: mobile
 # Open this machine's LAN IP on :5173 (`ipconfig getifaddr en0`). Emptying
@@ -140,7 +175,7 @@ mobile: ## Run the web dev server for testing from a phone on this network
 	cd web && NEXT_PUBLIC_API_BASE_URL= NEXT_PUBLIC_PRELUDE_APP_ID="$(PRELUDE_APP_ID)" \
 		NEXT_PUBLIC_PRELUDE_SDK_KEY="$(PRELUDE_SDK_KEY)" \
 		NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN="$(PRELUDE_SESSION_DOMAIN)" \
-		NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID="$(PRELUDE_OTP_LOGIN_CONFIG_ID)" pnpm run dev
+		NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID="$(PRELUDE_OTP_LOGIN_CONFIG_ID)" pnpm exec next dev -p $(WEB_PORT) -H 0.0.0.0
 
 .PHONY: install
 install: ## Install frontend dependencies
@@ -172,7 +207,7 @@ icons: ## Regenerate the app icons and og card from web/icons/*.svg
 	cd web/icons && pnpm install --frozen-lockfile && node generate.mjs
 
 .PHONY: e2e
-# Playwright starts its own `pnpm run dev`, so the session domain has to be mapped
+# Playwright starts its own `pnpm exec next dev -p $(WEB_PORT) -H 0.0.0.0`, so the session domain has to be mapped
 # here too: without it the browser signs in against the default host while the
 # API expects the custom issuer, and every signed-in spec fails on a valid login.
 e2e: ## Run the Playwright smoke suite (needs Prelude credentials, see README)

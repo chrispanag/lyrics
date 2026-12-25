@@ -60,12 +60,31 @@ and `make db-reset` (drops the schema) on shared or valuable data.
 - Map new public settings through both web and mobile in `Makefile`,
   `docker-compose.yml`, `web/Dockerfile` and `scripts/deploy-do.sh`.
 
+Use [isolated development](README.md#isolated-development) for parallel work.
+`make bootstrap` prepares a checkout, `make demo` serves mock pages.
+Use `make check-fast` for selected Go unit packages and web unit tests,
+`make check-changed BASE=origin/main` for checks selected from the diff
+(use the immediate parent branch for a stack), and `make check-production`
+for production web checks.
+
+## Contracts and architecture
+
+- [API details](docs/api.md) and [OpenAPI](contracts/openapi.json) cover the
+  song response. The schema describes a minimum subset. Keep required string
+  fields consistent with the HTTP handler and `makeSong` in the MSW fixtures.
+- `contracts/youtube.json` contains shared input and expected ID pairs.
+  Empty output means rejection. Add cases to this common subset alongside
+  parser-specific tests. Run `make test-contracts` for Go and web checks.
+- See [architecture and search](docs/architecture.md) for indexing and ranking.
+  `make check-architecture BASE=origin/main` checks loading boundaries and
+  reader asset versioning. Use the stack parent as BASE when applicable.
+
 ## Verify changes
 
 | Changed area | Local checks |
 | --- | --- |
-| Go or SQL | `make lint-backend test-backend` |
-| Web | `make lint-web test-web` |
+| Go or SQL | `make check-backend` |
+| Web | `make check-web` |
 | Both stacks | `make check` |
 | Agent skills | `make test-skills` |
 
@@ -79,6 +98,7 @@ CI also builds binaries and images and tests production web performance
 
 ## Shared skills
 
-See [.agents/skills](.agents/skills) for catalog imports (`songfolio-import`),
+Use `add-api-endpoint`, `database-migration` and `add-ui-feature` for their
+respective workflows. See [.agents/skills](.agents/skills) for catalog imports (`songfolio-import`),
 comment cleanup (`trim-comments`) and the explicit `ship-pr` workflow, which
 includes pushing and merging. Use the latter only on user request.
