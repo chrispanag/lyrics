@@ -273,3 +273,76 @@ it("shows server notes with a warning when the offline copy cannot be written", 
   expect(store.read().notes).toEqual([note]);
   stop();
 });
+
+it.each(["new text", ""])(
+  "skips an edit superseded by another tab while draining the queue (%s)",
+  async (body) => {
+    const first = { ...note, id: "first", pending: true };
+    localStorage.setItem(key, JSON.stringify([first, { ...note, pending: true }]));
+    const [held, release] = deferred();
+    const [started, start] = deferred();
+    const writes: string[] = [];
+    let remote = note.body;
+    server.use(
+      http.put(`${endpoint}/first`, async () => {
+        if (!writes.length) {
+          writes.push("first");
+          start();
+          await held;
+        }
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.put(item, async ({ request }) => {
+        remote = ((await request.json()) as { body: string }).body;
+        writes.push(remote);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete(item, () => {
+        remote = "";
+        writes.push(remote);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get(endpoint, () => HttpResponse.json(remote ? [{ ...note, body: remote }] : [])),
+    );
+    const a = createNotesStore(owner.id);
+    const b = createNotesStore(owner.id);
+    const stop = a.subscribe(() => {});
+    await started;
+    b.save(song, body);
+    const end = b.subscribe(() => {});
+    await waitFor(() => expect(b.read().pending).toBe(false));
+    release();
+    await waitFor(() => expect(a.read().pending).toBe(false));
+    expect(writes).toEqual(["first", body]);
+    expect(remote).toBe(body);
+    stop();
+    end();
+  },
+);
+
+it("reads the queue only after acquiring the account lock", async () => {
+  const [held, release] = deferred();
+  const request = vi.fn(async (_key: string, _options: LockOptions, run: () => Promise<void>) => {
+    await held;
+    await run();
+  });
+  const put = vi.fn(() => new HttpResponse(null, { status: 204 }));
+  server.use(
+    http.put(item, put),
+    http.get(endpoint, () => HttpResponse.json([note])),
+  );
+  localStorage.setItem(key, JSON.stringify([{ ...note, pending: true }]));
+  Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
+  const store = createNotesStore(owner.id);
+  const stop = store.subscribe(() => {});
+  try {
+    expect(request.mock.calls[0]?.[0]).toBe(key);
+    localStorage.setItem(key, JSON.stringify([note]));
+    release();
+    await waitFor(() => expect(store.read().pending).toBe(false));
+    expect(put).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    Reflect.deleteProperty(navigator, "locks");
+  }
+});

@@ -59,7 +59,15 @@ function noteEditor(song) {
         status.textContent = t.noteChanged;
         return;
       }
-      const updated = { id, slug, title, language, body: field.value.trim(), pending: true };
+      const updated = {
+        id,
+        slug,
+        title,
+        language,
+        body: field.value.trim(),
+        pending: true,
+        editId: crypto.randomUUID(),
+      };
       localStorage.setItem(
         `lyrics:notes:${owner}`,
         JSON.stringify([...rows.filter((n) => n.id !== id), updated]),
