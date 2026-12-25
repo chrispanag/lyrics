@@ -1,0 +1,10 @@
+{
+  "name": "Songfolio",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/go:1": { "version": "1.27.0" },
+    "ghcr.io/devcontainers/features/node:1": { "version": "26" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y postgresql-client python3 && make bootstrap && cd web && PATH=$PWD/../.tools/bin:$PATH pnpm exec playwright install-deps chromium"
+}

@@ -68,7 +68,12 @@ const nextConfig: NextConfig = {
       beforeFiles: [{ source: "/", has, destination: "/markdown/catalog" }],
       afterFiles:
         process.env.NODE_ENV === "development"
-          ? [{ source: "/api/:path*", destination: "http://localhost:8080/api/:path*" }]
+          ? [
+              {
+                source: "/api/:path*",
+                destination: `${process.env.API_ORIGIN || "http://localhost:8080"}/api/:path*`,
+              },
+            ]
           : [],
       fallback: [{ source: "/:path*", has, destination: "/markdown/missing" }],
     };

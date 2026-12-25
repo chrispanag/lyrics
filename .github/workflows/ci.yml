@@ -26,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: make test-skills
+      - run: python3 scripts/test-worktree.py
 
   # Decides which of the jobs below a pull request needs, so a change confined
   # to one stack does not wait on the other's suite. A skipped job reports as
@@ -127,7 +128,7 @@ jobs:
       - name: Test
         working-directory: backend
         env:
-          # Without it the integration tests skip and a broken schema goes green.
+          REQUIRE_TEST_DATABASE: "1"
           TEST_DATABASE_URL: postgres://lyrics:lyrics@localhost:5433/lyrics?sslmode=disable
         run: go test ./... -count=1 -race
 
