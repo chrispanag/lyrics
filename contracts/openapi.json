@@ -1,0 +1,40 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Songfolio public song detail",
+    "version": "1.0.0",
+    "description": "Minimum fields used to identify a song. Additional response fields are allowed."
+  },
+  "paths": {
+    "/api/v1/songs/{id}": {
+      "get": {
+        "operationId": "getSong",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "Permanent slug or UUID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Song detail",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Song"}}}
+          },
+          "404": {"description": "Unknown song address"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Song": {
+        "type": "object",
+        "required": ["id", "slug", "title", "language"],
+        "properties": {
+          "id": {"type": "string", "format": "uuid"},
+          "slug": {"type": "string"},
+          "title": {"type": "string"},
+          "language": {"type": "string"},
+          "lyrics": {"type": "string"}
+        }
+      }
+    }
+  }
+}

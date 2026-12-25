@@ -67,6 +67,18 @@ Use `make check-fast` for selected Go unit packages and web unit tests,
 (use the immediate parent branch for a stack), and `make check-production`
 for production web checks.
 
+## Contracts and architecture
+
+- [API details](docs/api.md) and [OpenAPI](contracts/openapi.json) cover the
+  song response. The schema describes a minimum subset. Keep required string
+  fields consistent with the HTTP handler and `makeSong` in the MSW fixtures.
+- `contracts/youtube.json` contains shared input and expected ID pairs.
+  Empty output means rejection. Add cases to this common subset alongside
+  parser-specific tests. Run `make test-contracts` for Go and web checks.
+- See [architecture and search](docs/architecture.md) for indexing and ranking.
+  `make check-architecture BASE=origin/main` checks loading boundaries and
+  reader asset versioning. Use the stack parent as BASE when applicable.
+
 ## Verify changes
 
 | Changed area | Local checks |
@@ -86,6 +98,7 @@ CI also builds binaries and images and tests production web performance
 
 ## Shared skills
 
-See [.agents/skills](.agents/skills) for catalog imports (`songfolio-import`),
+Use `add-api-endpoint`, `database-migration` and `add-ui-feature` for their
+respective workflows. See [.agents/skills](.agents/skills) for catalog imports (`songfolio-import`),
 comment cleanup (`trim-comments`) and the explicit `ship-pr` workflow, which
 includes pushing and merging. Use the latter only on user request.

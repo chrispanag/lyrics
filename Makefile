@@ -40,7 +40,15 @@ check-production: ## Build the web app and check bundles and performance
 	cd web && pnpm run build && pnpm run test:bundles && pnpm run benchmark && WITH_WORKER=1 pnpm run benchmark -g 'production catalog'
 
 BASE ?= origin/main
-check-changed: ## Select checks against BASE, including local and untracked changes
+.PHONY: check-architecture test-contracts
+check-architecture: ## Check App Router boundaries and offline version against BASE
+	python3 scripts/check-architecture.py "$(BASE)"
+
+test-contracts: up ## Exercise shared video fixtures and song responses on both stacks
+	cd backend && REQUIRE_TEST_DATABASE=1 go test ./internal/api ./cmd/import-songs -run 'TestSharedVideoLinks|TestSongDetailContract|TestASongAnswersAtItsSlugAndItsID' -count=1
+	cd web && pnpm run test src/api/contracts.test.ts
+
+check-changed: check-architecture ## Select checks against BASE, including local and untracked changes
 	@python3 scripts/check-changed.py "$(BASE)"
 
 .PHONY: help
@@ -55,7 +63,7 @@ doctor: ## Check local development prerequisites without installing anything
 
 .PHONY: test-skills
 test-skills: ## Run offline agent skill regression tests
-	@for skill in ship-pr songfolio-import trim-comments; do \
+	@for skill in ship-pr songfolio-import trim-comments add-api-endpoint database-migration add-ui-feature; do \
 		test .claude/skills/$$skill/SKILL.md -ef .agents/skills/$$skill/SKILL.md || \
 			{ echo "Broken shared skill link: $$skill"; exit 1; }; \
 	done

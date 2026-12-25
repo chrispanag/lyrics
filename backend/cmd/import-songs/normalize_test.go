@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/christos/lyrics/backend/internal/store"
@@ -326,3 +328,19 @@ func TestFingerprintCountsPerformers(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestSharedVideoLinks(t *testing.T) {
+	data, err := os.ReadFile("../../../contracts/youtube.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases [][2]string
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range cases {
+		if got := youTubeVideoID(tc[0]); got != tc[1] {
+			t.Errorf("%q yielded %q, want %q", tc[0], got, tc[1])
+		}
+	}
+}
