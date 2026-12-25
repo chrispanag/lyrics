@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -183,8 +184,9 @@ func (s *Store) DeleteList(ctx context.Context, id uuid.UUID) error {
 
 // editItems serializes changes to one list before reading positions. A
 // successful change touches the list for the sitemap. A duplicate add does not.
-func (s *Store) editItems(ctx context.Context, id uuid.UUID, edit func(pgx.Tx) (bool, error)) error {
-	return s.inTx(ctx, func(tx pgx.Tx) error {
+func (s *Store) editItems(ctx context.Context, id uuid.UUID, edit func(pgx.Tx) (bool, error)) (time.Time, error) {
+	var updated time.Time
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		var locked uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT id FROM lists WHERE id = $1 FOR NO KEY UPDATE`, id).Scan(&locked); err != nil {
 			return translateErr(err)
@@ -193,25 +195,27 @@ func (s *Store) editItems(ctx context.Context, id uuid.UUID, edit func(pgx.Tx) (
 		if err != nil || !changed {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE lists SET updated_at = now() WHERE id = $1`, id)
+		err = tx.QueryRow(ctx, `UPDATE lists SET updated_at = now() WHERE id = $1 RETURNING updated_at`, id).Scan(&updated)
 		return translateErr(err)
 	})
+	return updated, err
 }
 
 // AddSongToList appends a song. Re-adding a song is an idempotent no-op.
 func (s *Store) AddSongToList(ctx context.Context, listID, songID uuid.UUID) error {
-	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
+	_, err := s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO list_items (list_id, song_id, position)
 			VALUES ($1, $2, coalesce((SELECT max(position) + 1 FROM list_items WHERE list_id = $1), 0))
 			ON CONFLICT (list_id, song_id) DO NOTHING`, listID, songID)
 		return tag.RowsAffected() != 0, translateErr(err)
 	})
+	return err
 }
 
 // RemoveSongFromList drops an entry.
 func (s *Store) RemoveSongFromList(ctx context.Context, listID, songID uuid.UUID) error {
-	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
+	_, err := s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
 		tag, err := tx.Exec(ctx, `DELETE FROM list_items WHERE list_id = $1 AND song_id = $2`, listID, songID)
 		if err != nil {
 			return false, translateErr(err)
@@ -221,13 +225,14 @@ func (s *Store) RemoveSongFromList(ctx context.Context, listID, songID uuid.UUID
 		}
 		return true, nil
 	})
+	return err
 }
 
 // MoveSong places one song before another or at the end if beforeID is nil.
 // Rank the current order first (removals can leave gaps), then give the
 // moving row the target's rank, winning the tie. A missing target or source
 // produces no rows and changes nothing.
-func (s *Store) MoveSong(ctx context.Context, listID, songID uuid.UUID, beforeID *uuid.UUID) error {
+func (s *Store) MoveSong(ctx context.Context, listID, songID uuid.UUID, beforeID *uuid.UUID) (time.Time, error) {
 	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
 		tag, err := tx.Exec(ctx, `
 			WITH ranked AS (
@@ -261,7 +266,7 @@ func (s *Store) MoveSong(ctx context.Context, listID, songID uuid.UUID, beforeID
 // omitted are pushed after the ordered ones, so a stale client cannot drop them.
 // The ids must be distinct: a repeat is indistinguishable from a song not in the
 // list and returns ErrNotFound, so callers reject duplicates first.
-func (s *Store) ReorderList(ctx context.Context, listID uuid.UUID, songIDs []uuid.UUID) error {
+func (s *Store) ReorderList(ctx context.Context, listID uuid.UUID, songIDs []uuid.UUID) (time.Time, error) {
 	return s.editItems(ctx, listID, func(tx pgx.Tx) (bool, error) {
 		// WITH ORDINALITY numbers the array from 1, and positions start at 0.
 		tag, err := tx.Exec(ctx, `

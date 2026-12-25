@@ -300,7 +300,8 @@ func (s *Server) handleReorderList(w http.ResponseWriter, r *http.Request) error
 		if req.SongID == nil || req.SongIDs != nil || (req.BeforeID != nil && *req.SongID == *req.BeforeID) {
 			return httpx.Validation("Supply one song to move and a different destination, or an ordered array of song IDs.")
 		}
-		if err := s.store.MoveSong(r.Context(), list.ID, *req.SongID, req.BeforeID); err != nil {
+		list.UpdatedAt, err = s.store.MoveSong(r.Context(), list.ID, *req.SongID, req.BeforeID)
+		if err != nil {
 			return storeError(err, "Song in this list")
 		}
 		httpx.JSON(w, http.StatusOK, list)
@@ -325,12 +326,11 @@ func (s *Server) handleReorderList(w http.ResponseWriter, r *http.Request) error
 		seen[songID] = struct{}{}
 	}
 
-	if err := s.store.ReorderList(r.Context(), list.ID, req.SongIDs); err != nil {
+	list.UpdatedAt, err = s.store.ReorderList(r.Context(), list.ID, req.SongIDs)
+	if err != nil {
 		return storeError(err, "Song in this list")
 	}
 
-	// The row as loaded, without songs: this runs on every drop, and a reorder
-	// changes nothing in the row itself.
 	httpx.JSON(w, http.StatusOK, list)
 	return nil
 }

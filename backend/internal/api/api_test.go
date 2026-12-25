@@ -524,15 +524,26 @@ func TestReorderList(t *testing.T) {
 		return got
 	}
 
+	checkTimestamp := func(resp *http.Response) {
+		t.Helper()
+		got := decode[store.List](t, resp).UpdatedAt
+		want := decode[store.List](t, h.do("GET", path, token, nil)).UpdatedAt
+		if got.IsZero() || !got.Equal(want) {
+			t.Errorf("reorder updated_at = %v, GET returned %v", got, want)
+		}
+	}
+
 	reorder := func(ids ...string) *http.Response {
 		t.Helper()
 		return h.do("POST", path+"/reorder", token, map[string]any{"song_ids": ids})
 	}
 
 	t.Run("a full payload is applied verbatim", func(t *testing.T) {
-		if resp := reorder(songs[3], songs[1], songs[0], songs[2]); resp.StatusCode != http.StatusOK {
+		resp := reorder(songs[3], songs[1], songs[0], songs[2])
+		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
 		}
+		checkTimestamp(resp)
 		if got := order(); !slices.Equal(got, []int{3, 1, 0, 2}) {
 			t.Errorf("order = %v, want [3 1 0 2]", got)
 		}
@@ -588,9 +599,11 @@ func TestReorderList(t *testing.T) {
 			{0, nil, []int{1, 2, 3, 0}},
 		} {
 			body := map[string]any{"song_id": songs[step.song], "before_id": step.before}
-			if resp := h.do("POST", path+"/reorder", token, body); resp.StatusCode != http.StatusOK {
+			resp := h.do("POST", path+"/reorder", token, body)
+			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("move: %d", resp.StatusCode)
 			}
+			checkTimestamp(resp)
 			if got := order(); !slices.Equal(got, step.order) {
 				t.Errorf("order = %v, want %v", got, step.order)
 			}
