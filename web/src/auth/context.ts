@@ -17,6 +17,8 @@ export const RESET_UNCONFIGURED_ERROR = "PasswordResetUnconfiguredError";
  */
 export const PASSWORD_CHANGE_UNAVAILABLE_ERROR = "PasswordChangeUnavailableError";
 
+export const PROFILE_LOAD_ERROR = "ProfileLoadError";
+
 /** Builds an `Error` carrying a `name` the screens match on. */
 export function namedError(name: string, message: string): Error {
   const error = new Error(message);
