@@ -19,6 +19,14 @@ concurrency:
 # default is six hours, which is what a hung test or a stuck service container
 # would otherwise hold a runner for. There is no workflow-level setting.
 jobs:
+  skills:
+    name: Agent skills
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: make test-skills
+
   # Decides which of the jobs below a pull request needs, so a change confined
   # to one stack does not wait on the other's suite. A skipped job reports as
   # passing, so this stays compatible with required status checks — which is

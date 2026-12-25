@@ -15,6 +15,19 @@ help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
+.PHONY: doctor
+doctor: ## Check local development prerequisites without installing anything
+	@command -v python3 >/dev/null || { echo "Install Python 3.11+ to run doctor"; exit 1; }
+	python3 scripts/doctor.py
+
+.PHONY: test-skills
+test-skills: ## Run offline agent skill regression tests
+	@for skill in ship-pr songfolio-import trim-comments; do \
+		test .claude/skills/$$skill/SKILL.md -ef .agents/skills/$$skill/SKILL.md || \
+			{ echo "Broken shared skill link: $$skill"; exit 1; }; \
+	done
+	python3 -B -m unittest discover -s .agents/skills/songfolio-import/scripts -p 'test_*.py'
+
 .PHONY: up
 up: ## Start Postgres and wait for it to accept connections
 	docker compose up -d db
@@ -111,7 +124,7 @@ lint-backend: ## Check formatting and lint the backend
 
 .PHONY: web
 # Next exposes only NEXT_PUBLIC_ variables, so .env values are mapped here. A new
-# variable needs every mapping CLAUDE.md lists under "Environment".
+# variable needs every mapping listed in the root AGENTS.md.
 web: ## Run the web dev server
 	cd web && NEXT_PUBLIC_PRELUDE_APP_ID="$(PRELUDE_APP_ID)" \
 		NEXT_PUBLIC_PRELUDE_SDK_KEY="$(PRELUDE_SDK_KEY)" \
