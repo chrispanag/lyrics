@@ -6,6 +6,8 @@ import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import path from "node:path";
 
+const executablePath = process.env.SONGFOLIO_CHROMIUM;
+
 /** Every story as a test in a real Chromium, its axe check included, starting in `theme`. */
 function storybookProject(theme: "light" | "dark") {
   return {
@@ -18,7 +20,7 @@ function storybookProject(theme: "light" | "dark") {
       browser: {
         enabled: true,
         headless: true,
-        provider: playwright(),
+        provider: playwright({ launchOptions: executablePath ? { executablePath } : {} }),
         instances: [{ browser: "chromium" as const }],
       },
     },

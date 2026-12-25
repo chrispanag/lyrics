@@ -13,6 +13,7 @@ export PATH := $(CURDIR)/.tools/bin:$(PATH)
 WEB_PORT ?= 5173
 DEMO_PORT ?= 6006
 -include .worktree.local
+-include .tools/cloud.mk
 
 .PHONY: worktree-init bootstrap demo
 worktree-init: ## Allocate checkout-specific ports and a private Compose project

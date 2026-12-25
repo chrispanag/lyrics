@@ -99,6 +99,27 @@ contributor, loading and error examples. Lists and admin pages use fixture
 users. These are isolated screens backed by MSW. Live sign-in and end-to-end
 navigation still require the regular application.
 
+### Codex Cloud setup
+
+For the Debian Cloud image with Docker running, use this setup command
+from the repository root in the environment editor and save for future chats.
+
+```bash
+bash scripts/codex-setup.sh
+```
+
+The script uses the image's Make, GCC, Python 3.11+, npm, curl, tar, libpq
+and Docker Compose. It installs missing project tools under `.tools/` and
+runs `make bootstrap`. Setup needs access to npm, Go downloads and modules,
+and Docker Hub. No application secrets are needed.
+
+Run `make doctor` in a new chat to check the restored tools. Make targets use
+the image's Chromium when available. CI still installs its pinned browser.
+For direct shell commands outside Make, use
+`export PATH="$PWD/.tools/bin:$PATH"` and, for the system browser,
+`export SONGFOLIO_CHROMIUM="$(command -v chromium)"`. Run `make up` if
+PostgreSQL isn't running after restore.
+
 ### Testing from a phone
 
 `make mobile` runs the same dev server, bound to every interface. Next does not

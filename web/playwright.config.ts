@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const executablePath = process.env.SONGFOLIO_CHROMIUM;
+
 /**
  * The signed-in specs need real Prelude credentials and skip without them. See
  * README → Running the end-to-end tests.
@@ -16,6 +18,7 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
 
   use: {
+    launchOptions: executablePath ? { executablePath } : {},
     baseURL: process.env.E2E_BASE_URL ?? localURL,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
