@@ -34,3 +34,6 @@ songs.ndjson
 *.swp
 
 .remember/
+
+# Local bootstrap tools
+.tools/

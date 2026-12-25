@@ -60,12 +60,19 @@ and `make db-reset` (drops the schema) on shared or valuable data.
 - Map new public settings through both web and mobile in `Makefile`,
   `docker-compose.yml`, `web/Dockerfile` and `scripts/deploy-do.sh`.
 
+Use [isolated development](README.md#isolated-development) for parallel work.
+`make bootstrap` prepares a checkout, `make demo` serves mock pages.
+Use `make check-fast` for selected Go unit packages and web unit tests,
+`make check-changed BASE=origin/main` for checks selected from the diff
+(use the immediate parent branch for a stack), and `make check-production`
+for production web checks.
+
 ## Verify changes
 
 | Changed area | Local checks |
 | --- | --- |
-| Go or SQL | `make lint-backend test-backend` |
-| Web | `make lint-web test-web` |
+| Go or SQL | `make check-backend` |
+| Web | `make check-web` |
 | Both stacks | `make check` |
 | Agent skills | `make test-skills` |
 

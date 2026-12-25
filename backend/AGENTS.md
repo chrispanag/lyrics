@@ -16,11 +16,11 @@ From the repository root run
 
 ```sh
 make up
-(cd backend && go test ./internal/store -run '^TestSongSlugMatchesSlugify$' -count=1 -v)
+make test-backend GO_TEST_ARGS="-run ^TestSongSlugMatchesSlugify -v"
 ```
 
-Check for skips. Database tests skip when PostgreSQL is unreachable, even if
-the command succeeds. `TEST_DATABASE_URL` overrides the local default. Use a
-test server that allows database creation. Tests truncate fixtures in stable
-per-package databases, so avoid concurrent runs of the same package on one
-server. Finish with `make lint-backend test-backend` for lint and race checks.
+Standalone `go test` can skip integration tests when PostgreSQL is unreachable.
+Make and CI set `REQUIRE_TEST_DATABASE=1` to fail instead. Use `make worktree-init`
+before starting services in concurrent checkouts. Each checkout gets its own
+PostgreSQL volume. Tests truncate fixtures in per-package databases, so avoid
+simultaneous runs of the same package on the same server.
