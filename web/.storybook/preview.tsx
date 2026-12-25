@@ -8,6 +8,7 @@ import type { User } from "@/lib/types";
 import { API, handlers } from "@/test/handlers";
 import { TestRoutes } from "@/test/routes";
 import { TestProviders } from "@/test/TestProviders";
+import "@fontsource-variable/inter";
 import "@/styles/index.css";
 
 /*

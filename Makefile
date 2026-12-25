@@ -186,7 +186,7 @@ install: ## Install frontend dependencies
 # The stories run in a headless Chromium: `pnpm exec playwright install chromium`
 # once, if `make e2e` has never been run on this machine.
 test-web: ## Run frontend unit tests with coverage, then every story as a test
-	cd web && pnpm run test:coverage && pnpm run test:stories
+	cd web && pnpm run test:coverage $(VITEST_ARGS) && pnpm run test:stories
 
 .PHONY: storybook
 storybook: ## Run Storybook on :6006
@@ -229,3 +229,17 @@ lint: lint-backend lint-web ## Lint everything
 
 .PHONY: check
 check: lint test ## Lint and test everything
+
+DB_PORT ?= 5433
+agent-setup agent-dev agent-check: export DB_PORT := $(DB_PORT)
+agent-dev: export WEB_PORT := $(WEB_PORT)
+
+.PHONY: agent-setup agent-dev agent-check
+agent-setup: ## Install Cloud tools and prepare the isolated guest database
+	bash scripts/agent-setup.sh
+
+agent-dev: agent-setup ## Start the guest API and Next.js without Prelude credentials
+	bash -c 'source scripts/agent-env.sh && exec node scripts/agent-dev.mjs'
+
+agent-check: agent-setup ## Run checks sequentially with two Vitest workers
+	bash -c 'source scripts/agent-env.sh && exec $(MAKE) -j1 check VITEST_ARGS=--maxWorkers=2 TEST_DATABASE_URL=postgres://lyrics:lyrics@127.0.0.1:$(DB_PORT)/lyrics?sslmode=disable'

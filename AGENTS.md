@@ -38,6 +38,12 @@ Read [backend conventions](backend/AGENTS.md) for Go or migrations. For web
 work read [Next.js instructions](web/AGENTS.md) and [frontend conventions](web/src/AGENTS.md).
 Next regenerates web/AGENTS.md and web/CLAUDE.md. Leave those files intact.
 
+In [Codex Cloud](README.md#codex-cloud-quick-start), use `make agent-dev` for
+a seeded guest session or `make agent-check` for sequential lint and tests.
+Both run `make agent-setup`. For focused commands after setup, run
+`source scripts/agent-env.sh` in each Bash shell. Allow access to the Docker
+socket and package caches. Avoid concurrent builds during browser tests.
+
 Run commands from the repository root. Start with `make doctor` for local
 prerequisites and `make help` for targets. See [Quick start](README.md#quick-start)
 for setup. Use `make up` for PostgreSQL on port 5433, `make seed` for sample

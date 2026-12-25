@@ -17,6 +17,7 @@ export default defineConfig({
 
   use: {
     baseURL: process.env.E2E_BASE_URL ?? localURL,
+    launchOptions: process.env.AGENT_CHROMIUM ? { executablePath: process.env.AGENT_CHROMIUM } : {},
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },

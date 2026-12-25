@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import nextConfig from "../next.config";
 import { ADMIN_TABS } from "@/routes/adminTabs";
@@ -28,5 +28,26 @@ describe("next.config headers", () => {
       list.some(({ key, value }) => key === "Cache-Control" && value.includes("max-age=86400")),
     );
     expect(cached?.source).toContain("llms.txt");
+  });
+});
+
+describe("development API proxy", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["development", undefined, "http://localhost:8080"],
+    ["development", "http://127.0.0.1:18792/", "http://127.0.0.1:18792"],
+    ["production", "http://api", null],
+  ] as const)("routes %s requests with API_ORIGIN=%s", async (mode, origin, expected) => {
+    vi.stubEnv("NODE_ENV", mode);
+    vi.stubEnv("API_ORIGIN", origin);
+    const rules = await nextConfig.rewrites?.();
+    expect(rules).toMatchObject({
+      afterFiles: expected
+        ? [{ source: "/api/:path*", destination: `${expected}/api/:path*` }]
+        : [],
+    });
   });
 });
