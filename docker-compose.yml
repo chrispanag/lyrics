@@ -10,7 +10,7 @@ services:
       # Deterministic collation, so ordering does not shift with the host locale.
       POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
     ports:
-      - "5433:5432"
+      - "${DB_PORT:-5433}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -40,7 +40,7 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
-      - "8080:8080"
+      - "${API_PORT:-8080}:8080"
     depends_on:
       db:
         condition: service_healthy
@@ -68,7 +68,7 @@ services:
       WEB_VITALS_SAMPLE_RATE: ${WEB_VITALS_SAMPLE_RATE:-0}
     # `next start` listens on 3000; 5173 is what CORS_ORIGINS above names.
     ports:
-      - "5173:3000"
+      - "${WEB_PORT:-5173}:3000"
     depends_on:
       - api
 

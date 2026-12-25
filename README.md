@@ -73,6 +73,32 @@ copy to keep in sync.
 
 `make help` lists every target.
 
+### Isolated development
+
+Use the repository dev container on a compatible cloud or local host, or
+start with Go from `backend/go.mod`, Node from `.node-version`, npm, Python
+3.11+, Make, a C compiler, psql and Docker with Compose v2. Run `make bootstrap`
+in a new checkout. It installs pinned tools under `.tools/bin`, downloads
+Go modules, installs the frozen web dependencies and Chromium shell, then
+starts PostgreSQL and runs the prerequisite checks. Make adds the local bin
+directory to PATH. For direct commands use `export PATH="$PWD/.tools/bin:$PATH"`.
+On Linux install missing browser libraries with
+`(cd web && pnpm exec playwright install-deps chromium)`.
+
+Bootstrap runs `make worktree-init` automatically. Run that target separately
+if dependencies are already installed. The ignored `.worktree.local` file
+selects a private Compose project, volume and available ports. It overrides
+local database and origin settings from `.env` for Make. Read the file for
+the assigned ports. Use Make to start and stop services so Compose receives
+these settings. Run `make down` before retiring a checkout. The default
+ports below apply to checkouts without this file.
+
+For a demo without credentials or a database, install the web dependencies
+and run `make demo`. Open the printed Storybook URL. Browse includes catalog,
+contributor, loading and error examples. Lists and admin pages use fixture
+users. These are isolated screens backed by MSW. Live sign-in and end-to-end
+navigation still require the regular application.
+
 ### Testing from a phone
 
 `make mobile` runs the same dev server, bound to every interface. Next does not
@@ -812,8 +838,8 @@ they cover — the generated search vector, the denormalization triggers,
 `ts_headline`, spelling lookup and ranking — lives in the database and cannot be exercised
 by a fake. Each test binary gets its own database (`go test ./...` runs packages
 in parallel, and a shared one means each package truncates the other's fixtures
-mid-test). They **skip** rather than fail when no database is reachable, so
-`make test-backend` starts one first.
+mid-test). Standalone Go tests can skip without PostgreSQL. CI and
+`make test-backend` set `REQUIRE_TEST_DATABASE=1` to fail if it is unreachable.
 
 Token verification is tested against a locally generated key set served by
 `httptest`, which is the only way to produce expired, wrong-issuer, and
