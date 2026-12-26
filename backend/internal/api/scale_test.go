@@ -184,6 +184,7 @@ func measureGreekSearch(t *testing.T, st *store.Store) {
 	} {
 		path := "/api/v1/songs?view=card&limit=20&" + tc.query
 		samples := make([]time.Duration, 30)
+		var first []byte
 		var total int
 		for i := -6; i < len(samples); i++ {
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
@@ -194,7 +195,11 @@ func measureGreekSearch(t *testing.T, st *store.Store) {
 			if w.Code != http.StatusOK {
 				t.Fatalf("%s: %d %s", tc.name, w.Code, w.Body.String())
 			}
-			if i == -6 || i == len(samples)-1 {
+			if i == len(samples)-1 && !slices.Equal(first, w.Body.Bytes()) {
+				t.Fatalf("%s: search results changed between warmup and final request", tc.name)
+			}
+			if i == -6 {
+				first = w.Body.Bytes()
 				var page struct {
 					Meta struct {
 						Total int `json:"total"`
@@ -204,7 +209,7 @@ func measureGreekSearch(t *testing.T, st *store.Store) {
 				if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
 					t.Fatal(err)
 				}
-				if page.Meta.Total < 1 || len(page.Data) != min(20, page.Meta.Total) || (i >= 0 && page.Meta.Total != total) {
+				if page.Meta.Total < 1 || len(page.Data) != min(20, page.Meta.Total) {
 					t.Fatalf("%s: unexpected result count %d (page size %d)", tc.name, page.Meta.Total, len(page.Data))
 				}
 				total = page.Meta.Total

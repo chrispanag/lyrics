@@ -160,5 +160,8 @@ func (q songQuery) score(a *args, expanded, phrase string) string {
 		}
 		return base + " + " + proximity
 	}
+	// A partial match has no cover for the full query. Avoid walking
+	// all positions in ts_rank_cd to rediscover its zero proximity.
+	proximity = "CASE WHEN s.search_vector @@ " + expanded + " THEN " + proximity + " ELSE 0 END"
 	return base + " + " + clueScore(proximity, phrase)
 }
