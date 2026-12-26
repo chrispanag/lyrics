@@ -133,6 +133,56 @@ test("cold sync batches distinct songs and keeps the previous snapshot on a part
   expect(result.snapshot.songs).toHaveLength(2);
 });
 
+test("a 500-song library only downloads changed bodies on subsequent syncs", async ({ page }) => {
+  await signedIn(page);
+  const counts = await page.evaluate(async () => {
+    const { syncLists } = await import("/list-cache.js");
+    const songs = Array.from({ length: 500 }, (_, i) => ({
+      id: String(i),
+      updated_at: "v1",
+      credits: [],
+    }));
+    const lists = Array.from({ length: 20 }, (_, i) => ({
+      id: String(i),
+      name: String(i),
+      songs: songs.slice(i * 25, i * 25 + 25),
+    }));
+    const sync = async () => {
+      let reads = 0;
+      const request = async (path, options) => {
+        reads++;
+        if (path === "/api/v1/offline-lists") return { owner_id: "reader", lists };
+        return {
+          owner_id: "reader",
+          songs: options.body.song_ids.map((id) => ({
+            ...songs[Number(id)],
+            title: id,
+            lyrics: "Lyrics",
+          })),
+        };
+      };
+      await syncLists("reader", request, new AbortController().signal);
+      return reads;
+    };
+    const cold = await sync();
+    const warm = await sync();
+    lists[0].songs.reverse();
+    const reorder = await sync();
+    songs[42].updated_at = "v2";
+    const edit = await sync();
+    const snapshot = await window.snapshot();
+    return {
+      cold,
+      warm,
+      reorder,
+      edit,
+      first: snapshot.lists[0].ids[0],
+      version: snapshot.songs.find((s) => s.id === "42").updated_at,
+    };
+  });
+  expect(counts).toEqual({ cold: 11, warm: 1, reorder: 1, edit: 2, first: "24", version: "v2" });
+});
+
 test("unrelated mutations leave the offline library alone", async ({ page }) => {
   await signedIn(page);
   await page.clock.install();
