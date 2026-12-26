@@ -21,12 +21,13 @@ import {
 } from "./context";
 import {
   OTP_LOGIN_CONFIG_ID,
+  SESSION_HINT,
   getAccessToken,
   markSession,
   mayHaveSession,
   sessionClient,
 } from "./session";
-import { SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
+import { PROFILE_KEY, SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
 import type { User } from "@/lib/types";
 
 /**
@@ -47,6 +48,30 @@ const PASSWORD_WRITE_SCOPE = "prld:pwd:write";
  * lives in `./session`, outside React, so a token exists before the first effect.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
+  // Remount the entire account tree so draft state and in-flight profile
+  // reads from the old session cannot repopulate the new one.
+  const [{ generation, restored }, setSession] = useState({ generation: 0, restored: false });
+  const reset = useCallback((restored: boolean) => {
+    setSession(({ generation }) => ({ generation: generation + 1, restored }));
+  }, []);
+  return (
+    <Session key={generation} external={generation > 0} restored={restored} reset={reset}>
+      {children}
+    </Session>
+  );
+}
+
+function Session({
+  children,
+  external,
+  restored,
+  reset,
+}: {
+  children: ReactNode;
+  external: boolean;
+  restored: boolean;
+  reset: (restored: boolean) => void;
+}) {
   // A guest, as a server renders, until the last session's snapshot
   // (./storedUser) is taken before the first paint: a refresh flashes no guest
   // chrome. `loading` still means nothing is known; every redirect reads it.
@@ -56,11 +81,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   useLayoutEffect(() => {
     // biome-ignore lint/nursery/useReactCompiler: read once before paint, for the reason above.
-    setUser(storedUser());
+    if (!external) setUser(storedUser());
     // React draws the right chrome from here; the boot script's hint would keep
     // Sign in hidden from a reader who signs out.
     document.documentElement.removeAttribute(SESSION_ATTRIBUTE);
-  }, []);
+  }, [external]);
   const queryClient = useQueryClient();
 
   // The open challenge per scope. Keyed by scope so no flow can reuse another's
@@ -98,14 +123,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [queryClient]);
 
+  useEffect(() => {
+    const checkAccount = (fromHistory: boolean) => {
+      const current = mayHaveSession() ? storedUser()?.id : undefined;
+      if (current === user?.id && !loading) return;
+      queryClient.clear();
+      reset(fromHistory);
+    };
+    const changed = (event: StorageEvent) => {
+      if (event.key === null || event.key === SESSION_HINT || event.key === PROFILE_KEY)
+        checkAccount(false);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) checkAccount(true);
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [loading, user, queryClient, reset]);
+
   // Restore an existing session on first paint.
   useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      // An SDK chunk failure must settle the guards without erasing the
-      // offline profile. A later sign-in can load the SDK again.
-      const token = await getAccessToken().catch(() => null);
+      // During an account switch the old snapshot can disappear before
+      // the new one arrives. Wait for the new profile event in that gap.
+      const expected = external ? storedUser()?.id : undefined;
+      // A history restore can have a valid cookie but no writable storage.
+      const waitForProfile = external && (!mayHaveSession() || (!expected && !restored));
+      // An SDK load failure must still settle the guards.
+      const token = waitForProfile ? null : await getAccessToken(external).catch(() => null);
       if (cancelled) return;
 
       if (!token) {
@@ -117,14 +168,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const profile = await loadProfile();
       if (cancelled) return;
 
-      setUser(profile);
+      // Never restore a cached token for a different account.
+      setUser(expected && profile?.id !== expected ? null : profile);
       setLoading(false);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [loadProfile]);
+  }, [external, restored, loadProfile]);
 
   // Initial guest rendering must not clear the previous account before
   // session restoration. Never sync from the speculative stored profile.
@@ -207,41 +259,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await apiFetch<User>("/api/v1/auth/verify-email", { method: "POST" }));
   }, []);
 
-  /**
-   * Requests a step-up for a scope and has Prelude send the code it asks for.
-   *
-   * Remembers the challenge under its scope. `continue` (granted outright,
-   * nothing emailed) is returned for each caller to interpret; `block` throws.
-   */
   const openStepUp = useCallback(async (scope: string) => {
-    // Local to this call, so a leftover id in the record cannot stand in for a
-    // challenge this call never got. An object, since TypeScript infers a `let`
-    // assigned only in a callback as `never`.
-    const opened: { id: string | null } = { id: null };
-
-    const sdk = await sessionClient();
-    const { status } = await sdk.requestStepUp({
-      scope,
-      onChallenge: (info) => {
-        opened.id = info.challengeId;
-      },
-    });
-
-    if (status === "continue") {
-      // Nothing to answer, so nothing may be left claiming otherwise.
-      challenges.current[scope] = null;
-      return status;
-    }
-    if (status === "block") {
-      throw new Error(`Prelude refused the "${scope}" step-up.`);
-    }
-    if (!opened.id) {
-      throw new Error(`Prelude opened no "${scope}" challenge.`);
-    }
-
-    challenges.current[scope] = opened.id;
-    await sdk.startOTP({ challengeId: opened.id });
-    return status;
+    const [sdk, flow] = await Promise.all([sessionClient(), import("./sdk")]);
+    return flow.openStepUp(sdk, scope, challenges);
   }, []);
 
   const startEmailVerification = useCallback(async () => {

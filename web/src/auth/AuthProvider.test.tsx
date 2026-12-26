@@ -58,6 +58,7 @@ const session = vi.hoisted(() => ({
 }));
 
 vi.mock("./session", () => ({
+  SESSION_HINT: "lyrics:session",
   get OTP_LOGIN_CONFIG_ID() {
     return session.otpConfigId;
   },
@@ -241,6 +242,62 @@ describe("AuthProvider", () => {
     expect(await screen.findByText("guest")).toBeInTheDocument();
     // The guest label can commit before the effect clears the saved user.
     await waitFor(() => expect(storedUser()).toBeNull());
+  });
+
+  it.each(["storage", "pageshow"])(
+    "drops private data on cross-tab logout via %s",
+    async (event) => {
+      localStorage.setItem("lyrics:session", "");
+      session.getAccessToken.mockResolvedValue("token");
+      const { queryClient } = renderProvider();
+      await screen.findByText("singer@example.com");
+      queryClient.setQueryData(["list", "private"], ["secret"]);
+      localStorage.removeItem("lyrics:session");
+      act(() => {
+        window.dispatchEvent(
+          event === "storage"
+            ? new StorageEvent(event, { key: "lyrics:session" })
+            : new PageTransitionEvent(event, { persisted: true }),
+        );
+      });
+      expect(await screen.findByText("guest")).toBeInTheDocument();
+      expect(queryClient.getQueryData(["list", "private"])).toBeUndefined();
+      expect(session.logout).not.toHaveBeenCalled();
+    },
+  );
+
+  it("revalidates on history restore even when the profile cannot be stored", async () => {
+    localStorage.setItem("lyrics:session", "");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    session.getAccessToken.mockResolvedValue("token");
+    renderProvider();
+    await screen.findByText("singer@example.com");
+    expect(storedUser()).toBeNull();
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(session.getAccessToken).toHaveBeenLastCalledWith(true);
+    expect(await screen.findByText("singer@example.com")).toBeInTheDocument();
+  });
+
+  it("checks a new tab's identity with a fresh token before showing the new profile", async () => {
+    localStorage.setItem("lyrics:session", "");
+    session.getAccessToken.mockResolvedValue("token");
+    const { queryClient } = renderProvider();
+    await screen.findByText("singer@example.com");
+    queryClient.setQueryData(["lists"], ["secret"]);
+    const next = makeUser({ id: "other", display_name: "New reader" });
+    storeUser(next);
+    server.use(http.get(`${API}/api/v1/me`, () => HttpResponse.json(next)));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "lyrics:last-user" }));
+    });
+    expect(screen.queryByText("singer@example.com")).toBeNull();
+    expect(queryClient.getQueryData(["lists"])).toBeUndefined();
+    expect(await screen.findByText("New reader")).toBeInTheDocument();
+    expect(session.getAccessToken).toHaveBeenLastCalledWith(true);
   });
 
   it("only starts list sync after verified restore and cancels it on sign-out", async () => {

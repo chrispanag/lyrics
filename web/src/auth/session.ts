@@ -28,7 +28,7 @@ export const OTP_LOGIN_CONFIG_ID = (
  * and a guest's 401 lands in the console on every page. Without the hint a
  * guest is answered here. No token is kept in it.
  */
-const SESSION_HINT = "lyrics:session";
+export const SESSION_HINT = "lyrics:session";
 
 /**
  * The hint this tab could not store. Storage that reads but refuses writes (a
