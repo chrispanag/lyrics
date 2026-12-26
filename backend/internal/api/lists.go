@@ -363,3 +363,26 @@ func (s *Server) handleOfflineLists(w http.ResponseWriter, r *http.Request) erro
 	httpx.JSON(w, http.StatusOK, map[string]any{"owner_id": owner, "lists": lists})
 	return nil
 }
+
+func (s *Server) handleOfflineSongs(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		SongIDs []uuid.UUID `json:"song_ids"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	if len(req.SongIDs) == 0 || len(req.SongIDs) > 50 {
+		return httpx.BadRequest("Request between 1 and 50 songs.")
+	}
+	owner := auth.MustFromContext(r.Context()).ID
+	songs, err := s.store.OfflineSongs(r.Context(), owner, req.SongIDs)
+	if err != nil {
+		return storeError(err, "Songs")
+	}
+	if len(songs) != len(req.SongIDs) {
+		return httpx.NotFound("Offline songs")
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"owner_id": owner, "songs": songs})
+	return nil
+}

@@ -1,7 +1,7 @@
 // Bump when changing the reader. A waiting worker replaces the previous
 // version after its tabs close, keeping the HTML, CSS and JS together.
 const prefix = "songfolio-reader-";
-const version = `${prefix}7`;
+const version = `${prefix}8`;
 const reader = "/offline.html";
 const files = [
   reader,

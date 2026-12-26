@@ -120,6 +120,7 @@ func (s *Server) Routes() http.Handler {
 				r.Delete("/users/{owner}/notes/{id}", httpx.Handler(s.handlePersonalNotes))
 
 				r.Get("/offline-lists", httpx.Handler(s.handleOfflineLists))
+				r.Post("/offline-songs", httpx.Handler(s.handleOfflineSongs))
 				r.Get("/lists", httpx.Handler(s.handleListLists))
 				r.Post("/lists", httpx.Handler(s.handleCreateList))
 				// Copying reads someone else's list and writes the caller's own,

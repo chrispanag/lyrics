@@ -37,16 +37,14 @@ export async function savedLists(owner) {
 // Bound concurrency and share song reads across lists. Rebuild membership
 // from the server on each pass, even when the list timestamp hasn't changed.
 async function collect(items, load) {
-  const results = [];
   let next = 0;
   async function worker() {
     while (next < items.length) {
       const i = next++;
-      results[i] = await load(items[i]);
+      await load(items[i]);
     }
   }
   await Promise.all(Array.from({ length: Math.min(items.length, 3) }, worker));
-  return results;
 }
 
 function creditNames(row) {
@@ -70,24 +68,40 @@ export async function syncLists(owner, request, signal) {
       return row.id;
     }),
   }));
-  const old = new Map(previous?.songs.map((song) => [song.id, song]));
+  const available = new Map(previous?.songs.map((song) => [song.id, song]));
   if (
     previous &&
     JSON.stringify(previous.lists) === JSON.stringify(lists) &&
     [...rows.values()].every((row) => {
-      const song = old.get(row.id);
+      const song = available.get(row.id);
       return song?.updated_at === row.updated_at && song.credits === creditNames(row);
     })
   )
     return;
-  const songs = await collect([...rows.values()], async (row) => {
-    const cached = old.get(row.id);
-    const detail =
-      cached && row.updated_at && cached.updated_at === row.updated_at
-        ? cached
-        : await get(`/api/v1/songs/${encodeURIComponent(row.id)}`);
-    if (detail.id !== row.id || typeof detail.lyrics !== "string")
-      throw new Error("Incomplete song");
+  const changed = [...rows.values()].filter(
+    (row) => available.get(row.id)?.updated_at !== row.updated_at,
+  );
+  const batches = [];
+  for (let i = 0; i < changed.length; i += 50) batches.push(changed.slice(i, i + 50));
+  await collect(batches, async (batch) => {
+    const ids = batch.map((row) => row.id);
+    const response = await request("/api/v1/offline-songs", {
+      method: "POST",
+      body: { song_ids: ids },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+    });
+    if (response.owner_id !== owner || response.songs.length !== ids.length)
+      throw new Error("Incomplete batch");
+    const fetched = new Map(response.songs.map((song) => [song.id, song]));
+    for (const row of batch) {
+      const song = fetched.get(row.id);
+      if (song?.updated_at !== row.updated_at || typeof song.lyrics !== "string")
+        throw new Error("Song changed during sync");
+      available.set(row.id, song);
+    }
+  });
+  const songs = [...rows.values()].map((row) => {
+    const detail = available.get(row.id);
     const { id, slug, title, alt_title, language, updated_at, lyrics } = detail;
     const credits = creditNames(row);
     return { id, slug, title, alt_title, language, updated_at, lyrics, credits };

@@ -6,7 +6,7 @@ All routes are under `/api/v1`. Errors use
 `{"error": {"code", "message", "details"}}`; collections use
 `{"data": [...], "meta": {"total", "limit", "offset"}}`.
 
-Anything returning more than one song — browse, search, and a list's songs —
+Every public collection — browse, search, and a list’s songs —
 omits `lyrics`: no such view renders the body, and it outweighs the rest of a
 page several times over. A search hit carries a highlighted `snippet` instead.
 `GET /songs/{id}` and the create/update responses include it. The field is
@@ -121,6 +121,9 @@ DELETE /me/avatar        (no body)       │
 GET    /users/{owner}/notes              │ personal notes with song titles and slugs
 PUT    /users/{owner}/notes/{id}         │ { "body": "…" } up to 12,000 characters
 DELETE /users/{owner}/notes/{id}         │
+POST   /offline-songs                    │ verified owner only. Supply 1–50 distinct song_ids from the manifest.
+                                         │ Returns owner_id and unordered songs including lyrics. Missing
+                                         │ membership rejects the whole batch with 404.
 GET    /offline-lists                    │ verified owner only. Returns owner_id and lists with id, name,
                                          │ ordered songs (id, updated_at, credit names in credits).
 GET    /lists                            │ signed in, address verified

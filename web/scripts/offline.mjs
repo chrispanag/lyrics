@@ -27,7 +27,7 @@ async function signedIn(page) {
       client,
       async (path, options) => {
         window.reads.push(path);
-        const response = await fetch(path, options);
+        const response = await fetch(path, { ...options, body: JSON.stringify(options.body) });
         if (!response.ok) throw new Error("Offline");
         return response.json();
       },
@@ -84,6 +84,53 @@ test("automatic private lists and lyrics survive an offline cold launch", async 
   await context.setOffline(false);
   await reader.goto("/");
   await expect(reader.getByRole("link", { name: "Melody" }).first()).toBeVisible();
+});
+
+test("cold sync batches distinct songs and keeps the previous snapshot on a partial batch", async ({
+  page,
+}) => {
+  await signedIn(page);
+  expect(await page.evaluate(() => window.reads)).toEqual([
+    "/api/v1/offline-lists",
+    "/api/v1/offline-songs",
+  ]);
+  const result = await page.evaluate(async () => {
+    const { syncLists } = await import("/list-cache.js");
+    const sizes = [];
+    const versions = Array.from({ length: 101 }, (_, i) => ({
+      id: String(i),
+      updated_at: "new",
+      credits: [],
+    }));
+    const request = async (path, options) => {
+      if (path === "/api/v1/offline-lists")
+        return {
+          owner_id: "reader",
+          lists: [
+            { id: "a", name: "A", songs: versions },
+            { id: "b", name: "B", songs: versions },
+          ],
+        };
+      const ids = options.body.song_ids;
+      sizes.push(ids.length);
+      return {
+        owner_id: "reader",
+        songs: ids
+          .filter((id) => id !== "100")
+          .map((id) => ({ id, updated_at: "new", lyrics: "changed" })),
+      };
+    };
+    let failed = false;
+    try {
+      await syncLists("reader", request, new AbortController().signal);
+    } catch {
+      failed = true;
+    }
+    return { failed, sizes, snapshot: await window.snapshot() };
+  });
+  expect(result.failed).toBe(true);
+  expect(result.sizes).toEqual([50, 50, 1]);
+  expect(result.snapshot.songs).toHaveLength(2);
 });
 
 test("unrelated mutations leave the offline library alone", async ({ page }) => {
