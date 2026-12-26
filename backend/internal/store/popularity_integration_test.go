@@ -359,3 +359,31 @@ func rewindClick(t *testing.T, st *store.Store, songID uuid.UUID, actor string) 
 		t.Fatalf("rewind updated %d rows, want 1", tag.RowsAffected())
 	}
 }
+
+func TestPruneSongClicks(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	id := mustSong(t, st, "Expired visits").ID
+	for _, actor := range []string{"old", "recent", "grace"} {
+		if counted, err := st.RecordSongClick(ctx, id, actor, false); err != nil || !counted {
+			t.Fatalf("seed %s: %v, %v", actor, counted, err)
+		}
+	}
+	rewindClick(t, st, id, "grace")
+	if _, err := st.Pool().Exec(ctx, `UPDATE song_clicks SET last_counted_at = now() - interval '2 hours'
+		WHERE song_id = $1 AND actor_key = 'old'`, id); err != nil {
+		t.Fatal(err)
+	}
+	before := popularity(t, st, id)
+	if n, err := st.PruneSongClicks(ctx); err != nil || n != 1 {
+		t.Fatalf("pruned %d keys, want 1: %v", n, err)
+	}
+	if got := popularity(t, st, id); got != before {
+		t.Fatalf("pruning changed totals from %+v to %+v", before, got)
+	}
+	for actor, want := range map[string]bool{"old": true, "recent": false, "grace": true} {
+		if counted, err := st.RecordSongClick(ctx, id, actor, false); err != nil || counted != want {
+			t.Fatalf("revisit %s: %v, %v, want %v", actor, counted, err, want)
+		}
+	}
+}

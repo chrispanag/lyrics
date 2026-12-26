@@ -85,3 +85,21 @@ func attachPopularity(results pgx.BatchResults, index map[uuid.UUID]*Song) error
 	}
 	return nil
 }
+
+// PruneSongClicks removes one batch of deduplication keys. Keep an extra
+// half hour beyond the visit window. Lifetime totals live in song_popularity.
+// Lock before deleting so a concurrent visit can refresh its key safely.
+func (s *Store) PruneSongClicks(ctx context.Context) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `
+		WITH expired AS (
+			SELECT ctid FROM song_clicks
+			WHERE last_counted_at < now() - interval '1 hour'
+			ORDER BY last_counted_at
+			LIMIT 1000 FOR UPDATE SKIP LOCKED
+		)
+		DELETE FROM song_clicks c USING expired e WHERE c.ctid = e.ctid`)
+	if err != nil {
+		return 0, fmt.Errorf("prune song clicks: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
