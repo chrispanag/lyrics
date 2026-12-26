@@ -102,6 +102,8 @@ GET    /song-addresses   ?limit=&offset= slug and updated_at only, oldest first
 GET    /songs/{id}                       by slug or by uuid
 POST   /songs/{id}/clicks                record one opening; guest or signed in
 GET    /people           ?q=&role=
+       directory=1 with no q             credited names only, in Greek alphabetical order.
+                                         letters gives ordered {letter,count} groups across pages.
 GET    /credited-people  ?limit=&offset= the id of every person on at least one
                                          song, oldest first (the sitemap's walk)
 GET    /genres

@@ -152,20 +152,8 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 		conds = append(conds, "("+match+" OR p.normalized_name % "+p+")")
 		order = "p.normalized_name = " + p + " DESC, " + match + " DESC, similarity(p.normalized_name, " + p + ") DESC, " + order
 	}
-	// Keep song_count as the overall total for existing API clients.
-	roleCount := "0"
-	if f.Role != "" {
-		role := a.next(string(f.Role))
-		roleCount = "(SELECT count(DISTINCT sc.song_id) FROM song_credits sc WHERE sc.person_id=p.id AND sc.role=" + role + ")"
-		conds = append(conds, fmt.Sprintf(
-			"EXISTS (SELECT 1 FROM song_credits sc WHERE sc.person_id = p.id AND sc.role = %s)",
-			role))
-	}
-	if f.Performs {
-		conds = append(conds, personPerforms)
-		roleCount = `(SELECT count(DISTINCT r.song_id) FROM recording_credits rc
- JOIN recordings r ON r.id=rc.recording_id WHERE rc.person_id=p.id)`
-	}
+	roleCount, scope := personScope(a, f)
+	conds = append(conds, scope...)
 	where := strings.Join(conds, " AND ")
 
 	// Count before the page query: the limit/offset placeholders below append
@@ -357,4 +345,63 @@ func (s *Store) ArtistPhoto(ctx context.Context, id uuid.UUID) (*Avatar, error) 
 		return nil, translateErr(err)
 	}
 	return &a, nil
+}
+
+// personScope keeps autocomplete and directory role counts consistent.
+func personScope(a *args, f PersonFilter) (string, []string) {
+	// Keep song_count as the overall total for existing API clients.
+	roleCount := "0"
+	var conds []string
+	if f.Role != "" {
+		role := a.next(string(f.Role))
+		roleCount = "(SELECT count(DISTINCT sc.song_id) FROM song_credits sc WHERE sc.person_id=p.id AND sc.role=" + role + ")"
+		conds = append(conds, fmt.Sprintf(
+			"EXISTS (SELECT 1 FROM song_credits sc WHERE sc.person_id = p.id AND sc.role = %s)",
+			role))
+	}
+	if f.Performs {
+		conds = append(conds, personPerforms)
+		roleCount = `(SELECT count(DISTINCT r.song_id) FROM recording_credits rc
+ JOIN recordings r ON r.id=rc.recording_id WHERE rc.person_id=p.id)`
+	}
+
+	return roleCount, conds
+}
+
+// DirectoryLetter counts the credited names in one alphabetical group.
+type DirectoryLetter struct {
+	Letter string `json:"letter"`
+	Count  int    `json:"count"`
+}
+
+// PeopleDirectory computes the alphabet and the page in one snapshot.
+// Only the visible names need distinct song counts.
+func (s *Store) PeopleDirectory(ctx context.Context, f PersonFilter) ([]Person, []DirectoryLetter, error) {
+	a := &args{}
+	roleCount, conds := personScope(a, f)
+	if len(conds) == 0 {
+		conds = []string{personOnASong}
+	}
+	query := `
+ WITH eligible AS MATERIALIZED (
+   SELECT p.id,p.normalized_name COLLATE "el-x-icu" AS sort_name,
+     coalesce(upper(substring(normalize(p.name, NFD) COLLATE "el-x-icu" FROM '[[:alpha:]]')), '#') COLLATE "el-x-icu" AS letter
+   FROM people p WHERE ` + strings.Join(conds, " AND ") + `
+ ), alphabet AS (
+   SELECT letter,count(*) AS count FROM eligible GROUP BY letter
+ ), page AS (
+   SELECT * FROM eligible ORDER BY letter,sort_name,id
+   LIMIT ` + a.next(f.Limit) + ` OFFSET ` + a.next(f.Offset) + `
+ ), entries AS (
+   SELECT e.letter,e.sort_name,p.id,p.slug,p.name,p.created_at,p.updated_at,
+      (SELECT count(*) FROM (` + creditedSongIDs("p.id") + `) AS credited) AS song_count,
+      ` + roleCount + ` AS role_song_count
+   FROM page e JOIN people p ON p.id=e.id
+ )
+ SELECT coalesce((SELECT jsonb_agg(entries ORDER BY letter,sort_name,id) FROM entries),'[]'),
+        coalesce((SELECT jsonb_agg(alphabet ORDER BY letter) FROM alphabet),'[]')`
+	var people []Person
+	var letters []DirectoryLetter
+	err := s.pool.QueryRow(ctx, query, a.values...).Scan(&people, &letters)
+	return people, letters, err
 }
