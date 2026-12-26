@@ -139,7 +139,7 @@ Longer ones use the usual bounded excerpts.
 
 Migration 000020 fills the vocabulary from existing songs. A trigger adds
 new spellings on edits, including changes to credits and performers.
-The vocabulary retains old spellings after edits and deletions. Only current
+Old spellings remain until reconciliation. Only current
 song vectors can produce a result.
 
 Two behaviors here are easy to break and are pinned by tests:
@@ -152,3 +152,13 @@ Two behaviors here are easy to break and are pinned by tests:
   source verbatim, so markup a contributor typed comes back untouched. The
   client splits on the sentinels and builds elements, making injection
   structurally impossible instead of merely filtered.
+
+### Spelling vocabulary maintenance
+
+After bulk edits or deletions, set `DATABASE_URL` to the intended catalog
+and run `go run ./cmd/reconcile-words` from `backend` during a quiet window.
+The command scans all song vectors, inserts missing spellings, and deletes
+obsolete ones in one transaction. It reports both counts and is safe to repeat.
+Searches continue. The command fails immediately if a song writer already
+holds a conflicting lock. New song writes wait during the scan. The command
+cancels after two minutes or on interrupt. Retry a failed run in a quiet window.

@@ -308,3 +308,43 @@ func TestSearchCardsDistinguishEnglishLyricWords(t *testing.T) {
 		t.Fatalf("god should not match good in lyrics: %v total=%d err=%v", cards, total, err)
 	}
 }
+
+func TestReconcileSearchWords(t *testing.T) {
+	st := testutil.NewStore(t)
+	ctx := t.Context()
+	mustSongWithLyrics(t, st, "Φεγγάρι", "Shared sunshine")
+	old := mustSongWithLyrics(t, st, "Discarded", "Shared")
+	if err := st.DeleteSong(ctx, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Pool().Exec(ctx, "DELETE FROM search_words WHERE word='sunshine'"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := st.Pool().Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "LOCK TABLE songs IN ROW EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.ReconcileSearchWords(ctx); err == nil {
+		t.Fatal("expected maintenance to skip a busy catalog")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if add, drop, err := st.ReconcileSearchWords(ctx); err != nil || add != 1 || drop < 1 {
+		t.Fatalf("first pass: added %d removed %d err %v", add, drop, err)
+	}
+	var words []string
+	if err := st.Pool().QueryRow(ctx, "SELECT array_agg(word ORDER BY word COLLATE \"C\") FROM search_words").Scan(&words); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(words, []string{"shared", "sunshine", "φεγγαρι"}) {
+		t.Fatal(words)
+	}
+	if add, drop, err := st.ReconcileSearchWords(ctx); err != nil || add != 0 || drop != 0 {
+		t.Fatalf("second pass: %d %d %v", add, drop, err)
+	}
+}
