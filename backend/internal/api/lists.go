@@ -352,3 +352,14 @@ func (s *Server) handleListsContainingSong(w http.ResponseWriter, r *http.Reques
 	httpx.JSON(w, http.StatusOK, map[string]any{"list_ids": ids})
 	return nil
 }
+
+func (s *Server) handleOfflineLists(w http.ResponseWriter, r *http.Request) error {
+	owner := auth.MustFromContext(r.Context()).ID
+	lists, err := s.store.OfflineLists(r.Context(), owner)
+	if err != nil {
+		return storeError(err, "Lists")
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"owner_id": owner, "lists": lists})
+	return nil
+}
