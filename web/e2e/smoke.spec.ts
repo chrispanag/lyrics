@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { sitemapUrls } from "./sitemap";
 
 import { deferred } from "../src/test/deferred";
 
@@ -91,13 +92,11 @@ test.describe("browsing as a guest", () => {
   });
 
   test("the sitemap lists songs and UUID links redirect before hydration", async ({ request }) => {
-    const sitemap = await request.get("/sitemap.xml");
-    expect(sitemap.status()).toBe(200);
-    const songUrl = (await sitemap.text()).match(/<loc>([^<]+\/songs\/[^<]+)<\/loc>/)?.[1];
+    const songUrl = (await sitemapUrls(request)).find((url) => url.pathname.startsWith("/songs/"));
     if (!songUrl) throw new Error("No songs in the sitemap");
 
     // Keep requests on the test host even when the sitemap uses the public domain.
-    const path = new URL(songUrl).pathname;
+    const path = songUrl.pathname;
     const song = await request.get(`/api/v1${path}`);
     expect(song.status()).toBe(200);
     const { id } = await song.json();

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { sitemapUrls } from "./sitemap";
 
 // No scripts, scroll events or API calls from the page. The sitemap supplies
 // the expected inventory only, never the URLs used to navigate.
@@ -8,12 +9,7 @@ test("catalog links reach the songs, genres and credited people without JavaScri
   page,
   request,
 }) => {
-  const sitemap = await request.get("/sitemap.xml");
-  expect(sitemap.ok()).toBe(true);
-  const urls = Array.from(
-    (await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g),
-    (match) => new URL(match[1] ?? ""),
-  );
+  const urls = await sitemapUrls(request);
   const expected = (prefix: string) =>
     urls
       .map((url) => url.pathname + url.search)
