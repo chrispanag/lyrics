@@ -15,7 +15,7 @@ import {
 import { ChartColumn, ListPlus, Pencil, Play, SixteenthNotes, X } from "lucide-react";
 
 import { usePersonalNotes } from "@/api/personalNotes";
-import { AddNote, NoteEditor, NotePreview } from "@/components/PersonalNote";
+import { AddNote, NotePreview } from "@/components/PersonalNote";
 import { errorMessage } from "@/api/client";
 import { useSong } from "@/api/hooks";
 import { useRecordSongClick } from "@/api/recordSongClick";
@@ -59,6 +59,8 @@ const YouTubePlayer = lazy(loadPlayer);
 const ListSongNav = lazy(() => import("@/components/ListSongNav"));
 
 // Keep admin and list controls out of the guest reader bundle.
+const loadNoteEditor = () => import("@/components/NoteEditor");
+const NoteEditor = lazy(loadNoteEditor);
 const SongAdminActions = lazy(() => import("@/components/SongAdminActions"));
 const AddToListSheet = lazy(() => import("@/components/AddToListSheet"));
 
@@ -163,6 +165,7 @@ function SongArticle() {
   // Fetch only the tools available for this song. The player module makes
   // no third-party requests until the reader actually opens the iframe.
   const loaded = usePageLoaded();
+  useWarmModule(loadNoteEditor, !sessionLoading && !!user?.email_verified_at);
   useWarmModule(loadStats, loaded && !!song);
   useWarmModule(loadRecordings, loaded && !!song && song.recordings.length > 1);
   useWarmModule(loadPlayer, loaded && !!song?.youtube_video_id);
@@ -325,7 +328,9 @@ function SongArticle() {
           <div>
             {personal && <NotePreview body={personal.body} onClick={openNote} />}
             {song && editor && (
-              <NoteEditor song={song} initial={editor.initial} onClose={() => setEditor(null)} />
+              <Suspense fallback={<Spinner />}>
+                <NoteEditor song={song} initial={editor.initial} onClose={() => setEditor(null)} />
+              </Suspense>
             )}
             {/* Named for assistive tech only: on screen the lyrics need no label,
                 and their text size is among the tools above. */}
