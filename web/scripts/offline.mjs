@@ -14,7 +14,8 @@ async function signedIn(page) {
     const client = {
       getMutationCache: () => ({
         subscribe(callback) {
-          window.mutated = () => callback({ type: "updated", action: { type: "success" } });
+          window.mutated = (meta) =>
+            callback({ type: "updated", action: { type: "success" }, mutation: { meta } });
           return () => {};
         },
       }),
@@ -85,6 +86,17 @@ test("automatic private lists and lyrics survive an offline cold launch", async 
   await expect(reader.getByRole("link", { name: "Melody" }).first()).toBeVisible();
 });
 
+test("unrelated mutations leave the offline library alone", async ({ page }) => {
+  await signedIn(page);
+  await page.clock.install();
+  await page.evaluate(() => {
+    window.reads = [];
+    window.mutated();
+  });
+  await page.clock.runFor(1000);
+  expect(await page.evaluate(() => window.reads)).toEqual([]);
+});
+
 test("changes refresh automatically, reuse unchanged lyrics and drop deleted lists", async ({
   page,
 }) => {
@@ -105,7 +117,7 @@ test("changes refresh automatically, reuse unchanged lyrics and drop deleted lis
   );
   await page.evaluate(() => {
     window.reads = [];
-    window.mutated();
+    window.mutated({ syncOfflineLists: true });
   });
   await expect
     .poll(() => page.evaluate(async () => (await window.snapshot()).lists.length))

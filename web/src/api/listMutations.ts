@@ -16,6 +16,7 @@ function refreshListsAndMembership(queryClient: QueryClient) {
 export function useCreateList() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: (input: { name: string; description?: string; is_public?: boolean }) =>
       apiFetch<SongList>("/api/v1/lists", { method: "POST", body: input }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.lists() }),
@@ -29,6 +30,7 @@ export function useCreateList() {
 export function useCopyList() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: ({ id, name }: { id: string; name?: string | undefined }) =>
       apiFetch<SongList>(`/api/v1/lists/${id}/copy`, {
         method: "POST",
@@ -41,6 +43,7 @@ export function useCopyList() {
 export function useUpdateList(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: (input: { name?: string; description?: string | null; is_public?: boolean }) =>
       apiFetch<SongList>(`/api/v1/lists/${id}`, { method: "PATCH", body: input }),
     onSuccess: () => {
@@ -72,6 +75,7 @@ export function useReorderList(id: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationKey: ["reorder", id],
     // Serializes one list's saves so two drags cannot race at the server.
     // onMutate still runs immediately.
@@ -111,6 +115,7 @@ export function useReorderList(id: string) {
 export function useDeleteList() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: (id: string) => apiFetch<void>(`/api/v1/lists/${id}`, { method: "DELETE" }),
     onSuccess: (_data, id) => {
       queryClient.removeQueries({ queryKey: keys.list(id), exact: true });
@@ -150,6 +155,7 @@ function invalidateMembership(
 export function useToggleSongInList(songId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: ({ listId, present }: { listId: string; present: boolean }) =>
       apiFetch<void>(`/api/v1/lists/${listId}/songs/${songId}`, {
         method: present ? "DELETE" : "PUT",
@@ -165,6 +171,7 @@ export function useToggleSongInList(songId: string) {
 export function useRemoveSongFromList(listId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: (songId: string) =>
       apiFetch<void>(`/api/v1/lists/${listId}/songs/${songId}`, { method: "DELETE" }),
     onSuccess: (_data, songId) => invalidateMembership(queryClient, listId, songId),

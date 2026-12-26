@@ -129,7 +129,12 @@ export function watchLists(owner, client, request, signal) {
       schedule();
   }
   const unsubscribe = client.getMutationCache().subscribe((event) => {
-    if (event.type === "updated" && event.action.type === "success") schedule();
+    if (
+      event.type === "updated" &&
+      event.action.type === "success" &&
+      event.mutation.meta?.syncOfflineLists
+    )
+      schedule();
   });
   window.addEventListener("online", schedule, { signal });
   document.addEventListener("visibilitychange", visible, { signal });
