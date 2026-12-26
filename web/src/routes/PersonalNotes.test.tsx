@@ -346,3 +346,38 @@ it("reads the queue only after acquiring the account lock", async () => {
     Reflect.deleteProperty(navigator, "locks");
   }
 });
+
+it.each(["PUT", "DELETE"])("bounds a stalled %s and retains the pending edit", async (method) => {
+  localStorage.setItem(
+    key,
+    JSON.stringify([{ ...note, body: method === "PUT" ? note.body : "", pending: true }]),
+  );
+  const timeout = new AbortController();
+  const clock = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(timeout.signal);
+  const [started, start] = deferred();
+  server.use(
+    http.all(item, async ({ request }) => {
+      start();
+      await new Promise((resolve) =>
+        request.signal.addEventListener("abort", resolve, { once: true }),
+      );
+      return HttpResponse.error();
+    }),
+    http.get(endpoint, () => HttpResponse.json([])),
+  );
+  const store = createNotesStore(owner.id);
+  const stop = store.subscribe(() => {});
+  try {
+    await started;
+    expect(clock).toHaveBeenCalledWith(20000);
+    timeout.abort();
+    await waitFor(() => expect(store.read().error).toBe("notesSyncError"));
+    expect(store.read().pending).toBe(true);
+    expect(JSON.parse(localStorage.getItem(key) ?? "[]")).toContainEqual(
+      expect.objectContaining({ id: song.id, pending: true }),
+    );
+  } finally {
+    stop();
+    clock.mockRestore();
+  }
+});

@@ -99,7 +99,7 @@ export function createNotesStore(owner: string | null) {
         await apiFetch(endpoint, {
           method: note.body ? "PUT" : "DELETE",
           body: note.body ? { body: note.body } : undefined,
-          signal,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
         });
       } catch (error) {
         if (!isNotFound(error)) throw error;
