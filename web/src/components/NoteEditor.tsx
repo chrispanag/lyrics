@@ -18,12 +18,12 @@ export default function NoteEditor({
 }) {
   const t = useMessages();
   const copy = t.locale === "el" ? notesEl : notesEn;
-  const { notes, save, error: syncError } = usePersonalNotes();
+  const { byId, save, error: syncError } = usePersonalNotes();
   const [draft, setDraft] = useState(initial);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   function commit(body: string) {
-    if ((notes.find((note) => note.id === song.id)?.body ?? "") !== initial) {
+    if ((byId.get(song.id)?.body ?? "") !== initial) {
       setError(copy.noteChanged);
       return;
     }

@@ -439,3 +439,74 @@ it.each(["PUT", "DELETE"])("bounds a stalled %s and syncs the next note", async 
     clock.mockRestore();
   }
 });
+
+it("writes only one song and skips the full read after a save or deletion", async () => {
+  const library = Array.from({ length: 500 }, (_, i) => ({ ...note, id: String(i) }));
+  const read = vi.fn(() => HttpResponse.json([note, ...library]));
+  server.use(
+    http.get(endpoint, read),
+    http.put(item, () => new HttpResponse(null, { status: 204 })),
+    http.delete(item, () => new HttpResponse(null, { status: 204 })),
+  );
+  const store = createNotesStore(owner.id);
+  const stop = store.subscribe(() => {});
+  try {
+    await waitFor(() => expect(store.read().notes).toHaveLength(501));
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    store.save(song, "Updated");
+    await waitFor(() => expect(store.read().pending).toBe(false));
+    expect(store.read().byId.get(song.id)?.body).toBe("Updated");
+    store.save(song, "");
+    await waitFor(() => expect(store.read().pending).toBe(false));
+    expect(read).toHaveBeenCalledOnce();
+    expect(writes.mock.calls.map(([name]) => name)).toEqual(
+      Array(4).fill(`${key}:song:${song.id}`),
+    );
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const cold = createNotesStore(owner.id);
+    const end = cold.subscribe(() => {});
+    expect(cold.read().byId.has(song.id)).toBe(false);
+    expect(cold.read().notes).toHaveLength(500);
+    end();
+    store.forgetSynced();
+    expect(localStorage.getItem(`${key}:song:${song.id}`)).toBeNull();
+  } finally {
+    stop();
+  }
+});
+
+it("keeps a second tab's newer draft when the previous save completes", async () => {
+  const [held, release] = deferred();
+  const [started, start] = deferred();
+  server.use(
+    http.get(endpoint, () => HttpResponse.json([note])),
+    http.put(item, async () => {
+      start();
+      await held;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  const store = createNotesStore(owner.id);
+  const changed = vi.fn();
+  const stop = store.subscribe(changed);
+  try {
+    await waitFor(() => expect(store.read().ready).toBe(true));
+    store.save(song, "Sending");
+    await started;
+    const second = createNotesStore(owner.id);
+    second.save(song, "Still editing");
+    window.dispatchEvent(new StorageEvent("storage", { key: `${key}:song:${song.id}` }));
+    changed.mockClear();
+    release();
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    await waitFor(() => expect(store.read().byId.get(song.id)?.body).toBe("Still editing"));
+    store.forgetSynced();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const end = second.subscribe(() => {});
+    expect(second.read().pending).toBe(true);
+    expect(second.read().byId.get(song.id)?.body).toBe("Still editing");
+    end();
+  } finally {
+    stop();
+  }
+});

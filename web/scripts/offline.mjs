@@ -58,6 +58,7 @@ test("automatic private lists and lyrics survive an offline cold launch", async 
     "/offline.en.js",
     "/offline.html",
     "/offline.js",
+    "/offline.notes.js",
   ]);
   await page.close();
   await context.setOffline(true);
@@ -305,8 +306,7 @@ test("notes coexist with synced lyrics, survive a cold launch and hide on sign-o
   await expect(reader.getByRole("button", { name: /Am · Capo 2/ })).toBeVisible();
   expect(
     await reader.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem("lyrics:notes:reader")).find((n) => n.id === "a").pending,
+      () => JSON.parse(localStorage.getItem("lyrics:notes:reader:song:a")).pending,
     ),
   ).toBe(true);
   await reader.evaluate(() => localStorage.removeItem("lyrics:session"));
