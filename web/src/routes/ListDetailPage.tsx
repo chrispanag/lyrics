@@ -3,28 +3,21 @@
 import { lazy, Suspense } from "react";
 import { useListMessages } from "@/i18n/lists";
 import { usePersonalNotes } from "@/api/personalNotes";
-import { cn } from "@/lib/cn";
-import { litFill } from "@/components/cardStyles";
-import { ChevronRight, NotebookPen, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
 
 import { useList } from "@/api/hooks";
 import { useSignInHref } from "@/auth/returnTo";
 import { useAuth } from "@/auth/useAuth";
 import { ListBar, ListSkeleton } from "@/components/ListBar";
-import { ListView, VisibilityTag } from "@/components/ListView";
+import { ListView } from "@/components/ListView";
 import { ReaderPane, PaneHeading } from "@/components/ReaderSplit";
 import { linkClasses, pageTitle } from "@/components/textStyles";
-import { Button, ErrorMessage, EmptyState } from "@/components/ui";
-import {
-  listInView,
-  NOTES_LIST_ID,
-  songRefFromPath,
-  songHref,
-  songMatchesRef,
-} from "@/lib/listContext";
+import { Button, ErrorMessage, Spinner } from "@/components/ui";
+import { listInView, NOTES_LIST_ID } from "@/lib/listContext";
 import { Link, usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 import { usePageLoaded } from "@/lib/usePageLoaded";
 
+const MemberNotes = lazy(() => import("./MemberNotes"));
 const MemberList = lazy(() => import("./MemberList"));
 
 export function ListDetailPage() {
@@ -37,8 +30,7 @@ function NotesList() {
   const { user, loading } = useAuth();
 
   const signIn = useSignInHref();
-  const ref = songRefFromPath(usePathname());
-  const { notes, error, pending, ready } = usePersonalNotes();
+  const { error, ready } = usePersonalNotes();
   if (loading || (user && !ready && !error)) return <ListSkeleton />;
   return (
     <ReaderPane header={<ListBar />} title={t.myNotes}>
@@ -48,52 +40,9 @@ function NotesList() {
           {t.signInNotes}
         </Link>
       ) : (
-        <>
-          <div className="mt-3 mb-4 flex flex-wrap items-center gap-2 text-sm text-fg-tertiary">
-            {t.songCount(notes.length)} · {pending ? t.notesPending : t.availableOffline}{" "}
-            <VisibilityTag isPublic={false} />
-          </div>
-          {error && <ErrorMessage>{t[error]}</ErrorMessage>}
-          {!notes.length && !error && (
-            <EmptyState
-              icon={<NotebookPen aria-hidden className="size-10" />}
-              title={t.noPersonalNotes}
-              description={t.notesEmptyHint}
-              action={
-                <Link className={linkClasses("accent")} href="/">
-                  {t.browseSongs}
-                </Link>
-              }
-            />
-          )}
-          <ul className="divide-y divide-line">
-            {notes.map((note) => (
-              <li key={note.id}>
-                <Link
-                  href={songHref(note, NOTES_LIST_ID)}
-                  aria-current={ref && songMatchesRef(note, ref) ? "page" : undefined}
-                  className={cn(
-                    "flex items-center gap-2 rounded-control px-2 py-3",
-                    litFill(Boolean(ref && songMatchesRef(note, ref))),
-                  )}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className="block truncate font-lyrics text-xl font-semibold"
-                      lang={note.language}
-                    >
-                      {note.title}
-                    </span>
-                    <span className="block truncate text-sm text-fg-tertiary" dir="auto">
-                      {note.body}
-                    </span>
-                  </span>
-                  <ChevronRight className="size-4 text-fg-muted" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
+        <Suspense fallback={<Spinner />}>
+          <MemberNotes />
+        </Suspense>
       )}
     </ReaderPane>
   );

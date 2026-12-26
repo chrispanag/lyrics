@@ -26,7 +26,8 @@ const note = {
   body: "Capo 2",
 };
 const route = `/songs/${song.slug}`;
-const click = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+const click = async (name: string | RegExp) =>
+  userEvent.click(await screen.findByRole("button", { name }));
 
 it("saves a private note, opens it through My notes, edits and deletes it", async () => {
   let body = "";
@@ -44,10 +45,10 @@ it("saves a private note, opens it through My notes, edits and deletes it", asyn
   const view = renderWithProviders(<SongDetailPage />, { route, user: owner });
   await waitFor(() => expect(screen.getByRole("button", { name: "Add note" })).toBeEnabled());
   await click("Add note");
-  expect(screen.getByRole("button", { name: "Save note" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Save note" })).toBeDisabled();
   await click("Cancel");
   await click("Add note");
-  await userEvent.type(screen.getByLabelText("Personal note"), " Capo 2 ");
+  await userEvent.type(await screen.findByLabelText("Personal note"), " Capo 2 ");
   await click("Save note");
   await waitFor(() => expect(body).toBe("Capo 2"));
   expect(screen.getByText("Capo 2")).toBeVisible();
@@ -68,13 +69,13 @@ it("saves a private note, opens it through My notes, edits and deletes it", asyn
   expect(link).toHaveAttribute("href", `${route}?list=notes`);
   await userEvent.click(link);
   await userEvent.click(await screen.findByRole("button", { name: "My note Capo 2" }));
-  await userEvent.type(screen.getByLabelText("Personal note"), " in Am");
+  await userEvent.type(await screen.findByLabelText("Personal note"), " in Am");
   await click("Save note");
   await waitFor(() => expect(body).toBe("Capo 2 in Am"));
   await click("My note Capo 2 in Am");
   await click("Delete note");
   await click("Cancel");
-  expect(screen.getByLabelText("Personal note")).toHaveValue(body);
+  expect(await screen.findByLabelText("Personal note")).toHaveValue(body);
   await click("Delete note");
   await click("Delete note");
   await waitFor(() => expect(body).toBe(""));
@@ -168,13 +169,13 @@ it("keeps the editor open when device storage is full", async () => {
   renderWithProviders(<SongDetailPage />, { route, user: owner });
   await waitFor(() => expect(screen.getByRole("button", { name: "Add note" })).toBeEnabled());
   await click("Add note");
-  await userEvent.type(screen.getByLabelText("Personal note"), "Am");
+  await userEvent.type(await screen.findByLabelText("Personal note"), "Am");
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new Error("quota");
   });
   await click("Save note");
   expect(screen.getByRole("alert")).toHaveTextContent("browser storage");
-  expect(screen.getByLabelText("Personal note")).toHaveValue("Am");
+  expect(await screen.findByLabelText("Personal note")).toHaveValue("Am");
 });
 
 it("sends a guest to sign in", async () => {
@@ -196,7 +197,7 @@ it("closes private content on account switch and retains only pending work", asy
     </TestProviders>,
   );
   await userEvent.click(await screen.findByRole("button", { name: "My note Capo 2" }));
-  expect(screen.getByLabelText("Personal note")).toHaveValue("Capo 2");
+  expect(await screen.findByLabelText("Personal note")).toHaveValue("Capo 2");
   view.rerender(
     <TestProviders route={route} user={makeUser({ id: "other" })}>
       <SongDetailPage />
@@ -218,7 +219,7 @@ it("warns before replacing a changed note with an older draft", async () => {
   });
   await click("Save note");
   expect(screen.getByRole("alert")).toHaveTextContent("changed while you were editing");
-  expect(screen.getByLabelText("Personal note")).toHaveValue("Capo 2");
+  expect(await screen.findByLabelText("Personal note")).toHaveValue("Capo 2");
 });
 
 it("waits for the first sync before allowing a new note on a fresh device", async () => {
