@@ -1,4 +1,4 @@
-import { apiFetch, isNotFound } from "@/api/client";
+import { ApiError, apiFetch, isNotFound } from "@/api/client";
 import {
   empty,
   storageError,
@@ -61,15 +61,15 @@ export function createNotesStore(owner: string | null) {
         .filter((n) => n.body)
         .sort((a, b) => a.title.localeCompare(b.title, "el") || a.id.localeCompare(b.id)),
       pending: rows.some((n) => n.pending),
-      error,
+      error: error || (rows.some((n) => n.rejected) ? "notesRejected" : ""),
     };
     notify();
   }
 
-  function write(rows: LocalNote[]) {
+  function write(rows: LocalNote[], error: NoteError = "") {
     const value = JSON.stringify(rows);
     if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
-    show(rows);
+    show(rows, error);
   }
 
   function save({ id, title, slug, language }: SongHeader, body: string) {
@@ -87,13 +87,15 @@ export function createNotesStore(owner: string | null) {
   }
 
   async function syncOnce(signal: AbortSignal) {
+    let retryWrites = false;
     const pending = local().filter((n) => n.pending);
     for (const { id } of pending) {
       if (signal.aborted) return;
       // An earlier request may have outlived this queued edit.
       const note = local().find((row) => row.id === id);
-      if (!note?.pending) continue;
+      if (!note?.pending || note.rejected) continue;
       let missing = false;
+      let rejected = false;
       const endpoint = `${url}/${encodeURIComponent(note.id)}`;
       try {
         await apiFetch(endpoint, {
@@ -102,17 +104,29 @@ export function createNotesStore(owner: string | null) {
           signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
         });
       } catch (error) {
-        if (!isNotFound(error)) throw error;
-        // A song deleted from the catalog cannot be annotated.
-        missing = true;
+        if (signal.aborted) return;
+        if (isNotFound(error)) {
+          missing = true;
+        } else if (note.body && error instanceof ApiError && error.isValidation) {
+          // Keep the draft, but only a new edit can fix a validation error.
+          rejected = true;
+        } else {
+          // Account-wide errors and throttling apply to every remaining write.
+          if (error instanceof ApiError && [401, 403, 429].includes(error.status)) throw error;
+          retryWrites = true;
+          continue;
+        }
       }
       if (signal.aborted) return;
       const rows = local();
       const current = rows.find((n) => n.id === note.id);
       if (current?.pending && current.editId === note.editId && current.body === note.body) {
-        if (missing) current.body = "";
-        delete current.pending;
-        delete current.editId;
+        if (rejected) current.rejected = true;
+        else {
+          if (missing) current.body = "";
+          delete current.pending;
+          delete current.editId;
+        }
         write(rows.filter((n) => n.body || n.pending));
       }
     }
@@ -131,10 +145,11 @@ export function createNotesStore(owner: string | null) {
     const ids = new Set(queued.map((n) => n.id));
     const merged = [...remote.filter((n) => !ids.has(n.id)), ...queued];
     try {
-      write(merged);
+      write(merged, retryWrites ? "notesSyncError" : "");
     } catch {
       show(merged, storageError);
     }
+    if (retryWrites) retry = window.setTimeout(sync, 30000);
   }
 
   async function sync() {

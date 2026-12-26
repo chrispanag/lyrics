@@ -4,8 +4,8 @@ import { createContext, useContext } from "react";
 import type { Song } from "@/lib/types";
 
 export type SongHeader = Pick<Song, "id" | "slug" | "title" | "language">;
-export type PersonalNote = SongHeader & { body: string };
-export type NoteError = "" | "notesStorageError" | "notesSyncError";
+export type PersonalNote = SongHeader & { body: string; rejected?: boolean };
+export type NoteError = "" | "notesStorageError" | "notesSyncError" | "notesRejected";
 export type Snapshot = {
   notes: PersonalNote[];
   error: NoteError;
