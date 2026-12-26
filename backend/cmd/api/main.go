@@ -105,6 +105,12 @@ running:
 				"wait_ms", (current.EmptyAcquireWaitTime() - previous.EmptyAcquireWaitTime()).Milliseconds(),
 				"canceled", current.CanceledAcquireCount()-previous.CanceledAcquireCount())
 			previous = current
+			pruneCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			_, err := st.PruneSongClicks(pruneCtx)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("click cleanup failed", "error", err)
+			}
 		case err := <-serverErr:
 			return fmt.Errorf("http server: %w", err)
 		case <-ctx.Done():
