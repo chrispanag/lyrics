@@ -259,41 +259,9 @@ function Session({
     setUser(await apiFetch<User>("/api/v1/auth/verify-email", { method: "POST" }));
   }, []);
 
-  /**
-   * Requests a step-up for a scope and has Prelude send the code it asks for.
-   *
-   * Remembers the challenge under its scope. `continue` (granted outright,
-   * nothing emailed) is returned for each caller to interpret; `block` throws.
-   */
   const openStepUp = useCallback(async (scope: string) => {
-    // Local to this call, so a leftover id in the record cannot stand in for a
-    // challenge this call never got. An object, since TypeScript infers a `let`
-    // assigned only in a callback as `never`.
-    const opened: { id: string | null } = { id: null };
-
-    const sdk = await sessionClient();
-    const { status } = await sdk.requestStepUp({
-      scope,
-      onChallenge: (info) => {
-        opened.id = info.challengeId;
-      },
-    });
-
-    if (status === "continue") {
-      // Nothing to answer, so nothing may be left claiming otherwise.
-      challenges.current[scope] = null;
-      return status;
-    }
-    if (status === "block") {
-      throw new Error(`Prelude refused the "${scope}" step-up.`);
-    }
-    if (!opened.id) {
-      throw new Error(`Prelude opened no "${scope}" challenge.`);
-    }
-
-    challenges.current[scope] = opened.id;
-    await sdk.startOTP({ challengeId: opened.id });
-    return status;
+    const [sdk, flow] = await Promise.all([sessionClient(), import("./sdk")]);
+    return flow.openStepUp(sdk, scope, challenges);
   }, []);
 
   const startEmailVerification = useCallback(async () => {
