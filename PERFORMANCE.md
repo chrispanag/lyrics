@@ -382,3 +382,25 @@ excluding network and Next.js rendering. Compare requests and uncompressed bytes
 per walk, then median and p95 on the same machine. Each walk checks the expected
 page sizes and rejects duplicate or incomplete addresses. Try 3001 for a partial
 last page. Shared runner timings are diagnostic only.
+
+## Partial matches across credits and lyrics
+
+In two alternating runs against the same 3,000 songs, the median for
+`μουσικος θαλασσα ξεχασμενη` fell from 51.5 to 22.5 ms and from 52.4 to
+28.6 ms. The p95 fell from 82.6 to 60.8 ms and from 87.0 to 49.1 ms.
+These are local in-process HTTP measurements against a synthetic catalog.
+Each run used six warmups and 30 timed requests per query. The baseline
+was `2f38c24`. All eight first-page JSON responses matched byte for byte
+across versions, including snippets and ordering.
+
+The query plan scored 300 songs for a page of 20. Each matched a credit
+and a lyric but lacked the third word. PostgreSQL's whole-song proximity
+score is zero without a cover of the full query. Checking the vector
+first avoids scanning repeated positions in those songs. Passage ranking
+still runs for partial matches with multiple lyric clues.
+
+To repeat on a disposable test database, run from the backend directory.
+
+```sh
+REQUIRE_TEST_DATABASE=1 SONGFOLIO_SCALE=3000 go test -v ./internal/api -run '^TestGreekSearchScale$' -count=1 -timeout=15m
+```
