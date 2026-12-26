@@ -95,6 +95,9 @@ GET    /songs            ?q=&person=&performer=&composer=&lyricist=&genre_slug=
                           sort: relevance | title | newest | oldest | popularity
                           (?artist= is kept as an alias of ?performer=; both
                            at once is a 400)
+GET    /song-addresses   ?cursor=start   sitemap batches of up to 1000 addresses in ID order.
+                                         Response {data,next}. Pass next as cursor until
+                                         it is empty. No count, limit or offset in this mode.
 GET    /song-addresses   ?limit=&offset= slug and updated_at only, oldest first
 GET    /songs/{id}                       by slug or by uuid
 POST   /songs/{id}/clicks                record one opening; guest or signed in

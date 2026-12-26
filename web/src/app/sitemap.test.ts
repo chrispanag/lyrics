@@ -209,6 +209,56 @@ describe("sitemap", () => {
     );
   });
 
+  it("follows song cursors without fetching a total or an extra page", async () => {
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${API}/api/v1/song-addresses`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        return HttpResponse.json({
+          data: [{ slug: `song-${cursors.length}`, updated_at: "2024-05-05T00:00:00Z" }],
+          next: cursor === "start" ? personId(1) : "",
+        });
+      }),
+    );
+    expect((await sitemap()).slice(2).map((entry) => entry.url)).toEqual([
+      `${ORIGIN}/songs/song-1`,
+      `${ORIGIN}/songs/song-2`,
+    ]);
+    expect(cursors).toEqual(["start", personId(1)]);
+  });
+
+  it("restarts in offset order if a later page reaches an older API", async () => {
+    const song = (slug: string) => ({ slug, updated_at: "2024-05-05T00:00:00Z" });
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${API}/api/v1/song-addresses`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        if (cursor === "start")
+          return HttpResponse.json({ data: [song("second")], next: personId(1) });
+        return HttpResponse.json(list([song("first"), song("second")]));
+      }),
+    );
+    expect((await sitemap()).slice(2).map((entry) => entry.url)).toEqual([
+      `${ORIGIN}/songs/first`,
+      `${ORIGIN}/songs/second`,
+    ]);
+    expect(cursors).toEqual(["start", personId(1), null]);
+  });
+
+  it("discards a walk when the next cursor stops advancing", async () => {
+    server.use(
+      http.get(`${API}/api/v1/song-addresses`, () =>
+        HttpResponse.json({
+          data: [{ slug: "first", updated_at: "2024-05-05T00:00:00Z" }],
+          next: personId(1),
+        }),
+      ),
+    );
+    await expectStaticRoutesOnly();
+  });
+
   it("falls back when a page hangs", async () => {
     shortenReadBudget();
     server.use(hanging(`${API}/api/v1/song-addresses`));

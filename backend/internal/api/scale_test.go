@@ -228,14 +228,28 @@ func TestSitemapScale(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(old) })
 
 	size, _ := strconv.Atoi(os.Getenv("SONGFOLIO_SCALE")) // validated by scaleStore
-	const limit = 100
+	for _, mode := range []string{"offset", "cursor"} {
+		t.Run(mode, func(t *testing.T) { measureAddresses(t, handler, size, mode) })
+	}
+}
+
+func measureAddresses(t *testing.T, handler http.Handler, size int, mode string) {
+	t.Helper()
+	limit := 100
+	if mode == "cursor" {
+		limit = 1000
+	}
 	samples := make([]time.Duration, 0, 10)
 	for i := range 11 {
 		seen := make(map[string]bool, size)
 		requests, bytes := 0, 0
+		cursor := "start"
 		start := time.Now()
 		for offset := 0; offset < size; offset += limit {
 			path := fmt.Sprintf("/api/v1/song-addresses?limit=%d&offset=%d", limit, offset)
+			if mode == "cursor" {
+				path = "/api/v1/song-addresses?cursor=" + cursor
+			}
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, req)
@@ -244,11 +258,20 @@ func TestSitemapScale(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 			}
-			var page httpx.ListResponse[store.SongAddress]
+			var page struct {
+				httpx.ListResponse[store.SongAddress]
+				Next string
+			}
 			if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
 				t.Fatal(err)
 			}
-			if page.Meta.Total != size || len(page.Data) != min(limit, size-offset) {
+			if mode == "cursor" {
+				cursor = page.Next
+				if (cursor != "") != (offset+limit < size) {
+					t.Fatalf("%s: unexpected continuation %q", path, cursor)
+				}
+			}
+			if (mode == "offset" && page.Meta.Total != size) || len(page.Data) != min(limit, size-offset) {
 				t.Fatalf("%s: unexpected total %d or page size %d", path, page.Meta.Total, len(page.Data))
 			}
 			for _, row := range page.Data {

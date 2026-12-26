@@ -96,3 +96,31 @@ func TestSongAddresses(t *testing.T) {
 		t.Fatalf("unexpected projection %v", row)
 	}
 }
+
+func TestSongAddressCursor(t *testing.T) {
+	h := newHarness(t)
+	for _, title := range []string{"One", "Two", "Three"} {
+		h.seedSong(nil, title)
+	}
+	first, next, err := h.store.SongAddressBatch(t.Context(), nil, 2)
+	if err != nil || len(first) != 2 || next == "" {
+		t.Fatalf("first batch: %v %q %v", first, next, err)
+	}
+	const path = "/api/v1/song-addresses?cursor="
+	type batch struct {
+		Data []store.SongAddress
+		Next string
+	}
+	all := decode[batch](t, h.do("GET", path+"start", "", nil))
+	last := decode[batch](t, h.do("GET", path+next, "", nil))
+	sameAddress := func(a, b store.SongAddress) bool {
+		return a.Slug == b.Slug && a.UpdatedAt.Equal(b.UpdatedAt)
+	}
+	if len(all.Data) != 3 || all.Next != "" || len(last.Data) != 1 || last.Next != "" ||
+		!slices.EqualFunc(all.Data, append(first, last.Data...), sameAddress) {
+		t.Fatalf("all=%v, last=%v", all, last)
+	}
+	if res := h.do("GET", path+"invalid", "", nil); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid cursor: %d", res.StatusCode)
+	}
+}
