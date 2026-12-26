@@ -9,7 +9,7 @@ import {
 
 // An empty pending body means delete. Keep it until the server acknowledges
 // it, including across reloads. public/offline.js uses the same format.
-type LocalNote = PersonalNote & { pending?: boolean };
+type LocalNote = PersonalNote & { pending?: boolean; editId?: string };
 
 // One writer per mounted account. Network replies never replace a newer
 // pending edit, even if a save overlaps the initial read or another tab.
@@ -77,13 +77,64 @@ export function createNotesStore(owner: string | null) {
     try {
       write([
         ...local().filter((n) => n.id !== id),
-        { id, title, slug, language, body, pending: true },
+        { id, title, slug, language, body, pending: true, editId: crypto.randomUUID?.() },
       ]);
     } catch {
       return storageError;
     }
     void sync();
     return "";
+  }
+
+  async function syncOnce(signal: AbortSignal) {
+    const pending = local().filter((n) => n.pending);
+    for (const { id } of pending) {
+      if (signal.aborted) return;
+      // An earlier request may have outlived this queued edit.
+      const note = local().find((row) => row.id === id);
+      if (!note?.pending) continue;
+      let missing = false;
+      const endpoint = `${url}/${encodeURIComponent(note.id)}`;
+      try {
+        await apiFetch(endpoint, {
+          method: note.body ? "PUT" : "DELETE",
+          body: note.body ? { body: note.body } : undefined,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+        });
+      } catch (error) {
+        if (!isNotFound(error)) throw error;
+        // A song deleted from the catalog cannot be annotated.
+        missing = true;
+      }
+      if (signal.aborted) return;
+      const rows = local();
+      const current = rows.find((n) => n.id === note.id);
+      if (current?.pending && current.editId === note.editId && current.body === note.body) {
+        if (missing) current.body = "";
+        delete current.pending;
+        delete current.editId;
+        write(rows.filter((n) => n.body || n.pending));
+      }
+    }
+    const before = localStorage.getItem(key);
+    const remote = await apiFetch<PersonalNote[]>(url, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+    });
+    if (signal.aborted) return;
+    // Another tab might already have sent and acknowledged an edit
+    // since this read began. Never let the old response roll it back.
+    if (localStorage.getItem(key) !== before) {
+      again = true;
+      return;
+    }
+    const queued = local().filter((n) => n.pending);
+    const ids = new Set(queued.map((n) => n.id));
+    const merged = [...remote.filter((n) => !ids.has(n.id)), ...queued];
+    try {
+      write(merged);
+    } catch {
+      show(merged, storageError);
+    }
   }
 
   async function sync() {
@@ -96,49 +147,12 @@ export function createNotesStore(owner: string | null) {
     const { signal } = controller;
     window.clearTimeout(retry);
     try {
-      const pending = local().filter((n) => n.pending);
-      for (const note of pending) {
-        if (signal.aborted) return;
-        let missing = false;
-        const endpoint = `${url}/${encodeURIComponent(note.id)}`;
-        try {
-          await apiFetch(endpoint, {
-            method: note.body ? "PUT" : "DELETE",
-            body: note.body ? { body: note.body } : undefined,
-            signal,
-          });
-        } catch (error) {
-          if (!isNotFound(error)) throw error;
-          // A song deleted from the catalog cannot be annotated.
-          missing = true;
-        }
-        if (signal.aborted) return;
-        const rows = local();
-        const current = rows.find((n) => n.id === note.id);
-        if (current?.pending && current.body === note.body) {
-          if (missing) current.body = "";
-          delete current.pending;
-          write(rows.filter((n) => n.body || n.pending));
-        }
-      }
-      const before = localStorage.getItem(key);
-      const remote = await apiFetch<PersonalNote[]>(url, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-      });
-      if (signal.aborted) return;
-      // Another tab might already have sent and acknowledged an edit
-      // since this read began. Never let the old response roll it back.
-      if (localStorage.getItem(key) !== before) {
-        again = true;
-        return;
-      }
-      const queued = local().filter((n) => n.pending);
-      const ids = new Set(queued.map((n) => n.id));
-      const merged = [...remote.filter((n) => !ids.has(n.id)), ...queued];
-      try {
-        write(merged);
-      } catch {
-        show(merged, storageError);
+      // Serialize even the initial read with other tabs for this owner.
+      // A waiting tab reads the queue only after the previous writer exits.
+      if (navigator.locks) {
+        await navigator.locks.request(key, { signal }, () => syncOnce(signal));
+      } else {
+        await syncOnce(signal);
       }
     } catch {
       if (signal.aborted) return;
