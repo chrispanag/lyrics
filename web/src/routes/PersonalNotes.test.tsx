@@ -352,14 +352,65 @@ it("reads the queue only after acquiring the account lock", async () => {
   }
 });
 
-it.each(["PUT", "DELETE"])("bounds a stalled %s and retains the pending edit", async (method) => {
+it("retains a rejected draft without blocking other notes or resending it until edited", async () => {
+  const other = { ...note, id: "other" };
   localStorage.setItem(
     key,
-    JSON.stringify([{ ...note, body: method === "PUT" ? note.body : "", pending: true }]),
+    JSON.stringify([
+      { ...note, pending: true },
+      { ...other, pending: true },
+    ]),
+  );
+  const rejected = vi.fn(() => new HttpResponse(null, { status: 422 }));
+  const saved = vi.fn(() => new HttpResponse(null, { status: 204 }));
+  let reads = 0;
+  server.use(
+    http.put(item, rejected),
+    http.put(`${endpoint}/other`, saved),
+    http.get(endpoint, () => {
+      reads++;
+      return HttpResponse.json([other]);
+    }),
+  );
+  const store = createNotesStore(owner.id);
+  const stop = store.subscribe(() => {});
+  try {
+    await waitFor(() => expect(reads).toBe(1));
+    expect(store.read().error).toBe("notesRejected");
+    expect(store.read().notes.find((n) => n.id === song.id)).toMatchObject({
+      body: note.body,
+      rejected: true,
+    });
+    expect(saved).toHaveBeenCalledOnce();
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(reads).toBe(2));
+    expect(rejected).toHaveBeenCalledOnce();
+    server.use(
+      http.put(item, saved),
+      http.get(endpoint, () => HttpResponse.json([other, { ...note, body: "Fixed" }])),
+    );
+    store.save(song, "Fixed");
+    await waitFor(() => expect(store.read().pending).toBe(false));
+    expect(saved).toHaveBeenCalledTimes(2);
+    expect(store.read().error).toBe("");
+  } finally {
+    stop();
+  }
+});
+
+it.each(["PUT", "DELETE"])("bounds a stalled %s and syncs the next note", async (method) => {
+  const other = { ...note, id: "other" };
+  localStorage.setItem(
+    key,
+    JSON.stringify([
+      { ...note, body: method === "PUT" ? note.body : "", pending: true },
+      { ...other, pending: true },
+    ]),
   );
   const timeout = new AbortController();
   const clock = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(timeout.signal);
   const [started, start] = deferred();
+  const saved = vi.fn(() => new HttpResponse(null, { status: 204 }));
   server.use(
     http.all(item, async ({ request }) => {
       start();
@@ -368,7 +419,8 @@ it.each(["PUT", "DELETE"])("bounds a stalled %s and retains the pending edit", a
       );
       return HttpResponse.error();
     }),
-    http.get(endpoint, () => HttpResponse.json([])),
+    http.put(`${endpoint}/other`, saved),
+    http.get(endpoint, () => HttpResponse.json([other])),
   );
   const store = createNotesStore(owner.id);
   const stop = store.subscribe(() => {});
@@ -377,6 +429,7 @@ it.each(["PUT", "DELETE"])("bounds a stalled %s and retains the pending edit", a
     expect(clock).toHaveBeenCalledWith(20000);
     timeout.abort();
     await waitFor(() => expect(store.read().error).toBe("notesSyncError"));
+    expect(saved).toHaveBeenCalledOnce();
     expect(store.read().pending).toBe(true);
     expect(JSON.parse(localStorage.getItem(key) ?? "[]")).toContainEqual(
       expect.objectContaining({ id: song.id, pending: true }),

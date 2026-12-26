@@ -51,6 +51,7 @@ export default function MemberNotes() {
                   {note.title}
                 </span>
                 <span className="block truncate text-sm text-fg-tertiary" dir="auto">
+                  {note.rejected && <strong>{t.notesPending} · </strong>}
                   {note.body}
                 </span>
               </span>
