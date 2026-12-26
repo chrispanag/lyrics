@@ -32,7 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [genres, people, songs, lists, decades] = await Promise.all([
       genreEntries(),
       guestPages<CreditedPerson>("/api/v1/credited-people"),
-      guestPages<SongAddress>("/api/v1/song-addresses"),
+      songAddresses(),
       guestPages<PublicList>("/api/v1/public-lists"),
       optionalDecades(),
     ]);
@@ -53,6 +53,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error("sitemap: could not enumerate the catalog", caught);
     return [home];
   }
+}
+
+// A rolling deploy may still route any request to an API that
+// ignores cursor. Restart its offset walk rather than publishing one page.
+async function songAddresses(): Promise<SongAddress[]> {
+  const path = "/api/v1/song-addresses";
+  const songs: SongAddress[] = [];
+  let cursor = "start";
+  while (cursor) {
+    const page = await apiFetch<{ data: SongAddress[]; next: string } | ListResponse<SongAddress>>(
+      `${path}?cursor=${cursor}&limit=100`,
+      guestRead(),
+    );
+    if ("meta" in page) return guestPages<SongAddress>(path);
+    if (
+      typeof page.next !== "string" ||
+      !Array.isArray(page.data) ||
+      (page.next !== "" &&
+        (!isUuid(page.next) || !page.data.length || (cursor !== "start" && page.next <= cursor)))
+    )
+      throw new Error("Invalid song address batch");
+    songs.push(...page.data);
+    cursor = page.next;
+  }
+  return songs;
 }
 
 /**

@@ -875,3 +875,38 @@ func (s *Store) ReleaseYears(ctx context.Context) ([]ReleaseYearCount, error) {
 			return row.Scan(&result.Year, &result.SongCount)
 		})
 }
+
+// SongAddressBatch walks the primary key for the sitemap. Read one extra
+// row to detect the last batch without counting the catalog on every page.
+func (s *Store) SongAddressBatch(ctx context.Context, after *uuid.UUID, limit int) ([]SongAddress, string, error) {
+	query := "SELECT id, slug, updated_at FROM songs"
+	args := []any{limit + 1}
+	if after != nil {
+		query += " WHERE id > $2"
+		args = append(args, *after)
+	}
+	var last uuid.UUID
+	var count int
+	rows, err := queryAll(ctx, s, "song address batch", query+" ORDER BY id LIMIT $1",
+		func(row pgx.Row, a *SongAddress) error {
+			var id uuid.UUID
+			if err := row.Scan(&id, &a.Slug, &a.UpdatedAt); err != nil {
+				return err
+			}
+			count++
+			if count == limit {
+				last = id
+			}
+			return nil
+		}, args...)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(rows) > limit {
+		return rows[:limit], last.String(), nil
+	}
+	if rows == nil {
+		rows = []SongAddress{}
+	}
+	return rows, "", nil
+}

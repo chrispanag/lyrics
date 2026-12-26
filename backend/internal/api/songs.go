@@ -383,6 +383,22 @@ func recordingInputs(requested []recordingRequest, links []recordingLink) []stor
 }
 
 func (s *Server) handleSongAddresses(w http.ResponseWriter, r *http.Request) error {
+	if cursor := r.URL.Query().Get("cursor"); cursor != "" {
+		var after *uuid.UUID
+		if cursor != "start" {
+			id, err := uuid.Parse(cursor)
+			if err != nil {
+				return httpx.BadRequest("Invalid song cursor.")
+			}
+			after = &id
+		}
+		songs, next, err := s.store.SongAddressBatch(r.Context(), after, 1000)
+		if err != nil {
+			return storeError(err, "Songs")
+		}
+		httpx.JSON(w, http.StatusOK, map[string]any{"data": songs, "next": next})
+		return nil
+	}
 	limit, offset := httpx.Pagination(r.URL.Query())
 	songs, total, err := s.store.SongAddresses(r.Context(), limit, offset)
 	if err != nil {

@@ -377,7 +377,7 @@ From `web`, run `pnpm run build && pnpm run test:bundles` with Playwright Chromi
 
 Run `SONGFOLIO_SCALE=3000 go test -v ./internal/api -run '^TestSitemapScale$' -count=1 -timeout=15m`
 from `backend` against the same disposable test server, separately from other API tests.
-One warmup and ten serial walks measure the song-address handlers and JSON decoding,
+For each of offset and cursor pagination, one warmup and ten serial walks measure the song-address handlers and JSON decoding,
 excluding network and Next.js rendering. Compare requests and uncompressed bytes
 per walk, then median and p95 on the same machine. Each walk checks the expected
 page sizes and rejects duplicate or incomplete addresses. Try 3001 for a partial
