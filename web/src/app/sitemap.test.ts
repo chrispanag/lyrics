@@ -9,7 +9,7 @@ import { server } from "@/test/server";
 
 import { generateMetadata as artistMetadata } from "./(shell)/(plain)/artists/[slug]/page";
 import { generateMetadata as genreMetadata } from "./(shell)/(plain)/genres/[slug]/page";
-import sitemap from "./sitemap";
+import { createSitemap } from "@/api/sitemap";
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 // The node environment exercises `api/client.ts`'s server branch, which jsdom
@@ -80,9 +80,69 @@ const laiko = makeGenre({ id: "genre-2", name: "Λαϊκό", slug: "laiko", song
 const { song_count: _, ...unsung } = makeGenre({ id: "genre-3", name: "Κενό", slug: "keno" });
 
 // No people, genres or public lists unless a case says otherwise.
-beforeEach(() => server.use(publicListsOf(0), creditedPeopleOf(0), genresOf([])));
+let sitemap: ReturnType<typeof createSitemap>;
+beforeEach(() => {
+  sitemap = createSitemap();
+  server.use(publicListsOf(0), creditedPeopleOf(0), genresOf([]));
+});
 
 describe("sitemap", () => {
+  it("shares catalog walks for five minutes and sees unpublished lists immediately", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+    let walks = 0;
+    server.use(
+      publicListsOf(1),
+      http.get(`${API}/api/v1/song-addresses`, () => {
+        walks++;
+        return HttpResponse.json({ data: [], next: "" });
+      }),
+    );
+    const [first, second] = await Promise.all([sitemap(), sitemap()]);
+    expect(first.at(-1)?.url).toBe(`${ORIGIN}/lists/list-0`);
+    expect(second).toEqual(first);
+    server.use(publicListsOf(0));
+    now.mockReturnValue(300999);
+    expect(await sitemap()).toEqual(first.slice(0, -1));
+    expect(walks).toBe(1);
+    now.mockReturnValue(301000);
+    await sitemap();
+    expect(walks).toBe(2);
+  });
+
+  it("retries a failed catalog walk immediately and discards malformed list responses", async () => {
+    server.use(catalogOf(250, 1));
+    await expectStaticRoutesOnly();
+    server.use(catalogOf(1));
+    expect(await sitemap()).toHaveLength(3);
+    server.use(http.get(`${API}/api/v1/public-lists`, () => HttpResponse.json(list([{}]))));
+    await expectStaticRoutesOnly();
+  });
+
+  it("does not cache a catalog missing the optional release years endpoint", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    server.use(
+      catalogOf(1),
+      http.get(`${API}/api/v1/release-years`, () => HttpResponse.error()),
+    );
+    expect(await sitemap()).toHaveLength(3);
+    server.use(
+      http.get(`${API}/api/v1/release-years`, () =>
+        HttpResponse.json(list([{ year: 1959, song_count: 1 }])),
+      ),
+    );
+    expect(await sitemap()).toContainEqual({ url: `${ORIGIN}/years/1959` });
+  });
+
+  it("retries malformed release years without caching broken archive addresses", async () => {
+    server.use(
+      catalogOf(1),
+      http.get(`${API}/api/v1/release-years`, () => HttpResponse.json(list([{}]))),
+    );
+    await expectStaticRoutesOnly();
+    server.use(http.get(`${API}/api/v1/release-years`, () => HttpResponse.json(list([]))));
+    expect(await sitemap()).toHaveLength(3);
+  });
+
   it("lists one archive per populated decade and year", async () => {
     server.use(
       catalogOf(0),
