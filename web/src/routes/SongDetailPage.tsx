@@ -205,8 +205,8 @@ function SongArticle() {
   if (videoOpen && song && !song.youtube_video_id) setVideoOpen(false);
   // May run before the song arrives: `canEditSong` answers admins without it.
   const canEdit = canEditSong(user, song);
-  const { notes, ready } = usePersonalNotes();
-  const personal = notes.find((n) => n.id === song?.id);
+  const { byId, ready } = usePersonalNotes();
+  const personal = song && byId.get(song.id);
   const [editor, setEditor] = useState<{ owner: string; songId: string; initial: string } | null>(
     null,
   );

@@ -1,3 +1,4 @@
+import { noteCache } from "../../public/offline.notes.js";
 import { ApiError, apiFetch, isNotFound } from "@/api/client";
 import {
   empty,
@@ -23,62 +24,50 @@ export function createNotesStore(owner: string | null) {
   let controller: AbortController | undefined;
   let retry: number | undefined;
 
-  function local(): LocalNote[] {
-    const data: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-    if (
-      !Array.isArray(data) ||
-      !data.every(
-        (n) =>
-          n &&
-          typeof n.id === "string" &&
-          typeof n.title === "string" &&
-          typeof n.body === "string" &&
-          typeof n.slug === "string" &&
-          typeof n.language === "string",
-      )
-    )
-      throw new Error(storageError);
-    return data;
-  }
+  const cache = noteCache(key);
+  let rows = new Map<string, LocalNote>();
+  let refreshNeeded = true;
 
-  // On sign-out remove the local copy. Unsynced changes must survive so
-  // the same reader can reconnect without losing work.
+  // Drop both the snapshot and acknowledged edits on sign-out. A newer
+  // edit can shadow a pending row from an older version of the app.
   function forgetSynced() {
     if (!owner) return;
     try {
-      const queued = local().filter((n) => n.pending);
-      if (queued.length) localStorage.setItem(key, JSON.stringify(queued));
-      else localStorage.removeItem(key);
+      cache.capture().forgetSynced();
     } catch {
       // Storage may be disabled. Never block sign-out.
     }
   }
 
-  function show(rows: LocalNote[], error: NoteError = "", ready = true) {
+  function show(error: NoteError = "", ready = true) {
+    const notes = [...rows.values()];
+    const visible = notes.filter((n) => n.body);
     snapshot = {
       ready,
-      notes: rows
-        .filter((n) => n.body)
-        .sort((a, b) => a.title.localeCompare(b.title, "el") || a.id.localeCompare(b.id)),
-      pending: rows.some((n) => n.pending),
-      error: error || (rows.some((n) => n.rejected) ? "notesRejected" : ""),
+      byId: new Map(visible.map((n) => [n.id, n])),
+      notes: visible,
+      pending: notes.some((n) => n.pending),
+      error: error || (notes.some((n) => n.rejected) ? "notesRejected" : ""),
     };
     notify();
-  }
-
-  function write(rows: LocalNote[], error: NoteError = "") {
-    const value = JSON.stringify(rows);
-    if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
-    show(rows, error);
   }
 
   function save({ id, title, slug, language }: SongHeader, body: string) {
     if (!owner) return storageError;
     try {
-      write([
-        ...local().filter((n) => n.id !== id),
-        { id, title, slug, language, body, pending: true, editId: crypto.randomUUID?.() },
-      ]);
+      if (!controller || snapshot.error === storageError) rows = cache.read();
+      const note = {
+        id,
+        title,
+        slug,
+        language,
+        body,
+        pending: true,
+        editId: crypto.randomUUID?.(),
+      };
+      cache.put(note);
+      rows.set(id, note);
+      show();
     } catch {
       return storageError;
     }
@@ -88,12 +77,19 @@ export function createNotesStore(owner: string | null) {
 
   async function syncOnce(signal: AbortSignal) {
     let retryWrites = false;
-    const pending = local().filter((n) => n.pending);
+    const fetchAll = refreshNeeded;
+    refreshNeeded = false;
+    if (fetchAll) rows = cache.read();
+    const pending = [...rows.values()].filter((n) => n.pending);
     for (const { id } of pending) {
       if (signal.aborted) return;
       // An earlier request may have outlived this queued edit.
-      const note = local().find((row) => row.id === id);
-      if (!note?.pending || note.rejected) continue;
+      const note: LocalNote | undefined = cache.get(id);
+      if (!note?.pending || note.rejected) {
+        if (note) rows.set(id, note);
+        else rows.delete(id);
+        continue;
+      }
       let missing = false;
       let rejected = false;
       const endpoint = `${url}/${encodeURIComponent(note.id)}`;
@@ -118,38 +114,51 @@ export function createNotesStore(owner: string | null) {
         }
       }
       if (signal.aborted) return;
-      const rows = local();
-      const current = rows.find((n) => n.id === note.id);
+      const current: LocalNote | undefined = cache.get(id);
       if (current?.pending && current.editId === note.editId && current.body === note.body) {
-        if (rejected) current.rejected = true;
+        const updated = { ...current };
+        if (rejected) updated.rejected = true;
         else {
-          if (missing) current.body = "";
-          delete current.pending;
-          delete current.editId;
+          if (missing) updated.body = "";
+          delete updated.pending;
+          delete updated.editId;
         }
-        write(rows.filter((n) => n.body || n.pending));
+        cache.put(updated);
+        rows.set(id, updated);
       }
     }
-    const before = localStorage.getItem(key);
+    const error = retryWrites ? "notesSyncError" : "";
+    if (retryWrites) retry = window.setTimeout(refresh, 30000);
+    if (!fetchAll) {
+      show(error);
+      return;
+    }
+
+    const local = cache.capture();
     const remote = await apiFetch<PersonalNote[]>(url, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     });
     if (signal.aborted) return;
-    // Another tab might already have sent and acknowledged an edit
-    // since this read began. Never let the old response roll it back.
-    if (localStorage.getItem(key) !== before) {
+    // Do not compact over a save or acknowledgement made during the GET.
+    if (!local.unchanged()) {
+      refreshNeeded = true;
       again = true;
       return;
     }
-    const queued = local().filter((n) => n.pending);
-    const ids = new Set(queued.map((n) => n.id));
-    const merged = [...remote.filter((n) => !ids.has(n.id)), ...queued];
+    const merged = new Map<string, LocalNote>(remote.map((n) => [n.id, n]));
+    for (const [id, note] of local.rows) if (note.pending) merged.set(id, note);
+    rows = merged;
     try {
-      write(merged, retryWrites ? "notesSyncError" : "");
+      local.replace([...merged.values()]);
+      show(error);
     } catch {
-      show(merged, storageError);
+      show(storageError);
     }
-    if (retryWrites) retry = window.setTimeout(sync, 30000);
+  }
+
+  function refresh() {
+    refreshNeeded = true;
+    void sync();
   }
 
   async function sync() {
@@ -171,12 +180,10 @@ export function createNotesStore(owner: string | null) {
       }
     } catch {
       if (signal.aborted) return;
-      snapshot = {
-        ...snapshot,
-        error: "notesSyncError",
-      };
-      notify();
-      retry = window.setTimeout(sync, 30000);
+      refreshNeeded = true;
+      // Writes can have completed even when the subsequent GET fails.
+      show("notesSyncError", snapshot.ready);
+      retry = window.setTimeout(refresh, 30000);
     } finally {
       running = false;
       if (again) {
@@ -190,27 +197,28 @@ export function createNotesStore(owner: string | null) {
     if (!owner) return () => {};
     notify = callback;
     controller = new AbortController();
-    const refresh = () => {
+    const reload = () => {
       try {
-        show(local(), "", !navigator.onLine || localStorage.getItem(key) !== null);
+        rows = cache.read();
+        show("", !navigator.onLine || rows.size > 0 || localStorage.getItem(key) !== null);
       } catch {
-        show([], storageError);
+        show(storageError);
       }
     };
     const changed = (e: StorageEvent) => {
-      if (e.key === key) refresh();
+      if (cache.matches(e.key)) reload();
     };
+    reload();
     refresh();
-    void sync();
-    window.addEventListener("online", sync);
-    window.addEventListener("focus", sync);
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
     window.addEventListener("storage", changed);
     return () => {
       controller?.abort();
       controller = undefined;
       window.clearTimeout(retry);
-      window.removeEventListener("online", sync);
-      window.removeEventListener("focus", sync);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
       window.removeEventListener("storage", changed);
     };
   }

@@ -12,7 +12,10 @@ import { Link, usePathname } from "@/lib/navigation";
 export default function MemberNotes() {
   const t = useListMessages();
   const ref = songRefFromPath(usePathname());
-  const { notes, error, pending } = usePersonalNotes();
+  const { notes: rows, error, pending } = usePersonalNotes();
+  const notes = [...rows].sort(
+    (a, b) => a.title.localeCompare(b.title, "el") || a.id.localeCompare(b.id),
+  );
   return (
     <>
       <div className="mt-3 mb-4 flex flex-wrap items-center gap-2 text-sm text-fg-tertiary">
