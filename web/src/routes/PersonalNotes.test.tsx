@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { ListDetailPage } from "./ListDetailPage";
 import { ListsPage } from "./ListsPages";
 import { SongDetailPage } from "./SongDetailPage";
@@ -12,6 +12,10 @@ import { TestRoutes } from "@/test/routes";
 import { server } from "@/test/server";
 import { TestProviders } from "@/test/TestProviders";
 import { deferred } from "@/test/deferred";
+
+beforeAll(async () => {
+  await Promise.all([import("@/components/NoteEditor"), import("./MemberNotes")]);
+});
 
 const song = makeSong();
 const owner = makeUser();
