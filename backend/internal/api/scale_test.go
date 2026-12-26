@@ -18,6 +18,7 @@ import (
 	"github.com/christos/lyrics/backend/internal/api"
 	"github.com/christos/lyrics/backend/internal/auth"
 	"github.com/christos/lyrics/backend/internal/config"
+	"github.com/christos/lyrics/backend/internal/httpx"
 	"github.com/christos/lyrics/backend/internal/store"
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
@@ -214,4 +215,54 @@ func measureGreekSearch(t *testing.T, st *store.Store) {
 		}
 		reportLatencies(t, fmt.Sprintf("%s hits=%d", tc.name, total), samples)
 	}
+}
+
+// TestSitemapScale times a whole song-address walk, including JSON decoding.
+// Keep the requests serial to measure API work independently of browser or
+// sitemap concurrency. A missing page must never look like a speedup.
+func TestSitemapScale(t *testing.T) {
+	st := scaleStore(t)
+	handler := api.NewServer(config.Config{}, st, nil, auth.NewAuthenticator(nil, st, nil)).Routes()
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	size, _ := strconv.Atoi(os.Getenv("SONGFOLIO_SCALE")) // validated by scaleStore
+	const limit = 100
+	samples := make([]time.Duration, 0, 10)
+	for i := range 11 {
+		seen := make(map[string]bool, size)
+		requests, bytes := 0, 0
+		start := time.Now()
+		for offset := 0; offset < size; offset += limit {
+			path := fmt.Sprintf("/api/v1/song-addresses?limit=%d&offset=%d", limit, offset)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			requests++
+			bytes += w.Body.Len()
+			if w.Code != http.StatusOK {
+				t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+			}
+			var page httpx.ListResponse[store.SongAddress]
+			if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+			if page.Meta.Total != size || len(page.Data) != min(limit, size-offset) {
+				t.Fatalf("%s: unexpected total %d or page size %d", path, page.Meta.Total, len(page.Data))
+			}
+			for _, row := range page.Data {
+				if row.Slug == "" || seen[row.Slug] || row.UpdatedAt.IsZero() {
+					t.Fatalf("%s: invalid or repeated address %q", path, row.Slug)
+				}
+				seen[row.Slug] = true
+			}
+		}
+		if i > 0 {
+			samples = append(samples, time.Since(start))
+		} else {
+			t.Logf("song addresses=%d requests=%d bytes=%d", len(seen), requests, bytes)
+		}
+	}
+	reportLatencies(t, "sitemap songs", samples)
 }
