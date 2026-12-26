@@ -67,7 +67,12 @@ const api = createServer((request, response) => {
 
 let web, browser, baseURL;
 // Verify the negative checks still identify their modules after refactoring.
-const restricted = [".makePrivate", ".removeFromList(", ".editGenre("];
+const restricted = [
+  "No verification is in progress.",
+  ".makePrivate",
+  ".removeFromList(",
+  ".editGenre(",
+];
 before(
   async () => {
     await readFile(".next/BUILD_ID");
