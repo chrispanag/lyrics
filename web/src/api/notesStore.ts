@@ -33,11 +33,7 @@ export function createNotesStore(owner: string | null) {
   function forgetSynced() {
     if (!owner) return;
     try {
-      const changes = cache.changes();
-      const queued = [...cache.snapshot().values()].filter((n) => n.pending && !changes.has(n.id));
-      if (queued.length) localStorage.setItem(key, JSON.stringify(queued));
-      else localStorage.removeItem(key);
-      for (const [id, note] of changes) if (!note.pending) cache.remove(id);
+      cache.capture().forgetSynced();
     } catch {
       // Storage may be disabled. Never block sign-out.
     }
@@ -138,29 +134,22 @@ export function createNotesStore(owner: string | null) {
       return;
     }
 
-    const before = cache.snapshot();
-    const changes = cache.changes();
+    const local = cache.capture();
     const remote = await apiFetch<PersonalNote[]>(url, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     });
     if (signal.aborted) return;
     // Do not compact over a save or acknowledgement made during the GET.
-    if (
-      before !== cache.snapshot() ||
-      JSON.stringify([...changes]) !== JSON.stringify([...cache.changes()])
-    ) {
+    if (!local.unchanged()) {
       refreshNeeded = true;
       again = true;
       return;
     }
     const merged = new Map<string, LocalNote>(remote.map((n) => [n.id, n]));
-    for (const [id, note] of before) if (note.pending && !changes.has(id)) merged.set(id, note);
-    const value = JSON.stringify([...merged.values()]);
-    for (const [id, note] of changes) if (note.pending) merged.set(id, note);
+    for (const [id, note] of local.rows) if (note.pending) merged.set(id, note);
     rows = merged;
     try {
-      if (localStorage.getItem(key) !== value) localStorage.setItem(key, value);
-      for (const [id, note] of changes) if (!note.pending) cache.remove(id);
+      local.replace([...merged.values()]);
       show(error);
     } catch {
       show(storageError);
@@ -192,11 +181,8 @@ export function createNotesStore(owner: string | null) {
     } catch {
       if (signal.aborted) return;
       refreshNeeded = true;
-      snapshot = {
-        ...snapshot,
-        error: "notesSyncError",
-      };
-      notify();
+      // Writes can have completed even when the subsequent GET fails.
+      show("notesSyncError", snapshot.ready);
       retry = window.setTimeout(refresh, 30000);
     } finally {
       running = false;

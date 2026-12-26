@@ -510,3 +510,133 @@ it("keeps a second tab's newer draft when the previous save completes", async ()
     stop();
   }
 });
+
+it("replays a newer draft from an older offline reader over an acknowledged change", async () => {
+  let remote = note.body;
+  server.use(
+    http.get(endpoint, () => HttpResponse.json([{ ...note, body: remote }])),
+    http.put(item, async ({ request }) => {
+      remote = ((await request.json()) as { body: string }).body;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  const store = createNotesStore(owner.id);
+  const stop = store.subscribe(() => {});
+  await waitFor(() => expect(store.read().ready).toBe(true));
+  store.save(song, "Earlier");
+  await waitFor(() => expect(store.read().pending).toBe(false));
+  stop();
+  const newer = { ...note, body: "Later", pending: true, editId: "legacy-edit" };
+  localStorage.setItem(key, JSON.stringify([newer]));
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const cold = createNotesStore(owner.id);
+  const end = cold.subscribe(() => {});
+  try {
+    expect(cold.read().notes).toEqual([newer]);
+    cold.forgetSynced();
+    expect(JSON.parse(localStorage.getItem(key) ?? "[]")).toEqual([newer]);
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(cold.read().pending).toBe(false));
+    expect(remote).toBe("Later");
+    expect(cold.read().byId.get(song.id)?.body).toBe("Later");
+  } finally {
+    end();
+  }
+});
+
+it("publishes an acknowledged deletion even if refreshing the library fails", async () => {
+  localStorage.setItem(key, JSON.stringify([{ ...note, pending: true, body: "" }]));
+  server.use(
+    http.delete(item, () => new HttpResponse(null, { status: 204 })),
+    http.get(endpoint, () => HttpResponse.error()),
+  );
+  const store = createNotesStore(owner.id);
+  const stop = store.subscribe(() => {});
+  try {
+    await waitFor(() => expect(store.read().error).toBe("notesSyncError"));
+    expect(store.read().pending).toBe(false);
+    expect(store.read().notes).toEqual([]);
+  } finally {
+    stop();
+  }
+});
+
+it("does not resend an earlier pending edit after a legacy tab syncs a newer note", async () => {
+  localStorage.setItem(key, JSON.stringify([note]));
+  createNotesStore(owner.id).save(song, "Earlier draft");
+  const later = { ...note, body: "Later" };
+  localStorage.setItem(key, JSON.stringify([{ ...later, pending: true, editId: "old-tab" }]));
+  localStorage.setItem(key, JSON.stringify([later]));
+  const put = vi.fn(() => new HttpResponse(null, { status: 204 }));
+  server.use(
+    http.put(item, put),
+    http.get(endpoint, () => HttpResponse.json([later])),
+  );
+  const cold = createNotesStore(owner.id);
+  const stop = cold.subscribe(() => {});
+  try {
+    await waitFor(() => expect(localStorage.getItem(`${key}:song:${song.id}`)).toBeNull());
+    expect(cold.read().notes).toEqual([later]);
+    expect(put).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+});
+
+it.each(["Earlier", "", null])(
+  "keeps a newer edit across a legacy acknowledgement or logout (%s)",
+  async (body) => {
+    const prior = body === null ? note : { ...note, body, pending: true, editId: "older" };
+    localStorage.setItem(key, JSON.stringify([prior]));
+    createNotesStore(owner.id).save(song, "Later");
+    if (body === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(body ? [{ ...note, body }] : []));
+    const sent: string[] = [];
+    server.use(
+      http.put(item, async ({ request }) => {
+        sent.push(((await request.json()) as { body: string }).body);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get(endpoint, () => HttpResponse.json([{ ...note, body: "Later" }])),
+    );
+    const cold = createNotesStore(owner.id);
+    const stop = cold.subscribe(() => {});
+    try {
+      await waitFor(() => expect(cold.read().pending).toBe(false));
+      expect(sent).toEqual(["Later"]);
+    } finally {
+      stop();
+    }
+  },
+);
+
+it("retains a draft when an older tab signs out with another song pending", () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const queued = { ...note, id: "other", pending: true };
+  localStorage.setItem(key, JSON.stringify([note, queued]));
+  createNotesStore(owner.id).save(song, "Draft");
+  localStorage.setItem(key, JSON.stringify([queued]));
+  const cold = createNotesStore(owner.id);
+  const stop = cold.subscribe(() => {});
+  expect(cold.read().byId.get(song.id)?.body).toBe("Draft");
+  expect(cold.read().byId.get("other")).toEqual(queued);
+  stop();
+});
+
+it("clears synced text without needing room for a second copy of pending edits", () => {
+  localStorage.setItem(key, JSON.stringify([note]));
+  const store = createNotesStore(owner.id);
+  const draft = "New".repeat(1000);
+  store.save(song, draft);
+  const set = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k, v) {
+    if (v.length > (this.getItem(k)?.length ?? 0)) throw new Error("quota");
+    set.call(this, k, v);
+  });
+  store.forgetSynced();
+  expect(localStorage.getItem(key)).toBeNull();
+  const stored = localStorage.getItem(`${key}:song:${song.id}`) ?? "";
+  expect(stored).not.toContain(note.body);
+  expect(JSON.parse(stored)).toMatchObject({ body: draft, pending: true });
+});
