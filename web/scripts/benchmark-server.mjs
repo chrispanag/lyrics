@@ -44,6 +44,23 @@ const server = createServer((req, res) => {
     req.pipe(upstream);
     return;
   }
+  if (pathname === "/api/v1/offline-songs") {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      const { song_ids } = JSON.parse(body);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          owner_id: "reader",
+          songs: songs.filter((song) => song_ids.includes(song.id)).reverse(),
+        }),
+      );
+    });
+    return;
+  }
   if (pathname === "/api/v1/offline-lists") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(

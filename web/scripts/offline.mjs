@@ -27,7 +27,7 @@ async function signedIn(page) {
       client,
       async (path, options) => {
         window.reads.push(path);
-        const response = await fetch(path, options);
+        const response = await fetch(path, { ...options, body: JSON.stringify(options.body) });
         if (!response.ok) throw new Error("Offline");
         return response.json();
       },
@@ -84,6 +84,103 @@ test("automatic private lists and lyrics survive an offline cold launch", async 
   await context.setOffline(false);
   await reader.goto("/");
   await expect(reader.getByRole("link", { name: "Melody" }).first()).toBeVisible();
+});
+
+test("cold sync batches distinct songs and keeps the previous snapshot on a partial batch", async ({
+  page,
+}) => {
+  await signedIn(page);
+  expect(await page.evaluate(() => window.reads)).toEqual([
+    "/api/v1/offline-lists",
+    "/api/v1/offline-songs",
+  ]);
+  const result = await page.evaluate(async () => {
+    const { syncLists } = await import("/list-cache.js");
+    const sizes = [];
+    const versions = Array.from({ length: 101 }, (_, i) => ({
+      id: String(i),
+      updated_at: "new",
+      credits: [],
+    }));
+    const request = async (path, options) => {
+      if (path === "/api/v1/offline-lists")
+        return {
+          owner_id: "reader",
+          lists: [
+            { id: "a", name: "A", songs: versions },
+            { id: "b", name: "B", songs: versions },
+          ],
+        };
+      const ids = options.body.song_ids;
+      sizes.push(ids.length);
+      return {
+        owner_id: "reader",
+        songs: ids
+          .filter((id) => id !== "100")
+          .map((id) => ({ id, updated_at: "new", lyrics: "changed" })),
+      };
+    };
+    let failed = false;
+    try {
+      await syncLists("reader", request, new AbortController().signal);
+    } catch {
+      failed = true;
+    }
+    return { failed, sizes, snapshot: await window.snapshot() };
+  });
+  expect(result.failed).toBe(true);
+  expect(result.sizes).toEqual([50, 50, 1]);
+  expect(result.snapshot.songs).toHaveLength(2);
+});
+
+test("a 500-song library only downloads changed bodies on subsequent syncs", async ({ page }) => {
+  await signedIn(page);
+  const counts = await page.evaluate(async () => {
+    const { syncLists } = await import("/list-cache.js");
+    const songs = Array.from({ length: 500 }, (_, i) => ({
+      id: String(i),
+      updated_at: "v1",
+      credits: [],
+    }));
+    const lists = Array.from({ length: 20 }, (_, i) => ({
+      id: String(i),
+      name: String(i),
+      songs: songs.slice(i * 25, i * 25 + 25),
+    }));
+    const sync = async () => {
+      let reads = 0;
+      const request = async (path, options) => {
+        reads++;
+        if (path === "/api/v1/offline-lists") return { owner_id: "reader", lists };
+        return {
+          owner_id: "reader",
+          songs: options.body.song_ids.map((id) => ({
+            ...songs[Number(id)],
+            title: id,
+            lyrics: "Lyrics",
+          })),
+        };
+      };
+      await syncLists("reader", request, new AbortController().signal);
+      return reads;
+    };
+    const cold = await sync();
+    const warm = await sync();
+    lists[0].songs.reverse();
+    const reorder = await sync();
+    songs[42].updated_at = "v2";
+    const edit = await sync();
+    const snapshot = await window.snapshot();
+    return {
+      cold,
+      warm,
+      reorder,
+      edit,
+      first: snapshot.lists[0].ids[0],
+      version: snapshot.songs.find((s) => s.id === "42").updated_at,
+    };
+  });
+  expect(counts).toEqual({ cold: 11, warm: 1, reorder: 1, edit: 2, first: "24", version: "v2" });
 });
 
 test("unrelated mutations leave the offline library alone", async ({ page }) => {

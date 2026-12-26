@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // OfflineList is one ordered list in the signed-in reader manifest.
@@ -55,4 +56,29 @@ func (s *Store) OfflineLists(ctx context.Context, owner uuid.UUID) ([]OfflineLis
 		}
 	}
 	return lists, rows.Err()
+}
+
+// OfflineSong holds only the fields the offline reader saves.
+type OfflineSong struct {
+	ID        uuid.UUID `json:"id"`
+	Slug      string    `json:"slug"`
+	Title     string    `json:"title"`
+	AltTitle  *string   `json:"alt_title"`
+	Language  string    `json:"language"`
+	Lyrics    string    `json:"lyrics"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// OfflineSongs only supplies songs currently in the caller's own lists.
+// Membership may have changed since the manifest was read.
+func (s *Store) OfflineSongs(ctx context.Context, owner uuid.UUID, ids []uuid.UUID) ([]OfflineSong, error) {
+	return queryAll(ctx, s, "offline songs", `
+  SELECT s.id, s.slug, s.title, s.alt_title, s.language, s.lyrics, s.updated_at
+  FROM songs s
+  WHERE s.id = ANY($2) AND EXISTS (
+   SELECT FROM lists l JOIN list_items li ON li.list_id = l.id
+   WHERE l.owner_id = $1 AND li.song_id = s.id
+  )`, func(row pgx.Row, song *OfflineSong) error {
+		return row.Scan(&song.ID, &song.Slug, &song.Title, &song.AltTitle, &song.Language, &song.Lyrics, &song.UpdatedAt)
+	}, owner, ids)
 }
