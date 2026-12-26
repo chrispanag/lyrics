@@ -208,3 +208,33 @@ func TestPeopleCountSongsInTheSelectedRole(t *testing.T) {
 		}
 	}
 }
+
+func TestPeopleDirectory(t *testing.T) {
+	h := newHarness(t)
+	h.seedPerson("Uncredited")
+	alex := h.seedPerson("Αλέξης")
+	aris := h.seedPerson("Άρης")
+	alice := h.seedPerson("Alice")
+	h.creditSong("First", aris, alice)
+	h.creditSong("Second", alex, alice)
+	type page struct {
+		httpx.ListResponse[store.Person]
+		Letters []store.DirectoryLetter
+	}
+	read := func(query string) page {
+		return decode[page](t, h.do("GET", "/api/v1/people?directory=1&limit=1"+query, "", nil))
+	}
+	got := read("")
+	if got.Meta.Total != 3 || len(got.Data) != 1 || got.Data[0].ID != alex.ID || !slices.Equal(got.Letters, []store.DirectoryLetter{{Letter: "Α", Count: 2}, {Letter: "A", Count: 1}}) {
+		t.Fatal(got)
+	}
+	if second := read("&offset=1"); len(second.Data) != 1 || second.Data[0].ID != aris.ID {
+		t.Fatal(second)
+	}
+	if singers := read("&role=performer"); singers.Meta.Total != 1 || len(singers.Data) != 1 || singers.Data[0].RoleSongCount != 2 {
+		t.Fatal(singers)
+	}
+	if end := read("&offset=3"); end.Meta.Total != 3 || len(end.Data) != 0 {
+		t.Fatal(end)
+	}
+}
