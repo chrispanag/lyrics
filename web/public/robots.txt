@@ -5,7 +5,7 @@
 #
 # A static file rather than app/robots.ts, and it stays one: a file under public/
 # and a metadata route claim the same path, and there is nothing here worth
-# generating. The sitemap is generated — src/app/sitemap.ts enumerates the
+# generating. The sitemap is generated — src/api/sitemap.ts enumerates the
 # catalog from the API — which is why the line below names a path with no file
 # behind it, and why the origin is written out here as a third copy of
 # SITE_ORIGIN: a Sitemap directive must be absolute by specification.
