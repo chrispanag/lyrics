@@ -50,10 +50,12 @@ const PASSWORD_WRITE_SCOPE = "prld:pwd:write";
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Remount the entire account tree so draft state and in-flight profile
   // reads from the old session cannot repopulate the new one.
-  const [generation, setGeneration] = useState(0);
-  const reset = useCallback(() => setGeneration((n) => n + 1), []);
+  const [{ generation, restored }, setSession] = useState({ generation: 0, restored: false });
+  const reset = useCallback((restored: boolean) => {
+    setSession(({ generation }) => ({ generation: generation + 1, restored }));
+  }, []);
   return (
-    <Session key={generation} external={generation > 0} reset={reset}>
+    <Session key={generation} external={generation > 0} restored={restored} reset={reset}>
       {children}
     </Session>
   );
@@ -62,11 +64,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 function Session({
   children,
   external,
+  restored,
   reset,
 }: {
   children: ReactNode;
   external: boolean;
-  reset: () => void;
+  restored: boolean;
+  reset: (restored: boolean) => void;
 }) {
   // A guest, as a server renders, until the last session's snapshot
   // (./storedUser) is taken before the first paint: a refresh flashes no guest
@@ -120,24 +124,24 @@ function Session({
   }, [queryClient]);
 
   useEffect(() => {
-    const checkAccount = () => {
+    const checkAccount = (fromHistory: boolean) => {
       const current = mayHaveSession() ? storedUser()?.id : undefined;
       if (current === user?.id && !loading) return;
       queryClient.clear();
-      reset();
+      reset(fromHistory);
     };
     const changed = (event: StorageEvent) => {
       if (event.key === null || event.key === SESSION_HINT || event.key === PROFILE_KEY)
-        checkAccount();
+        checkAccount(false);
     };
-    const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) checkAccount();
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) checkAccount(true);
     };
     window.addEventListener("storage", changed);
-    window.addEventListener("pageshow", restored);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       window.removeEventListener("storage", changed);
-      window.removeEventListener("pageshow", restored);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, [loading, user, queryClient, reset]);
 
@@ -148,9 +152,11 @@ function Session({
     void (async () => {
       // During an account switch the old snapshot can disappear before
       // the new one arrives. Wait for the new profile event in that gap.
-      const expected = external && mayHaveSession() ? storedUser()?.id : undefined;
+      const expected = external ? storedUser()?.id : undefined;
+      // A history restore can have a valid cookie but no writable storage.
+      const waitForProfile = external && (!mayHaveSession() || (!expected && !restored));
       // An SDK load failure must still settle the guards.
-      const token = external && !expected ? null : await getAccessToken(external).catch(() => null);
+      const token = waitForProfile ? null : await getAccessToken(external).catch(() => null);
       if (cancelled) return;
 
       if (!token) {
@@ -163,14 +169,14 @@ function Session({
       if (cancelled) return;
 
       // Never restore a cached token for a different account.
-      setUser(external && profile?.id !== expected ? null : profile);
+      setUser(expected && profile?.id !== expected ? null : profile);
       setLoading(false);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [external, loadProfile]);
+  }, [external, restored, loadProfile]);
 
   // Initial guest rendering must not clear the previous account before
   // session restoration. Never sync from the speculative stored profile.

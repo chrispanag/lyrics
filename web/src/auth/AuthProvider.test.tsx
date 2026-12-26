@@ -266,6 +266,22 @@ describe("AuthProvider", () => {
     },
   );
 
+  it("revalidates on history restore even when the profile cannot be stored", async () => {
+    localStorage.setItem("lyrics:session", "");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    session.getAccessToken.mockResolvedValue("token");
+    renderProvider();
+    await screen.findByText("singer@example.com");
+    expect(storedUser()).toBeNull();
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(session.getAccessToken).toHaveBeenLastCalledWith(true);
+    expect(await screen.findByText("singer@example.com")).toBeInTheDocument();
+  });
+
   it("checks a new tab's identity with a fresh token before showing the new profile", async () => {
     localStorage.setItem("lyrics:session", "");
     session.getAccessToken.mockResolvedValue("token");
