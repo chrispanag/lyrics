@@ -49,36 +49,37 @@ async function collect(items, load) {
   return results;
 }
 
+function creditNames(row) {
+  return [...new Set(row.credits)].join(" · ");
+}
+
 export async function syncLists(owner, request, signal) {
   if (signal.aborted || currentOwner() !== owner) return;
   const get = (path) =>
     request(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) });
-  const [{ data }, previous] = await Promise.all([get("/api/v1/lists"), savedLists(owner)]);
-  const details = await collect(data, async (summary) => {
-    if (summary.owner_id !== owner) throw new Error("Account changed");
-    const list =
-      summary.item_count === 0
-        ? summary
-        : await get(`/api/v1/lists/${encodeURIComponent(summary.id)}`);
-    if (
-      list.owner_id !== owner ||
-      list.id !== summary.id ||
-      (list.songs?.length ?? 0) !== list.item_count
-    ) {
-      throw new Error("Incomplete list");
-    }
-    return list;
-  });
+  const [manifest, previous] = await Promise.all([get("/api/v1/offline-lists"), savedLists(owner)]);
+  if (manifest.owner_id !== owner) throw new Error("Account changed");
   const rows = new Map();
-  const lists = details.map((list) => ({
-    id: list.id,
-    name: list.name,
-    ids: (list.songs ?? []).map((row) => {
+  const lists = manifest.lists.map(({ id, name, songs }) => ({
+    id,
+    name,
+    ids: songs.map((row) => {
+      if (!row.id || !row.updated_at || !Array.isArray(row.credits))
+        throw new Error("Incomplete song");
       rows.set(row.id, row);
       return row.id;
     }),
   }));
   const old = new Map(previous?.songs.map((song) => [song.id, song]));
+  if (
+    previous &&
+    JSON.stringify(previous.lists) === JSON.stringify(lists) &&
+    [...rows.values()].every((row) => {
+      const song = old.get(row.id);
+      return song?.updated_at === row.updated_at && song.credits === creditNames(row);
+    })
+  )
+    return;
   const songs = await collect([...rows.values()], async (row) => {
     const cached = old.get(row.id);
     const detail =
@@ -88,7 +89,7 @@ export async function syncLists(owner, request, signal) {
     if (detail.id !== row.id || typeof detail.lyrics !== "string")
       throw new Error("Incomplete song");
     const { id, slug, title, alt_title, language, updated_at, lyrics } = detail;
-    const credits = [...new Set((row.credits ?? []).map((credit) => credit.name))].join(" · ");
+    const credits = creditNames(row);
     return { id, slug, title, alt_title, language, updated_at, lyrics, credits };
   });
   // An interrupted download must not replace the last complete snapshot.

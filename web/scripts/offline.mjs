@@ -101,17 +101,17 @@ test("changes refresh automatically, reuse unchanged lyrics and drop deleted lis
   page,
 }) => {
   await signedIn(page);
-  await page.route("**/api/v1/lists", (route) =>
-    route.fulfill({ json: { data: [{ id: "sample", owner_id: "reader", item_count: 1 }] } }),
-  );
-  await page.route("**/api/v1/lists/sample", (route) =>
+  await page.route("**/api/v1/offline-lists", (route) =>
     route.fulfill({
       json: {
-        id: "sample",
-        name: "Renamed",
         owner_id: "reader",
-        item_count: 1,
-        songs: [{ id: "2", updated_at: "2025-01-01T00:00:00Z" }],
+        lists: [
+          {
+            id: "sample",
+            name: "Renamed",
+            songs: [{ id: "2", updated_at: "2025-01-01T00:00:00Z", credits: ["New credit"] }],
+          },
+        ],
       },
     }),
   );
@@ -128,12 +128,13 @@ test("changes refresh automatically, reuse unchanged lyrics and drop deleted lis
   }));
   expect(state.snapshot.lists).toEqual([{ id: "sample", name: "Renamed", ids: ["2"] }]);
   expect(state.snapshot.songs).toHaveLength(1);
-  expect(state.reads).toEqual(["/api/v1/lists", "/api/v1/lists/sample"]);
+  expect(state.snapshot.songs[0].credits).toBe("New credit");
+  expect(state.reads).toEqual(["/api/v1/offline-lists"]);
 });
 
 test("an interrupted sync preserves the previous complete snapshot", async ({ page }) => {
   await signedIn(page);
-  await page.route("**/api/v1/lists/sample", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/api/v1/offline-lists", (route) => route.fulfill({ status: 503 }));
   const failed = page.waitForResponse((response) => response.status() === 503);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await failed;

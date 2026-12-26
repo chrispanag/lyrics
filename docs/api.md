@@ -121,6 +121,8 @@ DELETE /me/avatar        (no body)       │
 GET    /users/{owner}/notes              │ personal notes with song titles and slugs
 PUT    /users/{owner}/notes/{id}         │ { "body": "…" } up to 12,000 characters
 DELETE /users/{owner}/notes/{id}         │
+GET    /offline-lists                    │ verified owner only. Returns owner_id and lists with id, name,
+                                         │ ordered songs (id, updated_at, credit names in credits).
 GET    /lists                            │ signed in, address verified
 POST   /lists                            │
 PATCH  /lists/{id}                       │
