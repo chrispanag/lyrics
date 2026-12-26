@@ -159,6 +159,45 @@ describe("catalog directories in the server HTML", () => {
     expect((await composers(props)).alternates.canonical).toBe("/composers?page=2");
   });
 
+  it("links to the next page and letters starting there without rendering their rows", async () => {
+    server.use(
+      http.get(peopleApi, () =>
+        HttpResponse.json({
+          ...list(
+            Array.from({ length: 100 }, (_, i) =>
+              makePerson({ id: String(i), name: `Anna ${i}`, song_count: 1 }),
+            ),
+            { limit: 100, offset: 0, total: 101 },
+          ),
+          letters: [
+            { letter: "A", count: 100 },
+            { letter: "B", count: 1 },
+          ],
+        }),
+      ),
+    );
+    const html = renderToStaticMarkup(await Performers());
+    expect(html).toContain('href="/performers?page=2#letter-B"');
+    expect(html).not.toContain('id="letter-B"');
+    expect(html).toContain('rel="next"');
+    expect(html).not.toContain('rel="prev"');
+  });
+
+  it.each(["0", "2", "9999999999999999"])(
+    "rejects invalid or absent directory page %s",
+    async (page) => {
+      server.use(http.get(peopleApi, () => HttpResponse.json({ ...list([]), letters: [] })));
+      await expect(Lyricists({ searchParams: Promise.resolve({ page }) })).rejects.toMatchObject({
+        digest: expect.stringContaining("404"),
+      });
+    },
+  );
+
+  it("shows a role-specific empty directory", async () => {
+    server.use(http.get(peopleApi, () => HttpResponse.json({ ...list([]), letters: [] })));
+    expect(renderToStaticMarkup(await Lyricists())).not.toContain('id="alphabet"');
+  });
+
   it("distinguishes an empty catalog from a failed read", async () => {
     server.use(http.get(peopleApi, () => HttpResponse.json(list([]))));
     expect(renderToStaticMarkup(await PeoplePage({ searchParams: Promise.resolve({}) }))).toContain(
