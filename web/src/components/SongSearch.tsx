@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import { useCommon } from "@/i18n/common";
 import { searchCopy } from "@/i18n/search";
 import {
@@ -13,7 +12,7 @@ import {
 } from "react";
 
 import { ArtistResult } from "./ArtistResult";
-import { litFill, searchResultRule } from "./cardStyles";
+import { litFill } from "./cardStyles";
 import { SearchField } from "./SearchField";
 import { SearchHeader } from "./SearchHeader";
 import { SongSearchResult } from "./SongSearchResult";
@@ -243,7 +242,9 @@ export function SongSearchBox({
               className="flex items-center justify-between gap-2 border-t border-line px-4 py-3 text-sm font-medium text-fg-accent hover:bg-subtle"
             >
               {copy.seeAllSongs(t.songCount(total))}
-              <ArrowRight aria-hidden className="size-5 shrink-0" />
+              <span aria-hidden className="text-xl leading-none">
+                →
+              </span>
             </Link>
           )}
         </>
@@ -386,8 +387,7 @@ const SongOption = memo(function SongOption({
       prefetch={false}
       replace={replace}
       className={cn(
-        "group block rounded-control px-3 py-3.5 transition-colors",
-        searchResultRule,
+        "search-result group relative block rounded-control px-3 py-3.5 transition-colors",
         litFill(active),
       )}
     >

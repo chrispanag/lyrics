@@ -1,6 +1,6 @@
 import { memo, useCallback } from "react";
 
-import { litFill, searchResultRule, songRowInset } from "./cardStyles";
+import { litFill, songRowInset } from "./cardStyles";
 import { GenreTag } from "./GenreTag";
 import { SongSearchResult } from "./SongSearchResult";
 import { cn } from "@/lib/cn";
@@ -52,8 +52,7 @@ export const SongCard = memo(function SongCard({
       {...intent}
       className={cn(
         "group rounded-control transition-colors active:bg-accent-subtle",
-        result ? "block py-4" : "flex items-baseline gap-3 py-2",
-        result && searchResultRule,
+        result ? "search-result relative block py-4" : "flex items-baseline gap-3 py-2",
         songRowInset,
         litFill(current),
       )}

@@ -44,7 +44,7 @@ export const Complete: Story = {
   play: async ({ canvas }) => {
     // Performers from the first recording lead the byline, then the composer.
     await expect(canvas.getByText("Γιώργος Νταλάρας · Μίκης Θεοδωράκης")).toBeVisible();
-    await expect(canvas.getByText("θάλασσας").tagName).toBe("MARK");
+    await expect((await canvas.findByText("θάλασσας")).tagName).toBe("MARK");
     // No badges: a video and the tallies are on the song's page, not the card.
     await expect(canvas.queryByRole("img")).toBeNull();
     await expect(canvas.queryByText("3")).toBeNull();

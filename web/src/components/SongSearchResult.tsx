@@ -1,10 +1,14 @@
+import { lazy, Suspense } from "react";
+
 import { GenreTag } from "./GenreTag";
-import { Snippet } from "./Snippet";
 import { useCommon } from "@/i18n/common";
 import { titleKey } from "@/lib/alternativeTitle";
 import { cn } from "@/lib/cn";
 import { songByline } from "@/lib/credits";
 import type { CatalogSong } from "@/lib/types";
+
+// The phone warms search on most pages. Only lyric hits need the renderer.
+const Snippet = lazy(() => import("./Snippet").then((m) => ({ default: m.Snippet })));
 
 const highlight = "rounded-inline bg-highlight text-fg";
 
@@ -77,7 +81,7 @@ export function SongSearchResult({
       {(names?.length || rest || song.genres.length > 0) && (
         <div
           className={cn(
-            "mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 wrap-anywhere",
+            "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere",
             secondary,
           )}
         >
@@ -89,7 +93,7 @@ export function SongSearchResult({
             </span>
           ) : null}
           {song.genres.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 group-hover:*:bg-surface group-aria-selected:*:bg-surface">
+            <div className="flex flex-wrap gap-1.5 group-hover:*:bg-muted">
               {song.genres.map((genre) => (
                 <GenreTag key={genre.id} genre={genre} />
               ))}
@@ -97,7 +101,11 @@ export function SongSearchResult({
           )}
         </div>
       )}
-      {song.snippet && <Snippet text={song.snippet} compact={compact} />}
+      {song.snippet && (
+        <Suspense fallback={<span aria-hidden className={compact ? "block h-8" : "block h-10"} />}>
+          <Snippet text={song.snippet} compact={compact} />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -174,6 +174,7 @@ describe("BrowsePage", () => {
     renderWithProviders(<BrowsePage />, { route: "/?q=ΘΑΛΑΣΣΑ" });
     const row = await screen.findByRole("link", { name: /Πλατιά/ });
     expect(row.querySelector("h2 mark")?.textContent).toBe("Θάλασσα");
+    await screen.findByText("Στο λιμάνι");
     expect(row).toHaveTextContent("Στο λιμάνι");
     expect(row.querySelector("p mark")?.textContent).toBe("θάλασσα");
   });

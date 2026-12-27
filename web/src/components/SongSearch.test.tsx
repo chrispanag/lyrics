@@ -104,7 +104,7 @@ describe("SongSearch", () => {
     expect(row).toHaveTextContent("1964");
     expect(row).toHaveTextContent(genre.name);
     expect(row).not.toHaveTextContent("Earlier words");
-    expect(row.querySelector("mark")).toHaveTextContent("late");
+    expect(await screen.findByText("late")).toBe(row.querySelector("mark"));
   });
 
   it("warms only the result the keyboard rests on, skipping the current song", async () => {
