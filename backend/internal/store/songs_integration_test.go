@@ -1197,7 +1197,8 @@ func TestSearchPageScoresMatchRelevance(t *testing.T) {
 					t.Fatalf("offset %d: score or snippet differs for %q", offset, got.Title)
 				}
 				cards, count, err := st.ListSongCards(ctx, filter)
-				if err != nil || count != total || len(cards) != 1 || cards[0].ID != got.ID || !reflect.DeepEqual(cards[0].Snippet, got.Snippet) {
+				if err != nil || count != total || len(cards) != 1 || cards[0].ID != got.ID ||
+					cards[0].Snippet == nil || !slices.Contains(strings.Split(*cards[0].Snippet, "\n"), *got.Snippet) {
 					t.Fatalf("offset %d: card differs from full summary, err=%v", offset, err)
 				}
 			}

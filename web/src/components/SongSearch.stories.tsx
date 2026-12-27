@@ -3,7 +3,7 @@ import { HttpResponse, http } from "msw";
 import { expect, userEvent, type within } from "storybook/test";
 
 import { SongSearch } from "./SongSearch";
-import { API, apiError, list, makeRecording, makeSong } from "@/test/handlers";
+import { API, apiError, list, makeGenre, makeRecording, makeSong } from "@/test/handlers";
 
 const matches = [
   makeSong({
@@ -11,7 +11,8 @@ const matches = [
     slug: "to-tragoydi-tis-limnis",
     title: "Το Τραγούδι της Λίμνης",
     recordings: [makeRecording()],
-    snippet: "κι ένα ⟦τραγούδι⟧ στη λίμνη",
+    genres: [makeGenre()],
+    snippet: "όταν γυρίσει το φεγγάρι\nκι ένα ⟦τραγούδι⟧ στη λίμνη",
   }),
   makeSong({ id: "song-3", slug: "aspro-poykamiso", title: "Άσπρο Πουκάμισο" }),
 ];

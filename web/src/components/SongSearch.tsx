@@ -15,8 +15,7 @@ import { ArtistResult } from "./ArtistResult";
 import { litFill } from "./cardStyles";
 import { SearchField } from "./SearchField";
 import { SearchHeader } from "./SearchHeader";
-import { Snippet } from "./Snippet";
-import { SongHeading } from "./SongHeading";
+import { SongSearchResult } from "./SongSearchResult";
 import { keys, useSongs } from "@/api/hooks";
 import { browseHref } from "@/lib/browse";
 import { cn } from "@/lib/cn";
@@ -219,7 +218,7 @@ export function SongSearchBox({
             role="listbox"
             aria-label={copy.searchResults}
             // In the sheet, the sheet's body is what scrolls.
-            className={cn("py-1", !inSheet && "max-h-[50dvh] overflow-y-auto overscroll-contain")}
+            className={cn("p-1", !inSheet && "max-h-[50dvh] overflow-y-auto overscroll-contain")}
           >
             {results.map((song, index) => {
               const { href, replace } = step(song);
@@ -230,6 +229,7 @@ export function SongSearchBox({
                   href={href}
                   replace={replace}
                   song={song}
+                  query={query}
                   active={index === active}
                 />
               );
@@ -239,9 +239,12 @@ export function SongSearchBox({
           {total > results.length && (
             <Link
               href={browseHref({ q: query })}
-              className="block border-t border-line px-4 py-3 text-sm font-medium text-fg-accent hover:bg-subtle"
+              className="flex items-center justify-between gap-2 border-t border-line px-4 py-3 text-sm font-medium text-fg-accent hover:bg-subtle"
             >
               {copy.seeAllSongs(t.songCount(total))}
+              <span aria-hidden className="text-xl leading-none">
+                →
+              </span>
             </Link>
           )}
         </>
@@ -350,6 +353,7 @@ const SongOption = memo(function SongOption({
   href,
   replace,
   song,
+  query,
   active,
 }: {
   id: string;
@@ -357,6 +361,7 @@ const SongOption = memo(function SongOption({
   /** Set for the song already open; see `step`. */
   replace: boolean;
   song: CatalogSong;
+  query: string;
   active: boolean;
 }) {
   const { prefetch } = useRouter();
@@ -381,13 +386,12 @@ const SongOption = memo(function SongOption({
       href={href}
       prefetch={false}
       replace={replace}
-      className={cn("block px-4 py-2.5 transition-colors", litFill(active))}
-    >
-      <SongHeading song={song} compact />
-      {/* One line, without `whitespace-pre-line`, so a verse break stays a row. */}
-      {song.snippet && (
-        <Snippet text={song.snippet} className="mt-0.5 line-clamp-1 text-xs text-fg-tertiary" />
+      className={cn(
+        "search-result group relative block rounded-control px-3 py-3.5 transition-colors",
+        litFill(active),
       )}
+    >
+      <SongSearchResult song={song} query={query} compact />
     </Link>
   );
 });

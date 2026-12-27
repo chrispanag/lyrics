@@ -1,6 +1,6 @@
 import type { Song } from "./types";
 
-function titleKey(text: string) {
+export function titleKey(text: string) {
   return text
     .toLowerCase()
     .normalize("NFD")

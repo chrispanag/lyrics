@@ -323,7 +323,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		anyTerm = a.tsquery(buildTSQuery(terms.raw, " | "))
 		headline = anyTerm
 	}
-	excerpt := terms.headline(a, tsqParam, phrase, headline)
+	excerpt := terms.headline(a, tsqParam, phrase, headline, cards)
 	if cards {
 		// Only parse lyrics for a real lyric hit. The metadata projection
 		// also runs after LIMIT, and uses the same spelling alternatives.

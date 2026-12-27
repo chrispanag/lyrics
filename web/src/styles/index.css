@@ -915,6 +915,14 @@ html.reader-panes {
   }
 }
 
+/* Align the rule with the text inside each search result. */
+.search-result:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
 /* Only rows appended by infinite scrolling. Remember measured heights
    when a row leaves the viewport, including wrapped snippets and tags. */
 .catalog-rows > a:nth-child(n + 21) {
