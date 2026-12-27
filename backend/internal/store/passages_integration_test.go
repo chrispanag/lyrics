@@ -194,7 +194,7 @@ func TestLyricPassageMixedClues(t *testing.T) {
 			}
 			cards, count, err := st.ListSongCards(ctx, f)
 			if err != nil || count != total || len(cards) != 1 || cards[0].ID != got[0].ID ||
-				cards[0].Snippet == nil || *cards[0].Snippet != *got[0].Snippet {
+				cards[0].Snippet == nil || *cards[0].Snippet != *got[0].Snippet+"\nτέλος" {
 				t.Fatalf("%q %s: got %v total=%d err=%v", query, order, cards, count, err)
 			}
 			if !cards[0].MatchedTitle || !slices.Equal(cards[0].MatchedCredits, []string{singer.Name}) {
@@ -212,7 +212,8 @@ func TestLyricPassageExcerpt(t *testing.T) {
 	for _, tc := range []struct{ query, want string }{
 		{"river", "Beyond the ⟦river⟧!"},
 		// Winter is also the title. Its position in the lyrics still counts.
-		{"river winter", "⟦winter⟧ ⟦river⟧"},
+		{"river winter", "⟦winter⟧ ⟦river⟧\nsilent forest"},
+		{"forest", "winter river\nsilent ⟦forest⟧"},
 		{"silent winter river", "⟦winter⟧ ⟦river⟧\n⟦silent⟧ forest"},
 	} {
 		cards, total, err := st.ListSongCards(t.Context(), store.SongFilter{Query: tc.query})

@@ -135,7 +135,10 @@ repeats. This is a text heuristic and can miss unmarked variations.
 
 The catalog and quick search highlight the best passage in the existing
 `snippet` field. Short passages keep their punctuation and line breaks.
-Longer ones use the usual bounded excerpts.
+Longer ones use the usual bounded excerpts. When a single line wins,
+search cards include up to one adjacent line of context from the same
+verse. Only the winning line receives match markers. Quick search shows
+the strongest line, while full results can show the neighboring line too.
 
 Migration 000020 fills the vocabulary from existing songs. A trigger adds
 new spellings on edits, including changes to credits and performers.

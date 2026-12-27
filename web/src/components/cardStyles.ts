@@ -27,6 +27,10 @@ export const songRowInset = "px-3";
 export const songStackBleed = "-mx-3";
 export const songStackBleedStart = "-ms-3";
 
+/** Align search dividers with the text, clear of the selection corners. */
+export const searchResultRule =
+  "relative after:absolute after:inset-x-3 after:bottom-0 after:border-b after:border-line last:after:hidden";
+
 /**
  * The fill of an item that can be lit (the current song, the rail's entry for
  * the screen, the highlighted suggestion): the accent's tint when lit, and the

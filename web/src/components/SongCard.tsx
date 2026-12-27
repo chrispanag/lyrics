@@ -1,10 +1,10 @@
 import { memo, useCallback } from "react";
 
-import { litFill, songRowInset } from "./cardStyles";
+import { litFill, searchResultRule, songRowInset } from "./cardStyles";
 import { GenreTag } from "./GenreTag";
-import { Snippet } from "./Snippet";
-import { SongHeading } from "./SongHeading";
+import { SongSearchResult } from "./SongSearchResult";
 import { cn } from "@/lib/cn";
+import { songByline } from "@/lib/credits";
 import { songHref, songMatchesRef, songRefFromPath } from "@/lib/listContext";
 import { Link, usePathname, useRouter } from "@/lib/navigation";
 import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
@@ -16,20 +16,20 @@ import type { CatalogSong } from "@/lib/types";
  *
  * `listId` (passed by list rows only) keeps `?list=` on the song's address.
  *
- * A row of a song list rather than a card: no border and no box until the
- * pointer or the open song gives it a fill. Its height follows its content, so
- * a song with nobody credited and no genres is a title and a year. Separated
- * from its neighbors by spacing alone, which the list sets.
+ * Search results use the same content as the dropdown. Ordinary catalog
+ * and list rows stay compact and reserve a fixed column for the year.
  */
 export const SongCard = memo(function SongCard({
   song,
   listId,
   search,
+  query,
 }: {
   song: CatalogSong;
   listId?: string;
   /** Catalog filters to keep on the song's address, as a query string. */
   search?: string;
+  query?: string;
 }) {
   const open = songRefFromPath(usePathname());
   const current = open !== null && songMatchesRef(song, open);
@@ -43,6 +43,7 @@ export const SongCard = memo(function SongCard({
   }, [router, href, current]);
   const intent = useIntentPrefetch(prefetch);
 
+  const result = Boolean(query || song.snippet);
   return (
     <Link
       prefetch={false}
@@ -50,20 +51,25 @@ export const SongCard = memo(function SongCard({
       aria-current={current ? "page" : undefined}
       {...intent}
       className={cn(
-        "group flex items-baseline gap-3 rounded-control py-2 transition-colors active:bg-accent-subtle",
+        "group rounded-control transition-colors active:bg-accent-subtle",
+        result ? "block py-4" : "flex items-baseline gap-3 py-2",
+        result && searchResultRule,
         songRowInset,
         litFill(current),
       )}
     >
-      <div className="min-w-0 flex-1">
-        <SongHeading song={song} />
+      {result ? <SongSearchResult song={song} query={query ?? ""} /> : <CatalogRow song={song} />}
+    </Link>
+  );
+});
 
-        {song.snippet && (
-          <Snippet
-            text={song.snippet}
-            className="mt-1 line-clamp-2 text-sm leading-relaxed whitespace-pre-line text-fg-tertiary"
-          />
-        )}
+function CatalogRow({ song }: { song: CatalogSong }) {
+  const byline = songByline(song);
+  return (
+    <>
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate font-semibold text-fg">{song.title}</h2>
+        {byline && <p className="truncate text-sm text-fg-tertiary">{byline}</p>}
 
         {/* A chip is drawn on `subtle`, the row's own fill under the pointer,
             so there the chips step up a shade to keep their shape. */}
@@ -82,6 +88,6 @@ export const SongCard = memo(function SongCard({
       <span className="w-[4ch] shrink-0 text-right text-sm tabular-nums text-fg-tertiary">
         {song.release_year ?? ""}
       </span>
-    </Link>
+    </>
   );
-});
+}
