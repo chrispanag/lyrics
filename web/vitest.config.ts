@@ -14,7 +14,11 @@ function storybookProject(theme: "light" | "dark") {
       browser: {
         enabled: true,
         headless: true,
-        provider: playwright(),
+        provider: playwright({
+          launchOptions: process.env.AGENT_CHROMIUM
+            ? { executablePath: process.env.AGENT_CHROMIUM }
+            : {},
+        }),
         instances: [{ browser: "chromium" as const }],
       },
     },
@@ -22,6 +26,7 @@ function storybookProject(theme: "light" | "dark") {
 }
 
 const nodeTests = [
+  "src/api/contracts.test.ts",
   "src/api/serverOrigin.test.ts",
   "src/app/**/ReleaseArchive.test.tsx",
   "src/app/**/page.test.tsx",

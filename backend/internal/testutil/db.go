@@ -97,8 +97,11 @@ func NewStore(tb testing.TB) *store.Store {
 	tb.Helper()
 
 	if err := requireDatabase(); err != nil {
-		tb.Skipf("integration test skipped: no database at %s (%v)\n"+
-			"start one with `make up`, or set TEST_DATABASE_URL", baseDatabaseURL(), err)
+		const hint = "PostgreSQL unavailable. Start it with make up or set TEST_DATABASE_URL"
+		if os.Getenv("REQUIRE_TEST_DATABASE") == "1" {
+			tb.Fatal(hint)
+		}
+		tb.Skip(hint)
 	}
 
 	if err := prepareDatabase(); err != nil {

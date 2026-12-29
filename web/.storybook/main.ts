@@ -20,7 +20,9 @@ const config: StorybookConfig = {
     config.optimizeDeps ??= {};
     config.optimizeDeps.include = [
       ...(config.optimizeDeps.include ?? []),
-      ...Object.keys(dependencies).filter((name) => name !== "next"),
+      ...Object.keys(dependencies).filter(
+        (name) => name !== "next" && name !== "@fontsource-variable/inter",
+      ),
     ];
     const nextPublic = Object.entries(process.env)
       .filter(([name]) => name.startsWith("NEXT_PUBLIC_"))

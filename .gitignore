@@ -27,5 +27,9 @@ songs.ndjson
 
 .remember/
 
-__pycache__/
+.tools/
+
+/.agent-tools/
+
 .comment-lint/
+__pycache__/

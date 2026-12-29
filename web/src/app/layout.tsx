@@ -1,6 +1,6 @@
 import { requestLocale, requestMessages } from "@/i18n/server";
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource-variable/inter";
 
 import { SESSION_BOOT_SCRIPT } from "@/auth/storedUser";
 import { FONT_SIZE_BOOT_SCRIPT } from "@/lib/fontSize";
@@ -13,8 +13,6 @@ import { Providers } from "./Providers";
 import { STARTUP_BOOT_SCRIPT } from "./startup";
 
 export const dynamic = "force-dynamic";
-
-const inter = Inter({ subsets: ["latin", "greek"], variable: "--font-inter", preload: false });
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await requestMessages();
@@ -54,7 +52,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await requestLocale();
   return (
-    <html lang={locale} className={inter.variable} suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body>
         <script
           dangerouslySetInnerHTML={{

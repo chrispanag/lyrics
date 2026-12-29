@@ -7,21 +7,15 @@ disable-model-invocation: true
 
 # Ship a PR
 
-Invoking this skill authorizes every outward-facing step in it, including the
-merge. Do not stop to ask for confirmation between steps. Stop and report only
-when a step below says to.
-
-Arguments, if any: `$ARGUMENTS`. Treat them as the PR title or as notes for the
-description.
+Only run when the user explicitly requests shipping through merge.
+Use any supplied arguments as the PR title or notes for its description.
 
 ## Verify
 
 Several steps below say **verify**. That means:
 
-1. Run the checks the change can affect. `make check` covers everything. If
-   the diff touches only one stack, that stack's targets are enough:
-   `make lint-backend test-backend` or `make lint-web test-web`. A diff that
-   touches no code needs none.
+1. Run the relevant checks in the root AGENTS.md. `make check` covers lint
+   and tests for both application stacks. Run `make test-skills` for skills.
 2. Fix anything they report.
 3. Commit whatever changed, with a message in the style of `git log`. If
    nothing changed, there is nothing to commit.
@@ -53,6 +47,9 @@ start one CI run, not several.
 Record the PR number as `<n>`.
 
 ## 2. Simplify, review, and mark ready
+
+If the review skills are unavailable, simplify the diff and review it
+directly for regressions and missing tests. Report any skipped tooling.
 
 1. Invoke the `simplify` skill through the Skill tool.
 2. Invoke the `code-review` skill through the Skill tool, with

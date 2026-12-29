@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = process.env.WEB_PORT ?? "5173";
+const localURL = `http://localhost:${port}`;
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -9,7 +12,8 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
 
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5173",
+    baseURL: process.env.E2E_BASE_URL ?? localURL,
+    launchOptions: process.env.AGENT_CHROMIUM ? { executablePath: process.env.AGENT_CHROMIUM } : {},
     trace: "on-first-retry",
     screenshot: "only-on-failure",
   },
@@ -22,8 +26,8 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: "pnpm run dev",
-        url: "http://localhost:5173",
+        command: `pnpm exec next dev -p ${port}`,
+        url: localURL,
         reuseExistingServer: !process.env.CI,
         timeout: 180_000,
       },

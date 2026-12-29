@@ -1,5 +1,5 @@
 const prefix = "songfolio-reader-";
-const version = `${prefix}4`;
+const version = `${prefix}5`;
 const reader = "/offline.html";
 const files = [
   reader,

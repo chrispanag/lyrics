@@ -1,6 +1,113 @@
 # Songfolio
 
-Read [CLAUDE.md](CLAUDE.md) for the repository conventions and [web/AGENTS.md](web/AGENTS.md) before editing the frontend.
+Multilingual song lyrics catalog (Greek + English) at `songfolio.live`: a Go
+REST API with PostgreSQL, a Next.js (App Router) frontend, and authentication
+through Prelude Auth. The repository, Go module and web package are still named
+`lyrics`. `README.md` covers setup, Prelude configuration, the API, the catalog
+import and deployment.
+
+## Layout
+
+```
+backend/
+  cmd/api, cmd/migrate, cmd/import-songs   entry points
+  internal/api        HTTP handlers and router (server.go)
+  internal/store      pgx queries (hand-written)
+  internal/auth       Prelude token verification
+  internal/prelude    Prelude Management API client
+  internal/httpx      handler/error envelope, client IP
+  internal/imaging    avatar normalization
+  internal/testutil   test DB, token issuer, fixtures
+  migrations/         SQL migrations (embedded via embed.go)
+web/
+  src/app/            App Router routes including (auth), (shell)/(plain) and (shell)/(reader)
+  src/routes/         screen components rendered by each page.tsx
+  src/components/     shared UI
+  src/lib/            helpers; navigation.tsx is the routing seam
+  src/api/            client.ts (fetch) and hooks.ts (React Query)
+  src/auth/           auth provider and Prelude SDK session
+  src/test/           MSW handlers, TestProviders, TestRouter, TestApp
+  e2e/                Playwright
+  icons/              icon sources and generator (make icons)
+.do/app.yaml, scripts/deploy-do.sh   DigitalOcean App Platform
+```
+
+## Start here
+
+Read [backend conventions](backend/AGENTS.md) for Go or migrations. For web
+work read [Next.js instructions](web/AGENTS.md) and [frontend conventions](web/src/AGENTS.md).
+Next regenerates web/AGENTS.md and web/CLAUDE.md. Leave those files intact.
+
+In [Codex Cloud](README.md#codex-cloud-quick-start), use `make agent-dev` for
+a seeded guest session or `make agent-check` for sequential lint and tests.
+Both run `make agent-setup`. For focused commands after setup, run
+`source scripts/agent-env.sh` in each Bash shell. Allow access to the Docker
+socket and package caches. Avoid concurrent builds during browser tests.
+
+Run commands from the repository root. Start with `make doctor` for local
+prerequisites and `make help` for targets. See [Quick start](README.md#quick-start)
+for setup. Use `make up` for PostgreSQL on port 5433, `make seed` for sample
+songs, `make api` for port 8080 and `make web` for port 5173. Use `make mobile`
+for LAN testing and `make icons` to regenerate the app icons.
+
+Worktrees don't inherit the ignored `.env`. Supply required values through
+the environment. Never print or commit credentials. Check the target database
+before seeding or migrating. Avoid `make clean` (deletes the database volume)
+and `make db-reset` (drops the schema) on shared or valuable data.
+
+## Cross-stack rules
+
+- Every song API route accepts both slugs and UUIDs. Build and parse song
+  addresses through `web/src/lib/listContext.ts`.
+- Keep `extractVideoId`, `parseYouTubeURL` and the importer's `youTubeVideoID` in sync.
+- The API omits zero `song_count` values. Treat absence as zero.
+- Lyrics are user input. Preserve `⟦…⟧` snippet markers and use `scriptBody`
+  for JSON-LD. Never render user text as HTML.
+- Map new public settings through both web and mobile in `Makefile`,
+  `docker-compose.yml`, `web/Dockerfile` and `scripts/deploy-do.sh`.
+
+Use [isolated development](README.md#isolated-development) for parallel work.
+`make bootstrap` prepares a checkout, `make demo` serves mock pages.
+Use `make check-fast` for selected Go unit packages and web unit tests,
+`make check-changed BASE=origin/main` for checks selected from the diff
+(use the immediate parent branch for a stack), and `make check-production`
+for production web checks.
+
+## Contracts and architecture
+
+- [API details](docs/api.md) and [OpenAPI](contracts/openapi.json) cover the
+  song response. The schema describes a minimum subset. Keep required string
+  fields consistent with the HTTP handler and `makeSong` in the MSW fixtures.
+- `contracts/youtube.json` contains shared input and expected ID pairs.
+  Empty output means rejection. Add cases to this common subset alongside
+  parser-specific tests. Run `make test-contracts` for Go and web checks.
+- See [architecture and search](docs/architecture.md) for indexing and ranking.
+  `make check-architecture BASE=origin/main` checks loading boundaries and
+  reader asset versioning. Use the stack parent as BASE when applicable.
+
+## Verify changes
+
+| Changed area | Local checks |
+| --- | --- |
+| Go or SQL | `make check-backend` |
+| Web | `make check-web` |
+| Both stacks | `make check` |
+| Agent skills | `make test-skills` |
+
+Add regression tests for changed behavior. Run focused tests while iterating
+and the relevant checks before handing off. Inspect the diff and report skipped
+or blocked checks. `make format` rewrites both stacks.
+
+CI also builds binaries and images and tests production web performance
+(see [PERFORMANCE.md](PERFORMANCE.md)). Authenticated `make e2e` needs
+[Prelude credentials](README.md#running-the-end-to-end-tests).
+
+## Shared skills
+
+Use `add-api-endpoint`, `database-migration` and `add-ui-feature` for their
+respective workflows. See [.agents/skills](.agents/skills) for catalog imports (`songfolio-import`),
+comment cleanup (`trim-comments`) and the explicit `ship-pr` workflow, which
+includes pushing and merging. Use the latter only on user request.
 
 ## Source policy
 

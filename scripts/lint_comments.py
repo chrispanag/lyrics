@@ -22,6 +22,8 @@ LANGUAGES = {
 DIRECTIVES = {
     "backend/migrations/embed.go": b"//go:embed *.sql",
     "scripts/deploy-do.sh": b"#!/usr/bin/env bash",
+    "scripts/agent-setup.sh": b"#!/usr/bin/env bash",
+    "scripts/bootstrap.sh": b"#!/usr/bin/env bash",
     "scripts/migrate-from-old-db.sh": b"#!/usr/bin/env bash",
 }
 
