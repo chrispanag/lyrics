@@ -84,17 +84,30 @@ describe("SongSearch", () => {
     ]);
   });
 
-  it("shows year, genre and only the matched lyric line in the dropdown", async () => {
+  it("shows only the matched lyric line without a year or genre in the dropdown", async () => {
     const genre = makeGenre();
     searchAnswers([makeSong({ genres: [genre], snippet: "Earlier words\nA ⟦late⟧ match" })]);
     renderSearch();
     await userEvent.type(box(), "late");
     const row = await screen.findByRole("option");
-    expect(row).toHaveTextContent("1964");
-    expect(row).toHaveTextContent(genre.name);
+    expect(row).not.toHaveTextContent("1964");
+    expect(row).not.toHaveTextContent(genre.name);
     expect(row).not.toHaveTextContent("Earlier words");
     expect(await screen.findByText("late")).toBe(row.querySelector("mark"));
   });
+
+  it.each([{ matched_credits: ["Guest"] }, { matched_alt_title: "Guest" }])(
+    "omits lyrics when the dropdown already shows a match in %o",
+    async (match) => {
+      const song = { ...makeSong(), byline: "Original", ...match, snippet: "A ⟦Guest⟧ line" };
+      searchAnswers([song]);
+      renderSearch();
+      await userEvent.type(box(), "guest");
+      const row = await screen.findByRole("option");
+      expect(row.querySelector("mark")).toHaveTextContent("Guest");
+      expect(row).not.toHaveTextContent("line");
+    },
+  );
 
   it("warms only the result the keyboard rests on, skipping the current song", async () => {
     const backend = recordingBackend({ pathname: "/songs/to-tragoydi-tis-limnis" });

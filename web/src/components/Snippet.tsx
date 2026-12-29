@@ -1,5 +1,4 @@
-import { Fragment } from "react";
-
+import { searchMatch } from "./cardStyles";
 import { cn } from "@/lib/cn";
 import { parseSegments, type SnippetSegment } from "@/lib/snippet";
 
@@ -9,10 +8,7 @@ function LyricLine({ segments }: { segments: SnippetSegment[] }) {
       {segments.map(({ text, highlighted }, index) => {
         if (highlighted) {
           return (
-            <mark
-              key={index}
-              className="min-w-0 overflow-hidden text-ellipsis rounded-inline bg-highlight px-0.5 font-semibold leading-snug text-fg"
-            >
+            <mark key={index} className={cn("min-w-0 overflow-hidden text-ellipsis", searchMatch)}>
               {text}
             </mark>
           );
@@ -42,21 +38,9 @@ export function Snippet({ text, compact = false }: { text: string; compact?: boo
     .map((line) => parseSegments(line.trim()));
   const scores = lines.map((line) => line.filter((part) => part.highlighted).length);
   const best = scores.indexOf(Math.max(...scores));
-  const start =
-    compact || best === 0 || (scores[best + 1] ?? 0) > (scores[best - 1] ?? 0) ? best : best - 1;
   return (
-    <p
-      className={cn(
-        "border-l-2 border-line-accent font-lyrics leading-relaxed text-fg-tertiary",
-        compact ? "mt-2 pl-2.5 text-base" : "mt-2.5 pl-3 text-lg",
-      )}
-    >
-      {lines.slice(start, start + (compact ? 1 : 2)).map((line, index) => (
-        <Fragment key={index}>
-          {index > 0 && "\n"}
-          <LyricLine segments={line} />
-        </Fragment>
-      ))}
+    <p className={cn("text-fg-secondary", compact ? "mt-0.5 text-[0.8125rem]" : "mt-1 text-sm")}>
+      <LyricLine segments={lines[best] ?? []} />
     </p>
   );
 }

@@ -40,7 +40,7 @@ export const SongCard = memo(function SongCard({
       {...intent}
       className={cn(
         "group rounded-control transition-colors active:bg-accent-subtle",
-        result ? "search-result relative block py-4" : "flex items-baseline gap-3 py-2",
+        result ? "block py-3" : "flex items-baseline gap-3 py-2",
         songRowInset,
         litFill(current),
       )}

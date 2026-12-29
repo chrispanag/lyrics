@@ -1,5 +1,7 @@
 export const songStack = "space-y-1";
 
+export const searchMatch = "bg-transparent font-semibold text-fg-accent-subtle";
+
 export const songRowInset = "px-3";
 export const songStackBleed = "-mx-3";
 export const songStackBleedStart = "-ms-3";

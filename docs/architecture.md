@@ -137,8 +137,9 @@ The catalog and quick search highlight the best passage in the existing
 `snippet` field. Short passages keep their punctuation and line breaks.
 Longer ones use the usual bounded excerpts. When a single line wins,
 search cards include up to one adjacent line of context from the same
-verse. Only the winning line receives match markers. Quick search shows
-the strongest line, while full results can show the neighboring line too.
+verse. Only the winning line receives match markers. Quick search and full
+results display only the line with the most marked words. Both omit the
+excerpt when the title, an alternate title or a credit already matches.
 
 Migration 000020 fills the vocabulary from existing songs. A trigger adds
 new spellings on edits, including changes to credits and performers.

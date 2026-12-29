@@ -86,7 +86,7 @@ describe("components use the tokens", () => {
     ).toHaveLength(4);
     expect("md:dark:bg-stone-800 dark:bg-white/10".match(DARK_COLOR)).toHaveLength(2);
     expect(
-      "rounded-full rounded-card rounded-inline rounded-t-sheet shadow-popover z-dropdown shadow-stone-900".match(
+      "rounded-full rounded-card rounded-compact rounded-t-sheet shadow-popover z-dropdown shadow-stone-900".match(
         SCALE,
       ),
     ).toBeNull();

@@ -299,7 +299,7 @@ const SongOption = memo(function SongOption({
       prefetch={false}
       replace={replace}
       className={cn(
-        "search-result group relative block rounded-control px-3 py-3.5 transition-colors",
+        "block min-h-11 rounded-control px-3 py-2.5 transition-colors",
         litFill(active),
       )}
     >
