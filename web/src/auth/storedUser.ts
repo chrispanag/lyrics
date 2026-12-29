@@ -1,18 +1,18 @@
 import { ROLES, type User } from "@/lib/types";
 
-const KEY = "lyrics:last-user";
+export const PROFILE_KEY = "lyrics:last-user";
 
 export const SESSION_ATTRIBUTE = "data-session";
 
 export const SESSION_BOOT_SCRIPT =
   `try{` +
-  `if(localStorage.getItem(${JSON.stringify(KEY)})!==null)` +
+  `if(localStorage.getItem(${JSON.stringify(PROFILE_KEY)})!==null)` +
   `document.documentElement.setAttribute(${JSON.stringify(SESSION_ATTRIBUTE)},"")` +
   `}catch(e){}`;
 
 export function storedUser(): User | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(PROFILE_KEY);
     if (!raw) return null;
     return asUser(JSON.parse(raw));
   } catch {
@@ -22,7 +22,7 @@ export function storedUser(): User | null {
 
 export function hasStoredUser(): boolean {
   try {
-    return localStorage.getItem(KEY) !== null;
+    return localStorage.getItem(PROFILE_KEY) !== null;
   } catch {
     return false;
   }
@@ -31,8 +31,8 @@ export function hasStoredUser(): boolean {
 export function storeUser(user: User | null): void {
   try {
     const previous = storedUser()?.id;
-    if (user) localStorage.setItem(KEY, JSON.stringify(user));
-    else localStorage.removeItem(KEY);
+    if (user) localStorage.setItem(PROFILE_KEY, JSON.stringify(user));
+    else localStorage.removeItem(PROFILE_KEY);
     if (previous && previous !== user?.id) indexedDB.deleteDatabase(`songfolio-lists-${previous}`);
   } catch {}
 }

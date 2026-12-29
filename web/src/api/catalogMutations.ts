@@ -71,6 +71,7 @@ export function useCreateSong() {
 export function useUpdateSong(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: (input: SongInput & { expected_updated_at: string }) =>
       apiFetch<Song>(`/api/v1/songs/${id}`, { method: "PATCH", body: input }),
     onSuccess: (song) => {
@@ -85,6 +86,7 @@ export function useUpdateSong(id: string) {
 export function useDeleteSong() {
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { syncOfflineLists: true },
     mutationFn: (id: string) => apiFetch<void>(`/api/v1/songs/${id}`, { method: "DELETE" }),
     onSuccess: () =>
       Promise.all([

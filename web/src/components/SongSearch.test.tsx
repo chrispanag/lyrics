@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { SongSearch } from "./SongSearch";
-import { API, apiError, list, makeSong } from "@/test/handlers";
+import { API, apiError, list, makeGenre, makeSong } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";
 import { deferred } from "@/test/deferred";
 import { server } from "@/test/server";
@@ -82,6 +82,18 @@ describe("SongSearch", () => {
       "Blue sea",
       "Composer · Duo · Guest",
     ]);
+  });
+
+  it("shows year, genre and only the matched lyric line in the dropdown", async () => {
+    const genre = makeGenre();
+    searchAnswers([makeSong({ genres: [genre], snippet: "Earlier words\nA ⟦late⟧ match" })]);
+    renderSearch();
+    await userEvent.type(box(), "late");
+    const row = await screen.findByRole("option");
+    expect(row).toHaveTextContent("1964");
+    expect(row).toHaveTextContent(genre.name);
+    expect(row).not.toHaveTextContent("Earlier words");
+    expect(await screen.findByText("late")).toBe(row.querySelector("mark"));
   });
 
   it("warms only the result the keyboard rests on, skipping the current song", async () => {

@@ -9,6 +9,7 @@ export const listsEn = {
   saveToLists: "Save to my lists",
   signInNotes: "Sign in to see your notes",
   unavailableList: "This list is not available.",
+  notesRejected: "Edit and save the marked notes again to sync them.",
   notesSyncError: "Notes couldn’t sync. We’ll retry automatically.",
   notesStorageError: "Can’t save notes on this device. Check your browser storage and try again.",
   private: "Private",

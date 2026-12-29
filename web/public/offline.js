@@ -1,3 +1,4 @@
+import { noteCache } from "/offline.notes.js";
 import { currentOwner, savedLists } from "/list-cache.js";
 
 import { el } from "/offline.el.js";
@@ -18,9 +19,7 @@ let songs = new Map();
 const notesId = "notes";
 const notes = new Map();
 
-function deviceNotes() {
-  return JSON.parse(localStorage.getItem(`lyrics:notes:${owner}`) ?? "[]");
-}
+let cache;
 
 function noteEditor(song) {
   const box = document.createElement("section");
@@ -52,17 +51,21 @@ function noteEditor(song) {
   save.onclick = () => {
     try {
       if (currentOwner() !== owner) return clear();
-      const rows = deviceNotes();
       const { id, slug, title, language } = song;
-      if ((rows.find((n) => n.id === id)?.body ?? "") !== body) {
+      if ((cache.get(id)?.body ?? "") !== body) {
         status.textContent = t.noteChanged;
         return;
       }
-      const updated = { id, slug, title, language, body: field.value.trim(), pending: true };
-      localStorage.setItem(
-        `lyrics:notes:${owner}`,
-        JSON.stringify([...rows.filter((n) => n.id !== id), updated]),
-      );
+      const updated = {
+        id,
+        slug,
+        title,
+        language,
+        body: field.value.trim(),
+        pending: true,
+        editId: crypto.randomUUID(),
+      };
+      cache.put(updated);
       body = updated.body;
       notes.set(id, updated);
       preview();
@@ -188,11 +191,12 @@ async function render() {
   clear();
   owner = currentOwner();
   if (!owner) return;
+  cache = noteCache(`lyrics:notes:${owner}`);
   const snapshot = await savedLists(owner).catch(() => null);
   if (owner !== currentOwner()) return;
   songs = new Map(snapshot?.songs.map((song) => [song.id, song]));
   try {
-    for (const note of deviceNotes()
+    for (const note of [...cache.read().values()]
       .filter((n) => n.body)
       .sort((a, b) => a.title.localeCompare(b.title, "el") || a.id.localeCompare(b.id))) {
       notes.set(note.id, note);

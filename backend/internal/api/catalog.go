@@ -71,11 +71,26 @@ func (s *Server) handleListPeople(w http.ResponseWriter, r *http.Request) error 
 		}
 	}
 
+	directory := q.Get("directory") == "1" && filter.Query == ""
 	key := ""
 	if filter.Query == "" && limit == 100 && offset%100 == 0 && offset < 2000 {
-		key = fmt.Sprintf("people/%s/%t/%d", filter.Role, filter.Performs, offset)
+		key = fmt.Sprintf("people/%s/%t/%d/%t", filter.Role, filter.Performs, offset, directory)
 	}
 	return s.catalog.serve(w, key, func() (any, error) {
+		if directory {
+			people, letters, err := s.store.PeopleDirectory(r.Context(), filter)
+			if err != nil {
+				return nil, storeError(err, "People")
+			}
+			total := 0
+			for _, group := range letters {
+				total += group.Count
+			}
+			return struct {
+				httpx.ListResponse[store.Person]
+				Letters []store.DirectoryLetter `json:"letters"`
+			}{httpx.NewListResponse(people, total, limit, offset), letters}, nil
+		}
 		people, total, err := s.store.ListPeople(r.Context(), filter)
 		if err != nil {
 			return nil, storeError(err, "People")

@@ -10,6 +10,7 @@ import { keys } from "@/api/hooks";
 import { listOrder, useReorderList } from "@/api/listMutations";
 import { API, apiError, list, listById, makeList, makeSong, makeUser } from "@/test/handlers";
 import { stubRowRects } from "@/test/rects";
+import { testQueryClient } from "@/test/providers";
 import { renderWithProviders } from "@/test/render";
 import { CurrentAddress, TestRoutes } from "@/test/routes";
 import { server } from "@/test/server";
@@ -206,6 +207,10 @@ describe("ListDetailPage", () => {
 
 describe("ListDetailPage beside a song", () => {
   function renderBesideSong(route: string) {
+    const queryClient = testQueryClient();
+    queryClient.setDefaultOptions({
+      queries: { retry: false, gcTime: Infinity, staleTime: 60_000 },
+    });
     return renderWithProviders(
       <TestRoutes
         routes={{
@@ -217,7 +222,7 @@ describe("ListDetailPage beside a song", () => {
           ),
         }}
       />,
-      { route, user: makeUser({ id: "user-1" }) },
+      { route, queryClient, user: makeUser({ id: "user-1" }) },
     );
   }
 
@@ -229,7 +234,9 @@ describe("ListDetailPage beside a song", () => {
       http.post(`${API}/api/v1/lists/:id/copy`, () => HttpResponse.json(copy, { status: 201 })),
     );
 
-    renderBesideSong("/songs/thalassa-platia?list=list-1");
+    const { queryClient } = renderBesideSong("/songs/thalassa-platia?list=list-1");
+    const membership = keys.songLists("song-1");
+    queryClient.setQueryData(membership, { list_ids: ["list-1"] });
     await userEvent.click(await screen.findByRole("button", { name: /save to my lists/i }));
 
     await waitFor(() =>
@@ -237,6 +244,7 @@ describe("ListDetailPage beside a song", () => {
         "/songs/thalassa-platia?list=list-2",
       ),
     );
+    expect(queryClient.getQueryState(membership)?.isInvalidated).toBe(true);
   });
 
   it("keeps the song open, without the list, once the list is deleted", async () => {
@@ -245,13 +253,17 @@ describe("ListDetailPage beside a song", () => {
       http.delete(`${API}/api/v1/lists/:id`, () => new HttpResponse(null, { status: 204 })),
     );
 
-    renderBesideSong("/songs/thalassa-platia?list=list-1");
+    const { queryClient } = renderBesideSong("/songs/thalassa-platia?list=list-1");
+    const membership = keys.songLists("song-1");
+    queryClient.setQueryData(membership, { list_ids: ["list-1"] });
     await chooseDeleteList();
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() =>
       expect(screen.getByTestId("location")).toHaveTextContent(/\/songs\/thalassa-platia$/),
     );
+    expect(queryClient.getQueryState(membership)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryData(keys.list("list-1"))).toBeUndefined();
   });
 });
 

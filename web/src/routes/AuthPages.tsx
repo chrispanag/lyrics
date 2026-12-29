@@ -8,7 +8,11 @@ import { useMessages, useChangeLocale } from "@/i18n/client";
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
 
 import { errorDetails, errorMessage } from "@/api/client";
-import { PASSWORD_CHANGE_UNAVAILABLE_ERROR, RESET_UNCONFIGURED_ERROR } from "@/auth/context";
+import {
+  PASSWORD_CHANGE_UNAVAILABLE_ERROR,
+  PROFILE_LOAD_ERROR,
+  RESET_UNCONFIGURED_ERROR,
+} from "@/auth/context";
 import { returnDestination } from "@/auth/returnTo";
 import { useAuth } from "@/auth/useAuth";
 import { ButtonLink } from "@/components/ButtonLink";
@@ -85,7 +89,11 @@ export function LoginPage() {
       await login(email.trim(), password);
       router.replace(destination);
     } catch (caught) {
-      setError((t) => errorMessage(t, caught, t.invalidLogin));
+      setError((t) =>
+        caught instanceof Error && caught.name === PROFILE_LOAD_ERROR
+          ? t.signInProfileFailed
+          : errorMessage(t, caught, t.invalidLogin),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -254,7 +262,11 @@ export function RegisterPage() {
       await register({ email: email.trim(), password, displayName });
       router.replace("/verify-email");
     } catch (caught) {
-      setError((t) => errorMessage(t, caught, t.registrationFailed));
+      setError((t) =>
+        caught instanceof Error && caught.name === PROFILE_LOAD_ERROR
+          ? t.signInProfileFailed
+          : errorMessage(t, caught, t.registrationFailed),
+      );
       setFieldErrors((t) => errorDetails(t, caught));
     } finally {
       setSubmitting(false);

@@ -15,7 +15,7 @@ import {
 import { ChartColumn, ListPlus, Pencil, Play, SixteenthNotes, X } from "lucide-react";
 
 import { usePersonalNotes } from "@/api/personalNotes";
-import { AddNote, NoteEditor, NotePreview } from "@/components/PersonalNote";
+import { AddNote, NotePreview } from "@/components/PersonalNote";
 import { errorMessage } from "@/api/client";
 import { useSong } from "@/api/hooks";
 import { useRecordSongClick } from "@/api/recordSongClick";
@@ -58,6 +58,8 @@ const RecordingsSheet = lazy(loadRecordings);
 const YouTubePlayer = lazy(loadPlayer);
 const ListSongNav = lazy(() => import("@/components/ListSongNav"));
 
+const loadNoteEditor = () => import("@/components/NoteEditor");
+const NoteEditor = lazy(loadNoteEditor);
 const SongAdminActions = lazy(() => import("@/components/SongAdminActions"));
 const AddToListSheet = lazy(() => import("@/components/AddToListSheet"));
 
@@ -134,6 +136,7 @@ function SongArticle() {
   const heading = song ?? preview;
 
   const loaded = usePageLoaded();
+  useWarmModule(loadNoteEditor, !sessionLoading && !!user?.email_verified_at);
   useWarmModule(loadStats, loaded && !!song);
   useWarmModule(loadRecordings, loaded && !!song && song.recordings.length > 1);
   useWarmModule(loadPlayer, loaded && !!song?.youtube_video_id);
@@ -160,8 +163,8 @@ function SongArticle() {
   }
   if (videoOpen && song && !song.youtube_video_id) setVideoOpen(false);
   const canEdit = canEditSong(user, song);
-  const { notes, ready } = usePersonalNotes();
-  const personal = notes.find((n) => n.id === song?.id);
+  const { byId, ready } = usePersonalNotes();
+  const personal = song && byId.get(song.id);
   const [editor, setEditor] = useState<{ owner: string; songId: string; initial: string } | null>(
     null,
   );
@@ -265,7 +268,9 @@ function SongArticle() {
           <div>
             {personal && <NotePreview body={personal.body} onClick={openNote} />}
             {song && editor && (
-              <NoteEditor song={song} initial={editor.initial} onClose={() => setEditor(null)} />
+              <Suspense fallback={<Spinner />}>
+                <NoteEditor song={song} initial={editor.initial} onClose={() => setEditor(null)} />
+              </Suspense>
             )}
             <section aria-label={t.lyrics}>
               {!fullSong ? (

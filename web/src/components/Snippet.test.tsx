@@ -41,6 +41,21 @@ describe("parseSegments", () => {
 });
 
 describe("Snippet", () => {
+  it("anchors on the strongest line and keeps adjacent matches in reading order", () => {
+    const text = "intro\ncontext\n⟦bright⟧ ⟦night⟧\n⟦river⟧ bank\noutro";
+    const { container, rerender } = render(<Snippet text={text} />);
+    expect(container).toHaveTextContent("bright night river bank");
+    expect(container.querySelectorAll("mark")).toHaveLength(3);
+
+    rerender(<Snippet text={text} compact />);
+    expect(container.textContent).toBe("bright night");
+  });
+
+  it("retains the preceding line for a late match, even with CRLF verse breaks", () => {
+    const { container } = render(<Snippet text={"first\r\nsecond\r\n\r\nlast ⟦word⟧"} />);
+    expect(container).toHaveTextContent("second last word");
+  });
+
   it("marks matched terms", () => {
     render(<Snippet text="Στης ⟦θάλασσας⟧ τα βάθη" />);
 

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { sitemapUrls } from "./sitemap";
 
 test.use({ javaScriptEnabled: false });
 
@@ -6,12 +7,7 @@ test("catalog links reach the songs, genres and credited people without JavaScri
   page,
   request,
 }) => {
-  const sitemap = await request.get("/sitemap.xml");
-  expect(sitemap.ok()).toBe(true);
-  const urls = Array.from(
-    (await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g),
-    (match) => new URL(match[1] ?? ""),
-  );
+  const urls = await sitemapUrls(request);
   const expected = (prefix: string) =>
     urls
       .map((url) => url.pathname + url.search)

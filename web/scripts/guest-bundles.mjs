@@ -65,7 +65,12 @@ const api = createServer((request, response) => {
 });
 
 let web, browser, baseURL;
-const restricted = [".makePrivate", ".removeFromList(", ".editGenre("];
+const restricted = [
+  "No verification is in progress.",
+  ".makePrivate",
+  ".removeFromList(",
+  ".editGenre(",
+];
 before(
   async () => {
     await readFile(".next/BUILD_ID");

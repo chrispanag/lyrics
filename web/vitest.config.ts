@@ -34,6 +34,7 @@ const nodeTests = [
   "src/app/**/listPage.test.tsx",
   "src/app/agentDiscovery.test.ts",
   "src/app/sitemap.test.ts",
+  "src/app/sitemap.xml/route.test.ts",
   "src/app/web-vitals/route.test.ts",
   "src/i18n/articles.test.tsx",
   "src/nextConfig.test.ts",

@@ -34,7 +34,10 @@ export function SearchField({
         ref={input}
         type="search"
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          if (!value) void import("./Snippet").catch(() => {});
+          onChange(event.target.value);
+        }}
         placeholder={t.searchPlaceholder}
         aria-label={t.searchSongs}
         className={fieldClasses}

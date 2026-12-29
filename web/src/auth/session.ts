@@ -13,7 +13,7 @@ export const OTP_LOGIN_CONFIG_ID = (
   process.env.NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID ?? ""
 ).trim();
 
-const SESSION_HINT = "lyrics:session";
+export const SESSION_HINT = "lyrics:session";
 
 let unstoredSession = false;
 

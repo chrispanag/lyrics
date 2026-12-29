@@ -1,5 +1,5 @@
 const prefix = "songfolio-reader-";
-const version = `${prefix}5`;
+const version = `${prefix}10`;
 const reader = "/offline.html";
 const files = [
   reader,
@@ -8,6 +8,7 @@ const files = [
   "/offline.el.js",
   "/offline.en.js",
   "/list-cache.js",
+  "/offline.notes.js",
 ];
 
 self.addEventListener("install", (event) => {

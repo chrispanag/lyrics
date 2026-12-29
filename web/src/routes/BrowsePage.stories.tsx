@@ -68,7 +68,7 @@ export const SearchResults: Story = {
       ...serveCatalog(
         catalogSongs
           .slice(0, 2)
-          .map((song) => ({ ...song, snippet: "Στης ⟦θάλασσας⟧ τα βάθη η αγάπη μου κοιμάται" })),
+          .map((song) => ({ ...song, snippet: "Στης ⟦θάλασσας⟧ τα βάθη\nη αγάπη μου κοιμάται" })),
       ),
     );
   },

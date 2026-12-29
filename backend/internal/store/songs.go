@@ -266,7 +266,7 @@ func (s *Store) searchSongs(ctx context.Context, f SongFilter, cards bool) ([]So
 		anyTerm = a.tsquery(buildTSQuery(terms.raw, " | "))
 		headline = anyTerm
 	}
-	excerpt := terms.headline(a, tsqParam, phrase, headline)
+	excerpt := terms.headline(a, tsqParam, phrase, headline, cards)
 	if cards {
 		excerpt = "CASE WHEN ts_filter(s.search_vector, '{D}') @@ " + anyTerm +
 			" THEN " + excerpt + " END, " + fmt.Sprintf(cardMatchesSQL, anyTerm)
@@ -767,4 +767,37 @@ func (s *Store) ReleaseYears(ctx context.Context) ([]ReleaseYearCount, error) {
 		func(row pgx.Row, result *ReleaseYearCount) error {
 			return row.Scan(&result.Year, &result.SongCount)
 		})
+}
+
+func (s *Store) SongAddressBatch(ctx context.Context, after *uuid.UUID, limit int) ([]SongAddress, string, error) {
+	query := "SELECT id, slug, updated_at FROM songs"
+	args := []any{limit + 1}
+	if after != nil {
+		query += " WHERE id > $2"
+		args = append(args, *after)
+	}
+	var last uuid.UUID
+	var count int
+	rows, err := queryAll(ctx, s, "song address batch", query+" ORDER BY id LIMIT $1",
+		func(row pgx.Row, a *SongAddress) error {
+			var id uuid.UUID
+			if err := row.Scan(&id, &a.Slug, &a.UpdatedAt); err != nil {
+				return err
+			}
+			count++
+			if count == limit {
+				last = id
+			}
+			return nil
+		}, args...)
+	if err != nil {
+		return nil, "", err
+	}
+	if len(rows) > limit {
+		return rows[:limit], last.String(), nil
+	}
+	if rows == nil {
+		rows = []SongAddress{}
+	}
+	return rows, "", nil
 }

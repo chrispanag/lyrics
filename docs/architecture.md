@@ -135,11 +135,14 @@ repeats. This is a text heuristic and can miss unmarked variations.
 
 The catalog and quick search highlight the best passage in the existing
 `snippet` field. Short passages keep their punctuation and line breaks.
-Longer ones use the usual bounded excerpts.
+Longer ones use the usual bounded excerpts. When a single line wins,
+search cards include up to one adjacent line of context from the same
+verse. Only the winning line receives match markers. Quick search shows
+the strongest line, while full results can show the neighboring line too.
 
 Migration 000020 fills the vocabulary from existing songs. A trigger adds
 new spellings on edits, including changes to credits and performers.
-The vocabulary retains old spellings after edits and deletions. Only current
+Old spellings remain until reconciliation. Only current
 song vectors can produce a result.
 
 Two behaviors here are easy to break and are pinned by tests:
@@ -152,3 +155,13 @@ Two behaviors here are easy to break and are pinned by tests:
   source verbatim, so markup a contributor typed comes back untouched. The
   client splits on the sentinels and builds elements, making injection
   structurally impossible instead of merely filtered.
+
+### Spelling vocabulary maintenance
+
+After bulk edits or deletions, set `DATABASE_URL` to the intended catalog
+and run `go run ./cmd/reconcile-words` from `backend` during a quiet window.
+The command scans all song vectors, inserts missing spellings, and deletes
+obsolete ones in one transaction. It reports both counts and is safe to repeat.
+Searches continue. The command fails immediately if a song writer already
+holds a conflicting lock. New song writes wait during the scan. The command
+cancels after two minutes or on interrupt. Retry a failed run in a quiet window.

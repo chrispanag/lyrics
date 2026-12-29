@@ -6,7 +6,7 @@ All routes are under `/api/v1`. Errors use
 `{"error": {"code", "message", "details"}}`; collections use
 `{"data": [...], "meta": {"total", "limit", "offset"}}`.
 
-Anything returning more than one song — browse, search, and a list's songs —
+Every public collection — browse, search, and a list’s songs —
 omits `lyrics`: no such view renders the body, and it outweighs the rest of a
 page several times over. A search hit carries a highlighted `snippet` instead.
 `GET /songs/{id}` and the create/update responses include it. The field is
@@ -95,10 +95,15 @@ GET    /songs            ?q=&person=&performer=&composer=&lyricist=&genre_slug=
                           sort: relevance | title | newest | oldest | popularity
                           (?artist= is kept as an alias of ?performer=; both
                            at once is a 400)
+GET    /song-addresses   ?cursor=start   sitemap batches of up to 1000 addresses in ID order.
+                                         Response {data,next}. Pass next as cursor until
+                                         it is empty. No count, limit or offset in this mode.
 GET    /song-addresses   ?limit=&offset= slug and updated_at only, oldest first
 GET    /songs/{id}                       by slug or by uuid
 POST   /songs/{id}/clicks                record one opening; guest or signed in
 GET    /people           ?q=&role=
+       directory=1 with no q             credited names only, in Greek alphabetical order.
+                                         letters gives ordered {letter,count} groups across pages.
 GET    /credited-people  ?limit=&offset= the id of every person on at least one
                                          song, oldest first (the sitemap's walk)
 GET    /genres
@@ -118,6 +123,11 @@ DELETE /me/avatar        (no body)       │
 GET    /users/{owner}/notes              │ personal notes with song titles and slugs
 PUT    /users/{owner}/notes/{id}         │ { "body": "…" } up to 12,000 characters
 DELETE /users/{owner}/notes/{id}         │
+POST   /offline-songs                    │ verified owner only. Supply 1–50 distinct song_ids from the manifest.
+                                         │ Returns owner_id and unordered songs including lyrics. Missing
+                                         │ membership rejects the whole batch with 404.
+GET    /offline-lists                    │ verified owner only. Returns owner_id and lists with id, name,
+                                         │ ordered songs (id, updated_at, credit names in credits).
 GET    /lists                            │ signed in, address verified
 POST   /lists                            │
 PATCH  /lists/{id}                       │

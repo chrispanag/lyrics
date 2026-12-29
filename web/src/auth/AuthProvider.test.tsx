@@ -10,6 +10,7 @@ import { AuthProvider } from "./AuthProvider";
 import { apiFetch } from "@/api/client";
 import {
   PASSWORD_CHANGE_UNAVAILABLE_ERROR,
+  PROFILE_LOAD_ERROR,
   RESET_UNCONFIGURED_ERROR,
   type AuthContextValue,
   UserContext,
@@ -53,6 +54,7 @@ const session = vi.hoisted(() => ({
 }));
 
 vi.mock("./session", () => ({
+  SESSION_HINT: "lyrics:session",
   get OTP_LOGIN_CONFIG_ID() {
     return session.otpConfigId;
   },
@@ -218,6 +220,62 @@ describe("AuthProvider", () => {
     await waitFor(() => expect(storedUser()).toBeNull());
   });
 
+  it.each(["storage", "pageshow"])(
+    "drops private data on cross-tab logout via %s",
+    async (event) => {
+      localStorage.setItem("lyrics:session", "");
+      session.getAccessToken.mockResolvedValue("token");
+      const { queryClient } = renderProvider();
+      await screen.findByText("singer@example.com");
+      queryClient.setQueryData(["list", "private"], ["secret"]);
+      localStorage.removeItem("lyrics:session");
+      act(() => {
+        window.dispatchEvent(
+          event === "storage"
+            ? new StorageEvent(event, { key: "lyrics:session" })
+            : new PageTransitionEvent(event, { persisted: true }),
+        );
+      });
+      expect(await screen.findByText("guest")).toBeInTheDocument();
+      expect(queryClient.getQueryData(["list", "private"])).toBeUndefined();
+      expect(session.logout).not.toHaveBeenCalled();
+    },
+  );
+
+  it("revalidates on history restore even when the profile cannot be stored", async () => {
+    localStorage.setItem("lyrics:session", "");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    session.getAccessToken.mockResolvedValue("token");
+    renderProvider();
+    await screen.findByText("singer@example.com");
+    expect(storedUser()).toBeNull();
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(session.getAccessToken).toHaveBeenLastCalledWith(true);
+    expect(await screen.findByText("singer@example.com")).toBeInTheDocument();
+  });
+
+  it("checks a new tab's identity with a fresh token before showing the new profile", async () => {
+    localStorage.setItem("lyrics:session", "");
+    session.getAccessToken.mockResolvedValue("token");
+    const { queryClient } = renderProvider();
+    await screen.findByText("singer@example.com");
+    queryClient.setQueryData(["lists"], ["secret"]);
+    const next = makeUser({ id: "other", display_name: "New reader" });
+    storeUser(next);
+    server.use(http.get(`${API}/api/v1/me`, () => HttpResponse.json(next)));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "lyrics:last-user" }));
+    });
+    expect(screen.queryByText("singer@example.com")).toBeNull();
+    expect(queryClient.getQueryData(["lists"])).toBeUndefined();
+    expect(await screen.findByText("New reader")).toBeInTheDocument();
+    expect(session.getAccessToken).toHaveBeenLastCalledWith(true);
+  });
+
   it("only starts list sync after verified restore and cancels it on sign-out", async () => {
     const sync = vi
       .spyOn(await import("../../public/list-cache.js"), "watchLists")
@@ -301,6 +359,31 @@ async function failure(call: () => Promise<unknown>): Promise<Error> {
 }
 
 describe("AuthProvider sessions", () => {
+  it("settles after an SDK load failure and allows a later login", async () => {
+    const user = makeUser();
+    localStorage.setItem("lyrics:session", "");
+    storeUser(user);
+    session.getAccessToken.mockRejectedValueOnce(new Error("SDK unavailable"));
+    await renderSettled();
+    expect(screen.getByText("guest")).toBeInTheDocument();
+    expect(storedUser()?.id).toBe(user.id);
+    await act(() => auth.login(user.email, "hunter22"));
+    expect(screen.getByText("singer@example.com")).toBeInTheDocument();
+  });
+
+  it("rejects an incomplete login while preserving the same reader's offline profile", async () => {
+    await renderSettled();
+    const user = makeUser();
+    localStorage.setItem("lyrics:session", "");
+    storeUser(user);
+    server.use(http.get(`${API}/api/v1/me`, () => new HttpResponse(null, { status: 503 })));
+    expect((await failure(() => auth.login(user.email, "hunter22"))).name).toBe(PROFILE_LOAD_ERROR);
+    expect(screen.getByText("guest")).toBeInTheDocument();
+    expect(storedUser()?.id).toBe(user.id);
+    await failure(() => auth.login("another@example.com", "hunter22"));
+    expect(storedUser()).toBeNull();
+  });
+
   it("treats a profile that cannot be read as a guest", async () => {
     session.getAccessToken.mockResolvedValue("token");
     server.use(http.get(`${API}/api/v1/me`, () => new HttpResponse(null, { status: 500 })));

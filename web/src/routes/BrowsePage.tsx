@@ -278,7 +278,7 @@ export function BrowsePage() {
       {isPending && (
         <Skeletons
           count={8}
-          className="h-14 w-full"
+          className={query ? "h-20 w-full" : "h-14 w-full"}
           stackClassName={cn(songStackBleed, songStack)}
         />
       )}
@@ -312,17 +312,17 @@ export function BrowsePage() {
         inert={editing}
         aria-busy={searching}
         data-public-ready={data ? "" : undefined}
-        className={cn("catalog-rows", songStackBleed, songStack, editing && "opacity-60")}
+        className={cn("catalog-rows", songStackBleed, !query && songStack, editing && "opacity-60")}
       >
         {songs.map((song) => (
-          <SongCard key={song.id} song={song} search={cardSearch} />
+          <SongCard key={song.id} song={song} search={cardSearch} query={query} />
         ))}
       </div>
 
       {!editing && isFetchingNextPage && (
         <Skeletons
           count={2}
-          className="h-14 w-full"
+          className={query ? "h-20 w-full" : "h-14 w-full"}
           stackClassName={cn("mt-1", songStackBleed, songStack)}
         />
       )}

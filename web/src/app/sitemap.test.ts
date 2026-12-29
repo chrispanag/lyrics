@@ -8,7 +8,7 @@ import { server } from "@/test/server";
 
 import { generateMetadata as artistMetadata } from "./(shell)/(plain)/artists/[slug]/page";
 import { generateMetadata as genreMetadata } from "./(shell)/(plain)/genres/[slug]/page";
-import sitemap from "./sitemap";
+import { createSitemap } from "@/api/sitemap";
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 const ORIGIN = "https://songfolio.live";
@@ -67,9 +67,69 @@ const rempetiko = makeGenre({ song_count: 4 });
 const laiko = makeGenre({ id: "genre-2", name: "Λαϊκό", slug: "laiko", song_count: 1 });
 const { song_count: _, ...unsung } = makeGenre({ id: "genre-3", name: "Κενό", slug: "keno" });
 
-beforeEach(() => server.use(publicListsOf(0), creditedPeopleOf(0), genresOf([])));
+let sitemap: ReturnType<typeof createSitemap>;
+beforeEach(() => {
+  sitemap = createSitemap();
+  server.use(publicListsOf(0), creditedPeopleOf(0), genresOf([]));
+});
 
 describe("sitemap", () => {
+  it("shares catalog walks for five minutes and sees unpublished lists immediately", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+    let walks = 0;
+    server.use(
+      publicListsOf(1),
+      http.get(`${API}/api/v1/song-addresses`, () => {
+        walks++;
+        return HttpResponse.json({ data: [], next: "" });
+      }),
+    );
+    const [first, second] = await Promise.all([sitemap(), sitemap()]);
+    expect(first.at(-1)?.url).toBe(`${ORIGIN}/lists/list-0`);
+    expect(second).toEqual(first);
+    server.use(publicListsOf(0));
+    now.mockReturnValue(300999);
+    expect(await sitemap()).toEqual(first.slice(0, -1));
+    expect(walks).toBe(1);
+    now.mockReturnValue(301000);
+    await sitemap();
+    expect(walks).toBe(2);
+  });
+
+  it("retries a failed catalog walk immediately and discards malformed list responses", async () => {
+    server.use(catalogOf(250, 1));
+    await expectStaticRoutesOnly();
+    server.use(catalogOf(1));
+    expect(await sitemap()).toHaveLength(3);
+    server.use(http.get(`${API}/api/v1/public-lists`, () => HttpResponse.json(list([{}]))));
+    await expectStaticRoutesOnly();
+  });
+
+  it("does not cache a catalog missing the optional release years endpoint", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    server.use(
+      catalogOf(1),
+      http.get(`${API}/api/v1/release-years`, () => HttpResponse.error()),
+    );
+    expect(await sitemap()).toHaveLength(3);
+    server.use(
+      http.get(`${API}/api/v1/release-years`, () =>
+        HttpResponse.json(list([{ year: 1959, song_count: 1 }])),
+      ),
+    );
+    expect(await sitemap()).toContainEqual({ url: `${ORIGIN}/years/1959` });
+  });
+
+  it("retries malformed release years without caching broken archive addresses", async () => {
+    server.use(
+      catalogOf(1),
+      http.get(`${API}/api/v1/release-years`, () => HttpResponse.json(list([{}]))),
+    );
+    await expectStaticRoutesOnly();
+    server.use(http.get(`${API}/api/v1/release-years`, () => HttpResponse.json(list([]))));
+    expect(await sitemap()).toHaveLength(3);
+  });
+
   it("lists one archive per populated decade and year", async () => {
     server.use(
       catalogOf(0),
@@ -189,6 +249,56 @@ describe("sitemap", () => {
     expect(entries.slice(2).map((entry) => entry.url)).toEqual(
       Array.from({ length: 600 }, (_, i) => `${ORIGIN}/songs/song-${i}`),
     );
+  });
+
+  it("follows song cursors without fetching a total or an extra page", async () => {
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${API}/api/v1/song-addresses`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        return HttpResponse.json({
+          data: [{ slug: `song-${cursors.length}`, updated_at: "2024-05-05T00:00:00Z" }],
+          next: cursor === "start" ? personId(1) : "",
+        });
+      }),
+    );
+    expect((await sitemap()).slice(2).map((entry) => entry.url)).toEqual([
+      `${ORIGIN}/songs/song-1`,
+      `${ORIGIN}/songs/song-2`,
+    ]);
+    expect(cursors).toEqual(["start", personId(1)]);
+  });
+
+  it("restarts in offset order if a later page reaches an older API", async () => {
+    const song = (slug: string) => ({ slug, updated_at: "2024-05-05T00:00:00Z" });
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${API}/api/v1/song-addresses`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        cursors.push(cursor);
+        if (cursor === "start")
+          return HttpResponse.json({ data: [song("second")], next: personId(1) });
+        return HttpResponse.json(list([song("first"), song("second")]));
+      }),
+    );
+    expect((await sitemap()).slice(2).map((entry) => entry.url)).toEqual([
+      `${ORIGIN}/songs/first`,
+      `${ORIGIN}/songs/second`,
+    ]);
+    expect(cursors).toEqual(["start", personId(1), null]);
+  });
+
+  it("discards a walk when the next cursor stops advancing", async () => {
+    server.use(
+      http.get(`${API}/api/v1/song-addresses`, () =>
+        HttpResponse.json({
+          data: [{ slug: "first", updated_at: "2024-05-05T00:00:00Z" }],
+          next: personId(1),
+        }),
+      ),
+    );
+    await expectStaticRoutesOnly();
   });
 
   it("falls back when a page hangs", async () => {

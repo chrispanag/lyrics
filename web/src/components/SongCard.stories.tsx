@@ -41,7 +41,7 @@ export const Complete: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Γιώργος Νταλάρας · Μίκης Θεοδωράκης")).toBeVisible();
-    await expect(canvas.getByText("θάλασσας").tagName).toBe("MARK");
+    await expect((await canvas.findByText("θάλασσας")).tagName).toBe("MARK");
     await expect(canvas.queryByRole("img")).toBeNull();
     await expect(canvas.queryByText("3")).toBeNull();
   },

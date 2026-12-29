@@ -1,9 +1,9 @@
 import { byRole } from "@/lib/directories";
-import { directoryMetadata, renderDirectory } from "../PeopleDirectory";
+import { directoryMetadata, renderDirectory, type DirectoryProps } from "../PeopleDirectory";
 
 export const dynamic = "force-dynamic";
 const directory = byRole.performer;
-export const generateMetadata = () => directoryMetadata(directory);
-export default function Page() {
-  return renderDirectory(directory);
+export const generateMetadata = (props?: DirectoryProps) => directoryMetadata(directory, props);
+export default function Page(props?: DirectoryProps) {
+  return renderDirectory(directory, props);
 }

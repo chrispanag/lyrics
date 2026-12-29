@@ -13,32 +13,49 @@ import { apiFetch, setUnauthorizedHandler } from "@/api/client";
 import {
   AuthContext,
   UserContext,
-  PASSWORD_CHANGE_UNAVAILABLE_ERROR,
-  RESET_UNCONFIGURED_ERROR,
+  PROFILE_LOAD_ERROR,
   namedError,
   type AuthContextValue,
 } from "./context";
 import {
-  OTP_LOGIN_CONFIG_ID,
+  SESSION_HINT,
   getAccessToken,
   markSession,
   mayHaveSession,
   sessionClient,
 } from "./session";
-import { SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
+import { PROFILE_KEY, SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
 import type { User } from "@/lib/types";
 
-const EMAIL_VERIFY_SCOPE = "email:verify";
-
-const PASSWORD_WRITE_SCOPE = "prld:pwd:write";
-
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [{ generation, restored }, setSession] = useState({ generation: 0, restored: false });
+  const reset = useCallback((restored: boolean) => {
+    setSession(({ generation }) => ({ generation: generation + 1, restored }));
+  }, []);
+  return (
+    <Session key={generation} external={generation > 0} restored={restored} reset={reset}>
+      {children}
+    </Session>
+  );
+}
+
+function Session({
+  children,
+  external,
+  restored,
+  reset,
+}: {
+  children: ReactNode;
+  external: boolean;
+  restored: boolean;
+  reset: (restored: boolean) => void;
+}) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   useLayoutEffect(() => {
-    setUser(storedUser());
+    if (!external) setUser(storedUser());
     document.documentElement.removeAttribute(SESSION_ATTRIBUTE);
-  }, []);
+  }, [external]);
   const queryClient = useQueryClient();
 
   const challenges = useRef<Record<string, string | null>>({});
@@ -69,10 +86,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   useEffect(() => {
+    const checkAccount = (fromHistory: boolean) => {
+      const current = mayHaveSession() ? storedUser()?.id : undefined;
+      if (current === user?.id && !loading) return;
+      queryClient.clear();
+      reset(fromHistory);
+    };
+    const changed = (event: StorageEvent) => {
+      if (event.key === null || event.key === SESSION_HINT || event.key === PROFILE_KEY)
+        checkAccount(false);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) checkAccount(true);
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [loading, user, queryClient, reset]);
+
+  useEffect(() => {
     let cancelled = false;
 
     void (async () => {
-      const token = await getAccessToken();
+      const expected = external ? storedUser()?.id : undefined;
+      const waitForProfile = external && (!mayHaveSession() || (!expected && !restored));
+      const token = waitForProfile ? null : await getAccessToken(external).catch(() => null);
       if (cancelled) return;
 
       if (!token) {
@@ -84,14 +125,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const profile = await loadProfile();
       if (cancelled) return;
 
-      setUser(profile);
+      setUser(expected && profile?.id !== expected ? null : profile);
       setLoading(false);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [loadProfile]);
+  }, [external, restored, loadProfile]);
 
   useEffect(() => {
     if (!loading && (user || !mayHaveSession())) storeUser(user);
@@ -107,20 +148,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [owner, queryClient]);
 
-  const completeSignIn = useCallback(async () => {
-    markSession(true);
-    await (await sessionClient()).invalidateCache();
+  const completeSignIn = useCallback(
+    async (email?: string) => {
+      const previous = storedUser();
+      if (previous && previous.email.toLowerCase() !== email?.trim().toLowerCase()) storeUser(null);
+      markSession(true);
+      await (await sessionClient()).invalidateCache();
 
-    const profile = await loadProfile();
-    setUser(profile);
-    if (!profile) storeUser(null);
-    await queryClient.invalidateQueries();
-  }, [loadProfile, queryClient]);
+      const profile = await loadProfile();
+      setUser(profile);
+      if (!profile) throw namedError(PROFILE_LOAD_ERROR, "Could not load the signed-in profile.");
+      await queryClient.invalidateQueries();
+    },
+    [loadProfile, queryClient],
+  );
 
   const login = useCallback(
     async (email: string, password: string) => {
       await (await sessionClient()).loginWithPassword({ identifier: email, password });
-      await completeSignIn();
+      await completeSignIn(email);
     },
     [completeSignIn],
   );
@@ -149,78 +195,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [login],
   );
 
-  const recordVerification = useCallback(async () => {
-    await getAccessToken(true);
-    setUser(await apiFetch<User>("/api/v1/auth/verify-email", { method: "POST" }));
-  }, []);
-
-  const openStepUp = useCallback(async (scope: string) => {
-    const opened: { id: string | null } = { id: null };
-
-    const sdk = await sessionClient();
-    const { status } = await sdk.requestStepUp({
-      scope,
-      onChallenge: (info) => {
-        opened.id = info.challengeId;
-      },
-    });
-
-    if (status === "continue") {
-      challenges.current[scope] = null;
-      return status;
-    }
-    if (status === "block") {
-      throw new Error(`Prelude refused the "${scope}" step-up.`);
-    }
-    if (!opened.id) {
-      throw new Error(`Prelude opened no "${scope}" challenge.`);
-    }
-
-    challenges.current[scope] = opened.id;
-    await sdk.startOTP({ challengeId: opened.id });
-    return status;
-  }, []);
-
-  const startEmailVerification = useCallback(async () => {
-    if (challenges.current[EMAIL_VERIFY_SCOPE]) return;
-
-    if ((await openStepUp(EMAIL_VERIFY_SCOPE)) === "continue") {
-      await recordVerification();
-    }
-  }, [openStepUp, recordVerification]);
-
-  const resendCode = useCallback(async (scope: string, open: () => Promise<void>) => {
-    const challengeId = challenges.current[scope];
-    if (challengeId) {
-      try {
-        await (await sessionClient()).retryOTP({ challengeId });
-        return;
-      } catch (caught) {
-        console.error(`The "${scope}" code could not be resent:`, caught);
-        challenges.current[scope] = null;
-      }
-    }
-    await open();
-  }, []);
-
-  const resendVerificationCode = useCallback(
-    () => resendCode(EMAIL_VERIFY_SCOPE, startEmailVerification),
-    [resendCode, startEmailVerification],
-  );
-
-  const verifyEmail = useCallback(
-    async (code: string) => {
-      const challengeId = challenges.current[EMAIL_VERIFY_SCOPE];
-      if (!challengeId) {
-        throw new Error("No verification is in progress.");
-      }
-      await (await sessionClient()).checkOTP({ code, challengeId });
-      challenges.current[EMAIL_VERIFY_SCOPE] = null;
-      await recordVerification();
-    },
-    [recordVerification],
-  );
-
   const logout = useCallback(async () => {
     try {
       await (await sessionClient()).logout();
@@ -232,81 +206,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient]);
 
-  const startPasswordReset = useCallback(async (email: string) => {
-    if (!OTP_LOGIN_CONFIG_ID) {
-      throw namedError(
-        RESET_UNCONFIGURED_ERROR,
-        "Password reset is unconfigured: NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID is empty.",
-      );
-    }
-    challenges.current[PASSWORD_WRITE_SCOPE] = null;
-
-    await (await sessionClient()).startOTP({
-      identifier: { type: "email_address", value: email },
-      loginConfigId: OTP_LOGIN_CONFIG_ID,
-    });
-  }, []);
-
-  const resendPasswordResetCode = useCallback(async () => {
-    await (await sessionClient()).retryOTP();
-  }, []);
-
-  const confirmPasswordResetCode = useCallback(
-    async (code: string) => {
-      const sdk = await sessionClient();
-      await sdk.checkOTP({ code });
-
-      try {
-        await completeSignIn();
-
-        if ((await openStepUp(PASSWORD_WRITE_SCOPE)) === "review") {
-          return { secondCodeSent: true };
-        }
-
-        if (!(await sdk.canChangePassword())) {
-          throw new Error("The session did not receive permission to change the password.");
-        }
-        return { secondCodeSent: false };
-      } catch (caught) {
-        try {
-          await logout();
-        } catch {}
-        throw caught;
-      }
-    },
-    [completeSignIn, logout, openStepUp],
-  );
-
-  const startPasswordChange = useCallback(async () => {
-    if (challenges.current[PASSWORD_WRITE_SCOPE]) return;
-
-    if ((await openStepUp(PASSWORD_WRITE_SCOPE)) === "continue") {
-      throw namedError(
-        PASSWORD_CHANGE_UNAVAILABLE_ERROR,
-        `Prelude granted "${PASSWORD_WRITE_SCOPE}" with no challenge, so nothing re-proves the account.`,
-      );
-    }
-  }, [openStepUp]);
-
-  const confirmPasswordWriteCode = useCallback(async (code: string) => {
-    const challengeId = challenges.current[PASSWORD_WRITE_SCOPE];
-    if (!challengeId) {
-      throw new Error("No password change is in progress.");
-    }
-
-    const sdk = await sessionClient();
-    await sdk.checkOTP({ code, challengeId });
-    challenges.current[PASSWORD_WRITE_SCOPE] = null;
-
-    if (!(await sdk.canChangePassword())) {
-      throw new Error("The session did not receive permission to change the password.");
-    }
-  }, []);
-
-  const resendPasswordWriteCode = useCallback(
-    () => resendCode(PASSWORD_WRITE_SCOPE, startPasswordChange),
-    [resendCode, startPasswordChange],
-  );
+  const codes = useMemo(() => {
+    const load = async () => {
+      const { accountActions } = await import("./accountActions");
+      return accountActions(challenges, setUser, completeSignIn, logout);
+    };
+    return {
+      startEmailVerification: async () => (await load()).startEmailVerification(),
+      verifyEmail: async (code: string) => (await load()).verifyEmail(code),
+      resendVerificationCode: async () => (await load()).resendVerificationCode(),
+      startPasswordReset: async (email: string) => (await load()).startPasswordReset(email),
+      resendPasswordResetCode: async () => (await load()).resendPasswordResetCode(),
+      confirmPasswordResetCode: async (code: string) =>
+        (await load()).confirmPasswordResetCode(code),
+      startPasswordChange: async () => (await load()).startPasswordChange(),
+      confirmPasswordWriteCode: async (code: string) =>
+        (await load()).confirmPasswordWriteCode(code),
+      resendPasswordWriteCode: async () => (await load()).resendPasswordWriteCode(),
+    };
+  }, [completeSignIn, logout]);
 
   const changePassword = useCallback(async (password: string) => {
     await (await sessionClient()).changePassword(password);
@@ -335,15 +253,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       reload,
       validatePassword,
-      startEmailVerification,
-      verifyEmail,
-      resendVerificationCode,
-      startPasswordReset,
-      resendPasswordResetCode,
-      confirmPasswordResetCode,
-      startPasswordChange,
-      confirmPasswordWriteCode,
-      resendPasswordWriteCode,
+      ...codes,
       changePassword,
       signOutOtherDevices,
     }),
@@ -355,15 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       reload,
       validatePassword,
-      startEmailVerification,
-      verifyEmail,
-      resendVerificationCode,
-      startPasswordReset,
-      resendPasswordResetCode,
-      confirmPasswordResetCode,
-      startPasswordChange,
-      confirmPasswordWriteCode,
-      resendPasswordWriteCode,
+      codes,
       changePassword,
       signOutOtherDevices,
     ],

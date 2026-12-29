@@ -119,5 +119,6 @@ func (q songQuery) score(a *args, expanded, phrase string) string {
 		}
 		return base + " + " + proximity
 	}
+	proximity = "CASE WHEN s.search_vector @@ " + expanded + " THEN " + proximity + " ELSE 0 END"
 	return base + " + " + clueScore(proximity, phrase)
 }

@@ -613,6 +613,13 @@ html.reader-panes {
   }
 }
 
+.search-result:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
 .catalog-rows > a:nth-child(n + 21) {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 5rem;

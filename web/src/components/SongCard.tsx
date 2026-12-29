@@ -2,9 +2,9 @@ import { memo, useCallback } from "react";
 
 import { litFill, songRowInset } from "./cardStyles";
 import { GenreTag } from "./GenreTag";
-import { Snippet } from "./Snippet";
-import { SongHeading } from "./SongHeading";
+import { SongSearchResult } from "./SongSearchResult";
 import { cn } from "@/lib/cn";
+import { songByline } from "@/lib/credits";
 import { songHref, songMatchesRef, songRefFromPath } from "@/lib/listContext";
 import { Link, usePathname, useRouter } from "@/lib/navigation";
 import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
@@ -14,10 +14,12 @@ export const SongCard = memo(function SongCard({
   song,
   listId,
   search,
+  query,
 }: {
   song: CatalogSong;
   listId?: string;
   search?: string;
+  query?: string;
 }) {
   const open = songRefFromPath(usePathname());
   const current = open !== null && songMatchesRef(song, open);
@@ -29,6 +31,7 @@ export const SongCard = memo(function SongCard({
   }, [router, href, current]);
   const intent = useIntentPrefetch(prefetch);
 
+  const result = Boolean(query || song.snippet);
   return (
     <Link
       prefetch={false}
@@ -36,20 +39,24 @@ export const SongCard = memo(function SongCard({
       aria-current={current ? "page" : undefined}
       {...intent}
       className={cn(
-        "group flex items-baseline gap-3 rounded-control py-2 transition-colors active:bg-accent-subtle",
+        "group rounded-control transition-colors active:bg-accent-subtle",
+        result ? "search-result relative block py-4" : "flex items-baseline gap-3 py-2",
         songRowInset,
         litFill(current),
       )}
     >
-      <div className="min-w-0 flex-1">
-        <SongHeading song={song} />
+      {result ? <SongSearchResult song={song} query={query ?? ""} /> : <CatalogRow song={song} />}
+    </Link>
+  );
+});
 
-        {song.snippet && (
-          <Snippet
-            text={song.snippet}
-            className="mt-1 line-clamp-2 text-sm leading-relaxed whitespace-pre-line text-fg-tertiary"
-          />
-        )}
+function CatalogRow({ song }: { song: CatalogSong }) {
+  const byline = songByline(song);
+  return (
+    <>
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate font-semibold text-fg">{song.title}</h2>
+        {byline && <p className="truncate text-sm text-fg-tertiary">{byline}</p>}
 
         {song.genres.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1.5 group-hover:*:bg-muted">
@@ -63,6 +70,6 @@ export const SongCard = memo(function SongCard({
       <span className="w-[4ch] shrink-0 text-right text-sm tabular-nums text-fg-tertiary">
         {song.release_year ?? ""}
       </span>
-    </Link>
+    </>
   );
-});
+}

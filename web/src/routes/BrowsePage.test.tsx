@@ -156,6 +156,22 @@ describe("BrowsePage", () => {
     expect(scroller).not.toContainElement(search);
   });
 
+  it("highlights only matching Greek words and keeps the neighboring lyric in full results", async () => {
+    const card = {
+      ...makeSong(),
+      byline: "Άννα Στεργίου",
+      matched_title: true,
+      snippet: "Στο λιμάνι\nη ⟦θάλασσα⟧",
+    };
+    server.use(http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list([card]))));
+    renderWithProviders(<BrowsePage />, { route: "/?q=ΘΑΛΑΣΣΑ" });
+    const row = await screen.findByRole("link", { name: /Πλατιά/ });
+    expect(row.querySelector("h2 mark")?.textContent).toBe("Θάλασσα");
+    await screen.findByText("Στο λιμάνι");
+    expect(row).toHaveTextContent("Στο λιμάνι");
+    expect(row.querySelector("p mark")?.textContent).toBe("θάλασσα");
+  });
+
   it("renders search snippets with the matched term highlighted", async () => {
     server.use(
       http.get(`${API}/api/v1/songs`, () =>

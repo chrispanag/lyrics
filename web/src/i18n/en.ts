@@ -104,6 +104,7 @@ export const en = {
   pictureFailed: "Your picture could not be saved.",
   appearance: "Appearance",
 
+  signInProfileFailed: "We could not load your profile. Please try signing in again.",
   invalidLogin: "That email and password combination was not recognized.",
   welcome: "Welcome back",
   signInToManage: "Sign in to manage your lists",
@@ -222,15 +223,6 @@ export const en = {
   deleteSongFailed: "This song could not be deleted.",
   myNote: "My note",
   addNote: "Add note",
-  saveNote: "Save note",
-  personalNote: "Personal note",
-  noteChanged: "This note changed while you were editing. Copy your changes and reopen it.",
-  noteHint: "Key, tempo, reminders…",
-  onlyYou: "Only you",
-  deleteNote: "Delete note",
-  deleteNoteTitle: "Delete this note?",
-  deleteNoteHint: (title: string) =>
-    `“${title}” will leave My notes. Your other lists won’t change.`,
   notes: "Notes",
   songDetails: "Song details",
   hideVideo: "Hide video",

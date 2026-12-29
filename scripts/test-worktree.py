@@ -24,4 +24,20 @@ def settings():
         assert len(ports) == 3 and all(f":= {port}\n" in data for port in ports)
         return project["name"]
 
+def check_agent_caches():
+    with tempfile.TemporaryDirectory() as root:
+        script = Path(root, "scripts", "agent-env.sh")
+        script.parent.mkdir()
+        shutil.copy("scripts/agent-env.sh", script)
+        output = subprocess.check_output(
+            ["bash", "-eu", "-c", '''
+                source "$1"
+                printf '%s\\n' "$npm_config_cache" "$PNPM_HOME" "$XDG_CACHE_HOME" "$GOMODCACHE" "$GOCACHE"
+            ''', "bash", script],
+            text=True,
+        )
+        for cache in output.splitlines():
+            assert Path(cache).is_relative_to(Path(root, ".agent-tools")), cache
+
 assert settings() != settings()
+check_agent_caches()

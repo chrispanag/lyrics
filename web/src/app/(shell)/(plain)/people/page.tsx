@@ -1,13 +1,18 @@
+import { catalogPageHref } from "@/lib/browse";
 import { permanentRedirect } from "next/navigation";
 import { byRole, directories } from "@/lib/directories";
-import { directoryMetadata, renderDirectory } from "../PeopleDirectory";
+import {
+  directoryMetadata,
+  pageNumber,
+  renderDirectory,
+  type DirectoryProps,
+} from "../PeopleDirectory";
 
-type Props = { searchParams: Promise<{ role?: string | string[] }> };
-export const generateMetadata = () => directoryMetadata(byRole.all);
+export const generateMetadata = (props?: DirectoryProps) => directoryMetadata(byRole.all, props);
 
-export default async function PeoplePage({ searchParams }: Props) {
+export default async function PeoplePage({ searchParams }: DirectoryProps) {
   const { role } = await searchParams;
   const target = directories.find((item) => item.role && item.role === role);
-  if (target) permanentRedirect(target.href);
-  return renderDirectory(byRole.all);
+  if (target) permanentRedirect(catalogPageHref(target.href, await pageNumber({ searchParams })));
+  return renderDirectory(byRole.all, { searchParams });
 }

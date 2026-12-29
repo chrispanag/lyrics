@@ -281,7 +281,8 @@ func (s *Server) handleReorderList(w http.ResponseWriter, r *http.Request) error
 		if req.SongID == nil || req.SongIDs != nil || (req.BeforeID != nil && *req.SongID == *req.BeforeID) {
 			return httpx.Validation("Supply one song to move and a different destination, or an ordered array of song IDs.")
 		}
-		if err := s.store.MoveSong(r.Context(), list.ID, *req.SongID, req.BeforeID); err != nil {
+		list.UpdatedAt, err = s.store.MoveSong(r.Context(), list.ID, *req.SongID, req.BeforeID)
+		if err != nil {
 			return storeError(err, "Song in this list")
 		}
 		httpx.JSON(w, http.StatusOK, list)
@@ -304,7 +305,8 @@ func (s *Server) handleReorderList(w http.ResponseWriter, r *http.Request) error
 		seen[songID] = struct{}{}
 	}
 
-	if err := s.store.ReorderList(r.Context(), list.ID, req.SongIDs); err != nil {
+	list.UpdatedAt, err = s.store.ReorderList(r.Context(), list.ID, req.SongIDs)
+	if err != nil {
 		return storeError(err, "Song in this list")
 	}
 
@@ -324,5 +326,39 @@ func (s *Server) handleListsContainingSong(w http.ResponseWriter, r *http.Reques
 		return storeError(err, "Lists")
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"list_ids": ids})
+	return nil
+}
+
+func (s *Server) handleOfflineLists(w http.ResponseWriter, r *http.Request) error {
+	owner := auth.MustFromContext(r.Context()).ID
+	lists, err := s.store.OfflineLists(r.Context(), owner)
+	if err != nil {
+		return storeError(err, "Lists")
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"owner_id": owner, "lists": lists})
+	return nil
+}
+
+func (s *Server) handleOfflineSongs(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		SongIDs []uuid.UUID `json:"song_ids"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		return err
+	}
+	if len(req.SongIDs) == 0 || len(req.SongIDs) > 50 {
+		return httpx.BadRequest("Request between 1 and 50 songs.")
+	}
+	owner := auth.MustFromContext(r.Context()).ID
+	songs, err := s.store.OfflineSongs(r.Context(), owner, req.SongIDs)
+	if err != nil {
+		return storeError(err, "Songs")
+	}
+	if len(songs) != len(req.SongIDs) {
+		return httpx.NotFound("Offline songs")
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	httpx.JSON(w, http.StatusOK, map[string]any{"owner_id": owner, "songs": songs})
 	return nil
 }
