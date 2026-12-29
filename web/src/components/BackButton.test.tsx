@@ -24,7 +24,6 @@ describe("BackButton", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/?q=agapi");
   });
 
-  // A fresh tab: Back would leave the site, so it goes up instead.
   it("goes up to the song's list where nothing in the app is behind", async () => {
     renderWithProviders(<Screen />, { route: "/songs/a?list=l1" });
 

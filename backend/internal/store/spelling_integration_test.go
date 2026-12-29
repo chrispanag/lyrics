@@ -14,7 +14,6 @@ import (
 func TestGreeklishPrefixesNarrowResults(t *testing.T) {
 	st := testutil.NewStore(t)
 	const target = "Φραγκοσυριανή"
-	// More than 16 spellings sort before the title, even at "fra".
 	crowded := make([]string, 0, 24)
 	for i := range 24 {
 		crowded = append(crowded, "φραδ"+string(rune('α'+i)))

@@ -3,10 +3,6 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Avatar } from "./Avatar";
 import { makeUser } from "@/test/handlers";
 
-/**
- * Initials only: a picture is fetched from the API by address, and nothing
- * serves one under Storybook.
- */
 const meta = {
   title: "Account/Avatar",
   component: Avatar,
@@ -19,7 +15,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Initials: Story = {};
 
-/** The palette is keyed on the id, so each person keeps their color. */
 export const Palette: Story = {
   render: () => (
     <div className="flex gap-2">

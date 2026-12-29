@@ -35,7 +35,6 @@ test("production catalog performance", async ({ browser, baseURL }) => {
     for (const mode of ["cold", "warm"]) {
       await page.goto(baseURL);
       await page.locator('a[href="/songs/song-1"]:visible').first().waitFor();
-      // Allow the browser to paint and deliver buffered entries.
       await page.waitForTimeout(500);
       Object.assign(
         sample,
@@ -89,14 +88,12 @@ test("production catalog performance", async ({ browser, baseURL }) => {
   const baseline = process.env.CATALOG_BASELINE
     ? JSON.parse(await readFile(process.env.CATALOG_BASELINE, "utf8"))
     : null;
-  // Hard payload and request limits. Timing ceilings allow for shared CI runners.
   for (const mode of ["cold", "warm"]) {
     const js = median[`${mode}Js`],
       css = median[`${mode}Css`];
     assert.ok(js > 0 && js <= 587840, `Startup JS: ${js} bytes`);
     assert.ok(css > 0 && css <= 72475, `Startup CSS: ${css} bytes`);
     expect(median[`${mode}Api`]).toBe(0);
-    // Keep an absolute ceiling even when comparing against a PR base.
     const cls = `${mode}Cls`;
     expect(median[cls]).toBeLessThan(0.003);
     if (baseline) expect(median[cls]).toBeLessThan(baseline[cls] + 0.0002);

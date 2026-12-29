@@ -21,22 +21,17 @@ const (
 	scopesKey    contextKey = "scopes"
 )
 
-// UserStore is the slice of the data layer the auth middleware needs, narrow so
-// the middleware is testable without a database.
 type UserStore interface {
 	GetUserByPreludeID(ctx context.Context, preludeID string) (*store.User, error)
 	ProvisionUser(ctx context.Context, preludeID, email string, role store.Role) (*store.User, error)
 }
 
-// Authenticator resolves bearer tokens into local users.
 type Authenticator struct {
 	verifier *Verifier
 	users    UserStore
 	isAdmin  func(email string) bool
 }
 
-// NewAuthenticator wires token verification to local user resolution.
-// isBootstrapAdmin decides whether a newly provisioned email starts as admin.
 func NewAuthenticator(v *Verifier, users UserStore, isBootstrapAdmin func(string) bool) *Authenticator {
 	if isBootstrapAdmin == nil {
 		isBootstrapAdmin = func(string) bool { return false }
@@ -44,22 +39,16 @@ func NewAuthenticator(v *Verifier, users UserStore, isBootstrapAdmin func(string
 	return &Authenticator{verifier: v, users: users, isAdmin: isBootstrapAdmin}
 }
 
-// FromContext returns the authenticated user, or nil for a guest.
 func FromContext(ctx context.Context) *store.User {
 	user, _ := ctx.Value(principalKey).(*store.User)
 	return user
 }
 
-// HasScope reports whether the token on this request carries a step-up grant:
-// "did the caller just prove something", not "who is the caller".
 func HasScope(ctx context.Context, scope string) bool {
 	scopes, _ := ctx.Value(scopesKey).([]string)
 	return slices.Contains(scopes, scope)
 }
 
-// MustFromContext returns the authenticated user, panicking if absent. Only
-// valid inside handlers mounted behind Authenticator.Required, where a missing
-// principal is a routing bug rather than a runtime condition.
 func MustFromContext(ctx context.Context) *store.User {
 	user := FromContext(ctx)
 	if user == nil {
@@ -68,7 +57,6 @@ func MustFromContext(ctx context.Context) *store.User {
 	return user
 }
 
-// bearerToken extracts a token from the Authorization header.
 func bearerToken(r *http.Request) string {
 	header := r.Header.Get("Authorization")
 	if header == "" {
@@ -81,16 +69,12 @@ func bearerToken(r *http.Request) string {
 	return strings.TrimSpace(token)
 }
 
-// resolve verifies a token and returns the matching local user together with
-// the token's claims, provisioning the user if this principal has never been
-// seen here before.
 func (a *Authenticator) resolve(ctx context.Context, raw string) (*store.User, *Claims, error) {
 	claims, err := a.verifier.Verify(ctx, raw)
 	if err != nil {
 		if errors.Is(err, ErrInvalidToken) {
 			return nil, nil, httpx.Unauthorized("Access token is invalid or has expired.").WithCause(err)
 		}
-		// Reaching the JWKS failed: the token may well be fine.
 		return nil, nil, httpx.Internal("Unable to verify credentials.").WithCause(err)
 	}
 
@@ -102,8 +86,6 @@ func (a *Authenticator) resolve(ctx context.Context, raw string) (*store.User, *
 		return nil, nil, httpx.Internal("Unable to load your account.").WithCause(err)
 	}
 
-	// Just-in-time provisioning: covers users created in the Prelude dashboard
-	// and databases restored from a backup older than the account.
 	if claims.Email == "" {
 		return nil, nil, httpx.Internal("Account cannot be provisioned.").WithCause(
 			errors.New("token has no email claim; configure an `email` custom claim " +
@@ -117,9 +99,6 @@ func (a *Authenticator) resolve(ctx context.Context, raw string) (*store.User, *
 
 	user, err = a.users.ProvisionUser(ctx, claims.UserID, claims.Email, role)
 	if err != nil {
-		// A stale local row holds this address under another Prelude account;
-		// it persists until fixed by hand, so answer 409, not 500. Logged here
-		// because WriteError logs 4xx causes only at Debug.
 		if store.IsEmailTaken(err) {
 			slog.Warn("local row holds this address under another prelude account",
 				"prelude_user_id", claims.UserID, "email", claims.Email)
@@ -135,9 +114,6 @@ func (a *Authenticator) resolve(ctx context.Context, raw string) (*store.User, *
 	return user, claims, nil
 }
 
-// Optional attaches a principal when one is present. No Authorization header
-// proceeds as a guest; a token that fails verification is a 401, never a
-// downgrade to guest, so the client refreshes and retries.
 func (a *Authenticator) Optional(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := bearerToken(r)
@@ -153,14 +129,11 @@ func (a *Authenticator) Optional(next http.Handler) http.Handler {
 		}
 
 		ctx := context.WithValue(r.Context(), principalKey, user)
-		// Scopes belong to this request's token, not the account.
 		ctx = context.WithValue(ctx, scopesKey, claims.Scopes)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-// Required rejects unauthenticated requests. It must be mounted behind Optional,
-// which does the actual token work.
 func (a *Authenticator) Required(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if FromContext(r.Context()) == nil {
@@ -171,10 +144,6 @@ func (a *Authenticator) Required(next http.Handler) http.Handler {
 	})
 }
 
-// RequireVerifiedEmail rejects a principal whose address has not been confirmed.
-// It gates whole route groups (see CLAUDE.md, "Email verification"). It answers
-// 403, never 401: the session is valid, and a 401 would loop the client through
-// a token refresh.
 func RequireVerifiedEmail(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user := FromContext(r.Context())
@@ -191,7 +160,6 @@ func RequireVerifiedEmail(next http.Handler) http.Handler {
 	})
 }
 
-// RequireRole rejects principals below the given role.
 func RequireRole(minimum store.Role) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -210,9 +178,6 @@ func RequireRole(minimum store.Role) func(http.Handler) http.Handler {
 	}
 }
 
-// CanEditSong reports whether a user may modify a song, given the account that
-// created it (nil when unattributed). Admins may edit anything; contributors
-// only what they created.
 func CanEditSong(user *store.User, createdBy *uuid.UUID) bool {
 	if user == nil {
 		return false

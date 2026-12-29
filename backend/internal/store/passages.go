@@ -1,17 +1,5 @@
 package store
 
-// A complete ordered phrase wins. Otherwise count distinct clues in any order.
-// One more clue beats any tie-break. With equal coverage, a line beats a
-// verse, and nearby words beat scattered ones. Give a refrain a small edge,
-// once per song. Prefer an unedited reading anywhere in the lyrics over
-// a guessed correction, even if the correction occurs in the chorus.
-//
-// A phrase already has maximum density. Computing it from distinct clues
-// would mistake repeated words in the middle for gaps.
-//
-// The same ordering chooses the excerpt after pagination. Use only terms
-// present in that passage, so a missing word or artist cannot spoil a cover.
-// The uncorrelated OR query skips unrelated lines before counting clues.
 func lyricRankingSQL(phrase string) string {
 	return `
 	WITH lyric_clues AS MATERIALIZED (
@@ -40,12 +28,8 @@ func lyricRankingSQL(phrase string) string {
 	)`
 }
 
-// A single word needs no passage work until we display the page. Long
-// pasted queries also use the original tsquery without spelling expansion.
 func (q songQuery) headline(a *args, expanded, phrase, fallback string) string {
 	options := a.next(headlineOptions)
-	// If no verse contains two clues, let ts_headline show both
-	// fragments. Drop missing words and metadata from that query.
 	passage := lyricRankingSQL(phrase) + `
 		SELECT CASE WHEN best.n = 1 AND (SELECT count(*) FROM lyric_clues) > 1
 		            THEN s.lyrics ELSE best.body END AS body,
@@ -61,8 +45,6 @@ func (q songQuery) headline(a *args, expanded, phrase, fallback string) string {
 			ORDER BY (p.words @@ ` + phrase + `) DESC, (p.first_line = p.last_line) DESC, p.is_chorus DESC,
 			         p.first_line, p.last_line LIMIT 1`
 	}
-	// Keep short lines intact, including punctuation after the last word.
-	// Retain the whole-song fallback when there is no matching passage.
 	return `coalesce((
 		SELECT ts_headline('public.app_simple', best.body, best.matched,
 		       CASE WHEN length(best.body) <= 160 THEN ` + a.next(passageOptions) + `

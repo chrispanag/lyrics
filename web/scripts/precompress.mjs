@@ -1,4 +1,3 @@
-// Build immutable variants once. Keep the originals for gzip and identity clients.
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { brotliCompressSync } from "node:zlib";

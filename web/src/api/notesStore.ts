@@ -7,12 +7,8 @@ import {
   type NoteError,
 } from "./personalNotes";
 
-// An empty pending body means delete. Keep it until the server acknowledges
-// it, including across reloads. public/offline.js uses the same format.
 type LocalNote = PersonalNote & { pending?: boolean };
 
-// One writer per mounted account. Network replies never replace a newer
-// pending edit, even if a save overlaps the initial read or another tab.
 export function createNotesStore(owner: string | null) {
   const key = `lyrics:notes:${owner}`;
   const url = `/api/v1/users/${encodeURIComponent(owner ?? "")}/notes`;
@@ -41,17 +37,13 @@ export function createNotesStore(owner: string | null) {
     return data;
   }
 
-  // On sign-out remove the local copy. Unsynced changes must survive so
-  // the same reader can reconnect without losing work.
   function forgetSynced() {
     if (!owner) return;
     try {
       const queued = local().filter((n) => n.pending);
       if (queued.length) localStorage.setItem(key, JSON.stringify(queued));
       else localStorage.removeItem(key);
-    } catch {
-      // Storage may be disabled. Never block sign-out.
-    }
+    } catch {}
   }
 
   function show(rows: LocalNote[], error: NoteError = "", ready = true) {
@@ -109,7 +101,6 @@ export function createNotesStore(owner: string | null) {
           });
         } catch (error) {
           if (!isNotFound(error)) throw error;
-          // A song deleted from the catalog cannot be annotated.
           missing = true;
         }
         if (signal.aborted) return;
@@ -126,8 +117,6 @@ export function createNotesStore(owner: string | null) {
         signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
       });
       if (signal.aborted) return;
-      // Another tab might already have sent and acknowledged an edit
-      // since this read began. Never let the old response roll it back.
       if (localStorage.getItem(key) !== before) {
         again = true;
         return;

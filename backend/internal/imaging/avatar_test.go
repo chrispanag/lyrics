@@ -25,8 +25,6 @@ func TestNormalizeProducesJPEG(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode result: %v", err)
 	}
-	// The returned content type has to describe the returned bytes: it is what
-	// gets stored, and what the GET serves the browser.
 	if format != "jpeg" {
 		t.Errorf("format = %q, want jpeg", format)
 	}
@@ -35,11 +33,7 @@ func TestNormalizeProducesJPEG(t *testing.T) {
 	}
 }
 
-// Every stored picture is a small square, even from a client that skipped the
-// browser's crop and shrink.
 func TestNormalizeCropsAndShrinksToACenteredSquare(t *testing.T) {
-	// Both formats: a JPEG is opaque and drawn straight across, a PNG is
-	// composited onto white.
 	fixtures := map[string]func(width, height int) []byte{
 		"png": func(width, height int) []byte {
 			return testutil.SolidPNG(t, width, height, testutil.Opaque)
@@ -52,7 +46,6 @@ func TestNormalizeCropsAndShrinksToACenteredSquare(t *testing.T) {
 			{1000, 500},
 			{60, 240},
 			{33, 33},
-			// MaxDimension exactly: the shrink, not the refusal.
 			{imaging.MaxDimension, imaging.MaxDimension},
 		} {
 			out, _, err := imaging.Normalize(fixture(size[0], size[1]))
@@ -64,7 +57,6 @@ func TestNormalizeCropsAndShrinksToACenteredSquare(t *testing.T) {
 			if err != nil {
 				t.Fatalf("decode result: %v", err)
 			}
-			// Crop to the shorter side, then shrink to StoredEdge if larger.
 			want := min(size[0], size[1], imaging.StoredEdge)
 			if cfg.Width != want || cfg.Height != want {
 				t.Errorf("Normalize(%s %dx%d) = %dx%d, want %dx%d",
@@ -74,14 +66,9 @@ func TestNormalizeCropsAndShrinksToACenteredSquare(t *testing.T) {
 	}
 }
 
-// Crop comes before shrink: shrinking first would squash the whole picture into
-// the square. Dimensions cannot tell the two apart, so this reads pixels.
 func TestNormalizeCropsBeforeShrinkingANonSquarePicture(t *testing.T) {
-	// Three square bands, so the centered square is the middle band: over
-	// StoredEdge (shrunk) but within MaxDimension (not refused).
 	const band = imaging.MaxDimension / 3
 
-	// Red and blue on the outside, mid-gray in the middle.
 	out, _, err := imaging.Normalize(testutil.BandsPNG(t, band,
 		color.NRGBA{R: 0xff, A: 0xff},
 		color.NRGBA{R: 0x80, G: 0x80, B: 0x80, A: 0xff},
@@ -100,8 +87,6 @@ func TestNormalizeCropsBeforeShrinkingANonSquarePicture(t *testing.T) {
 			got.Dx(), got.Dy(), imaging.StoredEdge, imaging.StoredEdge)
 	}
 
-	// Three points clear of the band edges. A corner crop shows an outer color
-	// at the center; a squash shows red and blue near the edges.
 	const mid = imaging.StoredEdge / 2
 	for _, x := range []int{imaging.StoredEdge / 8, mid, imaging.StoredEdge * 7 / 8} {
 		r, g, b, _ := decoded.At(x, mid).RGBA()
@@ -112,8 +97,6 @@ func TestNormalizeCropsBeforeShrinkingANonSquarePicture(t *testing.T) {
 	}
 }
 
-// The flatten is skipped for an opaque source, so this pins that skipping it
-// still draws the picture rather than leaving an empty bitmap.
 func TestNormalizeKeepsAnOpaqueSourcesPixels(t *testing.T) {
 	out, _, err := imaging.Normalize(testutil.SolidJPEG(t, 16, 16))
 	if err != nil {
@@ -124,17 +107,12 @@ func TestNormalizeKeepsAnOpaqueSourcesPixels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode result: %v", err)
 	}
-	// The fixture is mid-gray: white would mean the fill ran and the source was
-	// never drawn over it, black that the source was drawn onto nothing.
 	r, _, _, _ := decoded.At(8, 8).RGBA()
 	if r < 0x4000 || r > 0xc000 {
 		t.Errorf("center pixel luminance = %d, want the fixture's mid-gray", r)
 	}
 }
 
-// JPEG has no alpha, so transparency must flatten onto white, not encode black.
-// Both sizes: at or under StoredEdge is copied onto the fill, an oversized one
-// is resampled onto it.
 func TestNormalizeFlattensTransparencyOntoWhite(t *testing.T) {
 	for _, edge := range []int{8, imaging.StoredEdge * 2} {
 		transparent := testutil.SolidPNG(t, edge, edge, color.NRGBA{})
@@ -160,7 +138,6 @@ func TestNormalizeFlattensTransparencyOntoWhite(t *testing.T) {
 func TestNormalizeRefusals(t *testing.T) {
 	tests := []struct {
 		name string
-		// Built inside the subtest so encoded fixtures can fail their own case.
 		data func(testing.TB) []byte
 		want error
 	}{
@@ -175,7 +152,6 @@ func TestNormalizeRefusals(t *testing.T) {
 			want: imaging.ErrUnsupported,
 		},
 		{
-			// No GIF decoder is registered.
 			name: "a format no decoder is registered for",
 			data: func(testing.TB) []byte { return []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;") },
 			want: imaging.ErrUnsupported,
@@ -202,7 +178,6 @@ func TestNormalizeRefusals(t *testing.T) {
 			want: imaging.ErrTooLarge,
 		},
 		{
-			// Refused from the header alone, before anything decodes it.
 			name: "a header declaring a bomb",
 			data: func(testing.TB) []byte { return testutil.PNGHeader(20000, 20000) },
 			want: imaging.ErrTooLarge,

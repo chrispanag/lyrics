@@ -23,8 +23,6 @@ function standalone() {
   );
 }
 
-// Keep installation off the startup path. A browser may have offered its
-// one-shot prompt before Profile mounted. Its menu still works in that case.
 export function InstallApp() {
   const t = useMessages();
   const [installed, setInstalled] = useStoredState(false, standalone);
@@ -53,9 +51,7 @@ export function InstallApp() {
       try {
         if ((await event.prompt()).outcome === "accepted") setInstalled(true);
         return;
-      } catch {
-        // An expired prompt still leaves the browser menu available.
-      }
+      } catch {}
     }
     setHelp(true);
   }

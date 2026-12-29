@@ -1,14 +1,8 @@
-/*
- * A controllable IntersectionObserver, since jsdom has none. An entry is only
- * "visible" when a spec calls `intersectAll()`.
- */
-
 type Callback = (entries: IntersectionObserverEntry[], observer: IntersectionObserver) => void;
 
 const live = new Set<StubIntersectionObserver>();
 
 class StubIntersectionObserver implements IntersectionObserver {
-  // Required by the interface; nothing reads them.
   readonly root = null;
   readonly rootMargin = "0px";
   readonly scrollMargin = "0px";
@@ -39,10 +33,8 @@ class StubIntersectionObserver implements IntersectionObserver {
     return [];
   }
 
-  /** Reports every observed element as showing `ratio` of itself. */
   report(ratio: number): void {
     const entries = [...this.targets].map(
-      // Only the fields the app reads.
       (target) =>
         ({
           target,
@@ -56,11 +48,6 @@ class StubIntersectionObserver implements IntersectionObserver {
 
 export { StubIntersectionObserver };
 
-/**
- * Tells everything currently being observed that it has come into view, or
- * with `0`, that it has left it. Unmounting disconnects, so nothing needs
- * resetting between specs.
- */
 export function intersectAll(ratio = 1): void {
   for (const observer of [...live]) observer.report(ratio);
 }

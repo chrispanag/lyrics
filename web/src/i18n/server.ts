@@ -12,7 +12,6 @@ export async function requestMessages() {
   return messages[await requestLocale()];
 }
 
-// Long-form copy stays out of the browser's JavaScript.
 export async function requestArticles() {
   return { el, en }[await requestLocale()];
 }

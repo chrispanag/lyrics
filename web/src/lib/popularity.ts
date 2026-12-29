@@ -1,13 +1,7 @@
 const VISITOR_KEY = "songfolio.visitor";
 
-/** uuid.Parse's shape, both cases. A nil id is refused: it would merge every broken client into one actor. */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * The id this browser sends with an anonymous click, so a refresh is not a
- * second opening. Read from storage when called — from an effect, not during
- * render. A browser that refuses storage gets a fresh id for this call.
- */
 export function visitorId(): string {
   try {
     const existing = localStorage.getItem(VISITOR_KEY);

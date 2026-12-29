@@ -12,39 +12,30 @@ import type { Genre, User } from "@/lib/types";
 
 const admin = makeUser({ role: "admin" });
 
-/** Replaces the default empty catalog of genres for one spec. */
 function serveGenres(...genres: Genre[]) {
   server.use(http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list(genres))));
 }
 
 describe("admin console routing", () => {
-  // The guard is the /admin layout, so every console route is walked: one left
-  // unwrapped renders for everybody, silently.
   it.each([
     ["/admin/genres", "Genres"],
     ["/admin/users", "Users"],
   ])("sends a contributor away from %s", async (route, heading) => {
     renderWithProviders(<TestApp />, { user: makeUser({ role: "contributor" }), route });
 
-    // Landed on the catalog.
     expect(await screen.findByRole("searchbox")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: heading })).not.toBeInTheDocument();
   });
 
-  // `/admin` is not a screen; without the index redirect it is an empty layout.
   it("opens the console on its first screen", async () => {
-    // No default handler covers the admin routes.
     server.use(http.get(`${API}/api/v1/admin/users`, () => HttpResponse.json(list([]))));
 
     renderWithProviders(<TestApp />, { user: admin, route: "/admin" });
 
     const heading = await screen.findByRole("heading", { level: 1, name: "Users" });
-    // The tab's name alone: the rail and the tabs already say it is Admin.
     expect(heading.closest("header")).toHaveTextContent(/^Users$/);
   });
 
-  // Until the session restores, `user` is a snapshot or null; deciding then
-  // bounces an admin on reload or trusts a remembered role.
   it("waits for the session before deciding", async () => {
     renderWithProviders(<TestApp />, {
       user: null,
@@ -56,11 +47,9 @@ describe("admin console routing", () => {
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
-  // The nav entry points at `/admin`; pointed at a screen it goes dark on the other.
   it("keeps the console lit on a screen the entry does not name", async () => {
     renderWithProviders(<TestApp />, { user: admin, route: "/admin/genres" });
 
-    // The column's entry; a phone's bar leaves Admin to Profile.
     const entries = await screen.findAllByRole("link", { name: "Admin" });
     expect(entries.length).toBeGreaterThan(0);
     for (const entry of entries) {
@@ -70,7 +59,6 @@ describe("admin console routing", () => {
 });
 
 describe("AdminUsersPage", () => {
-  /** Serves these accounts, recording each query string the screen asked with. */
   function serveUsers(...users: User[]) {
     const asked: URLSearchParams[] = [];
     server.use(
@@ -82,7 +70,6 @@ describe("AdminUsersPage", () => {
     return asked;
   }
 
-  // The email is the identity; a display name alone could be anybody's.
   it("names each account by its display name with the address beneath", async () => {
     serveUsers(
       makeUser({ id: "user-2", email: "named@example.com", display_name: "Μαρίνα" }),
@@ -96,7 +83,6 @@ describe("AdminUsersPage", () => {
     expect(screen.getByText("anonymous@example.com")).toBeInTheDocument();
   });
 
-  // The `isError` branch: a fault must not read as an empty directory.
   it("says a failed fetch failed rather than that no users matched", async () => {
     server.use(
       http.get(`${API}/api/v1/admin/users`, () =>
@@ -119,7 +105,6 @@ describe("AdminUsersPage", () => {
     await userEvent.selectOptions(screen.getByLabelText("Filter by role"), "contributor");
     await userEvent.type(screen.getByLabelText("Search users"), "singer");
 
-    // Debounced, so the last request carries the whole term rather than a prefix.
     await waitFor(() => {
       const last = asked.at(-1);
       expect(last?.get("q")).toBe("singer");
@@ -172,8 +157,6 @@ describe("AdminUsersPage", () => {
     await waitFor(() => expect(sent).toEqual({ id: "user-2", role: "contributor" }));
   });
 
-  // A silent refusal would leave the select showing a role the account lacks
-  // until the next refetch.
   it("says why a role change was refused", async () => {
     serveUsers(makeUser({ id: "user-2", email: "named@example.com", role: "admin" }));
     server.use(
@@ -203,7 +186,6 @@ describe("AdminGenresPage", () => {
     expect(screen.getByText(/12 songs/)).toBeInTheDocument();
   });
 
-  // An empty state here would advise re-adding genres that already exist.
   it("says a failed fetch failed rather than showing an empty catalog", async () => {
     server.use(
       http.get(`${API}/api/v1/genres`, () =>
@@ -237,12 +219,10 @@ describe("AdminGenresPage", () => {
     await userEvent.type(screen.getByLabelText("Name"), "  Έντεχνο  ");
     await userEvent.click(screen.getByRole("button", { name: "Add genre" }));
 
-    // Trimmed, so a stray space cannot make a lookalike second genre.
     await waitFor(() => expect(posted).toEqual(["Έντεχνο"]));
     expect(await screen.findByText("Έντεχνο")).toBeInTheDocument();
   });
 
-  // The sheet stays up with the name still in it and the server's reason.
   it("reports a refusal without closing the sheet", async () => {
     server.use(
       http.post(`${API}/api/v1/genres`, () =>
@@ -260,7 +240,6 @@ describe("AdminGenresPage", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Ρεμπέτικο");
   });
 
-  // The name is the field the server judged, so its reason belongs beneath it.
   it("puts the server's reason for a name under the field", async () => {
     server.use(
       http.post(`${API}/api/v1/genres`, () =>
@@ -280,7 +259,6 @@ describe("AdminGenresPage", () => {
     expect(screen.getByLabelText("Name")).toHaveAccessibleDescription("Name is too long.");
   });
 
-  // One failure slot serves every sheet, so opening one must clear it.
   it("opens a rename without the refused create's error", async () => {
     serveGenres(makeGenre({ id: "genre-9", name: "Ροκ" }));
     server.use(
@@ -318,7 +296,6 @@ describe("AdminGenresPage", () => {
     renderWithProviders(<AdminGenresPage />, { user: admin });
 
     await userEvent.click(await screen.findByRole("button", { name: "Rename Ροκ" }));
-    // Prefilled with the current name.
     const field = screen.getByLabelText("Name");
     expect(field).toHaveValue("Ροκ");
 
@@ -329,8 +306,6 @@ describe("AdminGenresPage", () => {
     await waitFor(() => expect(sent).toEqual({ id: "genre-9", name: "Rock" }));
   });
 
-  // A genre name rides inside song and list payloads; see CLAUDE.md, "Genres".
-  // Asserted on the keys: with `gcTime: 0` an unobserved seeded cache is collected.
   it("unsettles the caches a genre name rides inside", async () => {
     serveGenres(makeGenre({ id: "genre-9", name: "Ροκ" }));
     server.use(
@@ -355,7 +330,6 @@ describe("AdminGenresPage", () => {
     });
   });
 
-  // Closing on a refusal would read as a successful delete.
   it("keeps the delete confirmation open on a refusal", async () => {
     serveGenres(makeGenre({ id: "genre-9", name: "Ροκ", song_count: 2 }));
     server.use(
@@ -375,7 +349,6 @@ describe("AdminGenresPage", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
   });
 
-  // `song_genres` cascades; the count is the only place that is said.
   it("says how many songs lose the label before deleting one", async () => {
     serveGenres(makeGenre({ id: "genre-9", name: "Ροκ", song_count: 12 }));
     let deleted = "";

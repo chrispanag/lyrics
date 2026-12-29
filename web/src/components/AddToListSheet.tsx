@@ -24,10 +24,6 @@ export default function AddToListSheet({
   const membership = useSongLists(songId, open);
   const toggle = useToggleSongInList(songId);
 
-  // Rows wait for both answers: drawn from the lists alone, every row reads as
-  // unchecked, and pressing one sends an add for a song already on that list.
-  // A failed refetch keeps the answer in hand and says nothing, as the song
-  // page does; only a failure that leaves nothing to show is reported.
   const failure = (lists.data ? null : lists.error) ?? (membership.data ? null : membership.error);
   const memberOf = new Set(membership.data?.list_ids ?? []);
 
@@ -47,8 +43,6 @@ export default function AddToListSheet({
                 <button
                   type="button"
                   onClick={() => toggle.mutate({ listId: list.id, present })}
-                  // Pending lasts until membership is refetched, so a second
-                  // press cannot act on the stale `present` and re-add.
                   disabled={toggle.isPending || membership.isFetching}
                   aria-pressed={present}
                   className="flex w-full items-center justify-between gap-3 rounded-control px-3 py-3 text-left transition-colors hover:bg-subtle"

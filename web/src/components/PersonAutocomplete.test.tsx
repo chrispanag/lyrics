@@ -15,16 +15,10 @@ const people = [
   makePerson({ id: "person-3", name: "Μάρκος Βαμβακάρης" }),
 ];
 
-/** Answers any non-empty query with every person above. */
 const suggestsPeople = http.get(`${API}/api/v1/people`, ({ request }) =>
   HttpResponse.json(list(new URL(request.url).searchParams.get("q") ? people : [])),
 );
 
-/**
- * The field as the editor holds it: controlled, inside a form, so an Enter that
- * escapes would submit, with suggestions served by `suggestsPeople`. Every
- * selection is recorded as emitted.
- */
 function renderField(initial: PersonSelection = { name: "" }) {
   server.use(suggestsPeople);
   const changes: PersonSelection[] = [];
@@ -57,16 +51,11 @@ function renderField(initial: PersonSelection = { name: "" }) {
   return { changes, submitted, field: screen.getByRole("combobox", { name: "Performer" }) };
 }
 
-/** Types a query and waits for the debounced suggestions to arrive. */
 async function typeAndOpen(field: HTMLElement, text = "Μ") {
   await userEvent.type(field, text);
   await screen.findByRole("listbox");
 }
 
-/**
- * An option's text without its `aria-hidden` parts: the count is drawn as a
- * bare number and spoken as "12 songs", and the spoken one is what to compare.
- */
 function spoken(option: HTMLElement): string {
   const copy = option.cloneNode(true) as HTMLElement;
   for (const hidden of copy.querySelectorAll("[aria-hidden]")) hidden.remove();
@@ -82,13 +71,11 @@ describe("PersonAutocomplete", () => {
     expect(field).toHaveAttribute("aria-expanded", "true");
     expect(screen.getAllByRole("option").map(spoken)).toEqual([
       "Μίκης Θεοδωράκης12 songs",
-      // No count for nobody's songs, nor for a count the server left out.
       "Μάνος Χατζιδάκις",
       "Μάρκος Βαμβακάρης",
     ]);
   });
 
-  // The id is what keeps a picked person one record rather than a new upsert.
   it("emits the person's id with the name when a suggestion is clicked", async () => {
     const { field, changes } = renderField();
 
@@ -100,7 +87,6 @@ describe("PersonAutocomplete", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  // Typing over a pick names somebody else, so no id may ride along with it.
   it("emits a typed name with no id, even over a picked person", async () => {
     const { field, changes } = renderField({ personId: "person-1", name: "Μίκης" });
 
@@ -129,9 +115,6 @@ describe("PersonAutocomplete", () => {
     expect(highlighted()).toEqual(["Μίκης Θεοδωράκης12 songs"]);
   });
 
-  // Focus stays on the field, so the highlight is announced only through the
-  // field pointing at the row; and a row must not be a tab stop, or Tab moves
-  // focus into a listbox the field's blur is about to unmount.
   it("names the highlighted row as the field's active descendant, rows out of the tab order", async () => {
     const { field } = renderField();
     await typeAndOpen(field);
@@ -162,7 +145,6 @@ describe("PersonAutocomplete", () => {
     expect(submitted).not.toHaveBeenCalled();
   });
 
-  // The field sits inside the song form: a bare Enter must not save the song.
   it("keeps a typed name on Enter with nothing highlighted, and does not submit", async () => {
     const { field, changes, submitted } = renderField();
     await typeAndOpen(field, "Νέος");
@@ -187,7 +169,6 @@ describe("PersonAutocomplete", () => {
     expect(field).toHaveValue("Μ");
   });
 
-  // Placeholder data outlives the query's enabled flag; the field gates it too.
   it("drops the suggestions when the field is cleared", async () => {
     const { field } = renderField();
     await typeAndOpen(field);
@@ -206,7 +187,6 @@ describe("PersonAutocomplete", () => {
     await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
   });
 
-  // Reopened by focus, a kept highlight would be announced and taken by Enter.
   it("drops the highlight when the suggestions close", async () => {
     const { field, changes } = renderField();
     await typeAndOpen(field);

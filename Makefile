@@ -1,7 +1,5 @@
 .DEFAULT_GOAL := help
 
-# Load .env if present so DATABASE_URL and the Prelude settings are available
-# to every target without repeating them on the command line.
 ifneq (,$(wildcard .env))
 include .env
 export
@@ -11,12 +9,42 @@ DATABASE_URL ?= postgres://lyrics:lyrics@localhost:5433/lyrics?sslmode=disable
 MIGRATIONS   := backend/migrations
 
 .PHONY: help
-help: ## Show this help
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+help:
+	@printf "  \033[36m%-16s\033[0m %s\n" 'help' 'Show this help' \
+		'up' 'Start Postgres and wait for it to accept connections' \
+		'up-all' 'Start every service (db, api, web) in Docker, then migrate and seed' \
+		'down' 'Stop all services' \
+		'clean' 'Stop services and delete the database volume' \
+		'logs' 'Follow service logs' \
+		'migrate' 'Apply all pending migrations' \
+		'migrate-down' 'Roll back the most recent migration' \
+		'migrate-status' 'Show the current schema version' \
+		'seed' 'Load sample songs (Greek and English)' \
+		'migrate-catalog' 'Import the song catalog from the old database (needs OLD_DATABASE_URL)' \
+		'import-songs' 'Load songs from an existing NDJSON export (FILE=songs.ndjson)' \
+		'db-reset' 'Drop and rebuild the schema, then reseed' \
+		'psql' 'Open a psql shell' \
+		'api' 'Run the API locally' \
+		'test-backend' 'Run backend tests with the race detector' \
+		'lint-backend' 'Check formatting and lint the backend' \
+		'web' 'Run the web dev server' \
+		'mobile' 'Run the web dev server for testing from a phone on this network' \
+		'install' 'Install frontend dependencies' \
+		'test-web' 'Run frontend unit tests with coverage, then every story as a test' \
+		'storybook' 'Run Storybook on :6006' \
+		'lint-web' 'Typecheck, lint and check formatting of the frontend' \
+		'format' 'Format both stacks (gofmt, Biome)' \
+		'icons' 'Regenerate the app icons and og card from web/icons/*.svg' \
+		'e2e' 'Run the Playwright smoke suite (needs Prelude credentials, see README)' \
+		'deploy-check' 'Validate .do/app.yaml against the DigitalOcean API, changing nothing' \
+		'deploy' 'Create or update the DigitalOcean app from .do/app.yaml' \
+		'test' 'Run all tests' \
+		'lint-comments' 'Reject comments across the repository' \
+		'lint' 'Lint everything' \
+		'check' 'Lint and test everything'
 
 .PHONY: up
-up: ## Start Postgres and wait for it to accept connections
+up:
 	docker compose up -d db
 	@printf 'waiting for postgres'
 	@until docker compose exec -T db pg_isready -U lyrics -d lyrics >/dev/null 2>&1; do \
@@ -25,77 +53,66 @@ up: ## Start Postgres and wait for it to accept connections
 	@echo ' ready'
 
 .PHONY: up-all
-# The API does not migrate on boot, so a fresh volume leaves it serving 500s
-# behind a health check that only pings. `seed` runs migrations first.
-up-all: ## Start every service (db, api, web) in Docker, then migrate and seed
+up-all:
 	docker compose up -d --build
 	$(MAKE) seed
 
 .PHONY: down
-down: ## Stop all services
+down:
 	docker compose down
 
 .PHONY: clean
-clean: ## Stop services and delete the database volume
+clean:
 	docker compose down -v
 
 .PHONY: logs
-logs: ## Follow service logs
+logs:
 	docker compose logs -f
 
 .PHONY: migrate
-migrate: up ## Apply all pending migrations
+migrate: up
 	migrate -path $(MIGRATIONS) -database "$(DATABASE_URL)" up
 
 .PHONY: migrate-down
-migrate-down: ## Roll back the most recent migration
+migrate-down:
 	migrate -path $(MIGRATIONS) -database "$(DATABASE_URL)" down 1
 
 .PHONY: migrate-status
-migrate-status: ## Show the current schema version
+migrate-status:
 	migrate -path $(MIGRATIONS) -database "$(DATABASE_URL)" version
 
 .PHONY: seed
-seed: migrate ## Load sample songs (Greek and English)
+seed: migrate
 	psql "$(DATABASE_URL)" -v ON_ERROR_STOP=1 -f $(MIGRATIONS)/seed.sql
 
 .PHONY: migrate-catalog
-# Two stages so the exported NDJSON survives a failed load: the old database is
-# behind a trusted-sources firewall and may not be reachable on a second try.
-migrate-catalog: migrate ## Import the song catalog from the old database (needs OLD_DATABASE_URL)
+migrate-catalog: migrate
 	OUT="$(OUT)" ./scripts/migrate-from-old-db.sh $(ARGS)
 
 .PHONY: import-songs
-# The path is made absolute before the `cd`, so FILE can be given either
-# relative to the repository root or as an absolute path.
-import-songs: migrate ## Load songs from an existing NDJSON export (FILE=songs.ndjson)
+import-songs: migrate
 	cd backend && go run ./cmd/import-songs \
 		-database-url "$(DATABASE_URL)" -file "$(abspath $(or $(FILE),songs.ndjson))" $(ARGS)
 
 .PHONY: db-reset
-db-reset: ## Drop and rebuild the schema, then reseed
+db-reset:
 	psql "$(DATABASE_URL)" -q -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
 	$(MAKE) seed
 
 .PHONY: psql
-psql: ## Open a psql shell
+psql:
 	psql "$(DATABASE_URL)"
 
 .PHONY: api
-api: migrate ## Run the API locally
+api: migrate
 	cd backend && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/api
 
 .PHONY: test-backend
-# Integration tests skip themselves without a database, which would quietly
-# turn a broken schema into a green run — so the database is a prerequisite.
-test-backend: up ## Run backend tests with the race detector
+test-backend: up
 	cd backend && go test ./... -count=1 -race
 
 .PHONY: lint-backend
-# CI's golangci-lint pin is the one version; a different local binary is
-# refused rather than trusted, since rules change between releases and an older
-# build refuses a module targeting a newer Go outright.
-lint-backend: ## Check formatting and lint the backend
+lint-backend:
 	@cd backend && unformatted=$$(gofmt -l .) && if [ -n "$$unformatted" ]; then \
 		echo "These files need gofmt (run: gofmt -w backend):"; echo "$$unformatted"; exit 1; fi
 	@want=$$(sed -n '/golangci-lint-action@/,/version:/s/^ *version: v\(.*\)$$/\1/p' .github/workflows/ci.yml); \
@@ -110,74 +127,71 @@ lint-backend: ## Check formatting and lint the backend
 	cd backend && golangci-lint run ./... && go vet ./...
 
 .PHONY: web
-# Next exposes only NEXT_PUBLIC_ variables, so .env values are mapped here. A new
-# variable needs every mapping CLAUDE.md lists under "Environment".
-web: ## Run the web dev server
+web:
 	cd web && NEXT_PUBLIC_PRELUDE_APP_ID="$(PRELUDE_APP_ID)" \
 		NEXT_PUBLIC_PRELUDE_SDK_KEY="$(PRELUDE_SDK_KEY)" \
 		NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN="$(PRELUDE_SESSION_DOMAIN)" \
 		NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID="$(PRELUDE_OTP_LOGIN_CONFIG_ID)" pnpm run dev
 
 .PHONY: mobile
-# Open this machine's LAN IP on :5173 (`ipconfig getifaddr en0`). Emptying
-# NEXT_PUBLIC_API_BASE_URL sends API calls through the rewrite in next.config.ts.
-# Sign-in fails here: plain HTTP on a LAN IP is not a secure context, so there is
-# no crypto.subtle for the Prelude SDK.
-mobile: ## Run the web dev server for testing from a phone on this network
+mobile:
 	cd web && NEXT_PUBLIC_API_BASE_URL= NEXT_PUBLIC_PRELUDE_APP_ID="$(PRELUDE_APP_ID)" \
 		NEXT_PUBLIC_PRELUDE_SDK_KEY="$(PRELUDE_SDK_KEY)" \
 		NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN="$(PRELUDE_SESSION_DOMAIN)" \
 		NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID="$(PRELUDE_OTP_LOGIN_CONFIG_ID)" pnpm run dev
 
 .PHONY: install
-install: ## Install frontend dependencies
+install:
 	cd web && pnpm install
 
 .PHONY: test-web
-# With coverage, as CI runs it, so a floor in vitest.config.ts fails here too.
-# The stories run in a headless Chromium: `pnpm exec playwright install chromium`
-# once, if `make e2e` has never been run on this machine.
-test-web: ## Run frontend unit tests with coverage, then every story as a test
+test-web:
 	cd web && pnpm run test:coverage && pnpm run test:stories
 
 .PHONY: storybook
-storybook: ## Run Storybook on :6006
+storybook:
 	cd web && pnpm run storybook
 
 .PHONY: lint-web
-lint-web: ## Typecheck, lint and check formatting of the frontend
+lint-web:
 	cd web && pnpm run typecheck && pnpm run lint
 
 .PHONY: format
-format: ## Format both stacks (gofmt, Biome)
+format:
 	gofmt -w backend
 	cd web && pnpm run format
 
 .PHONY: icons
-# web/icons is a pnpm project of its own; its package.json says why.
-icons: ## Regenerate the app icons and og card from web/icons/*.svg
+icons:
 	cd web/icons && pnpm install --frozen-lockfile && node generate.mjs
 
 .PHONY: e2e
-# Playwright starts its own `pnpm run dev`, so the session domain has to be mapped
-# here too: without it the browser signs in against the default host while the
-# API expects the custom issuer, and every signed-in spec fails on a valid login.
-e2e: ## Run the Playwright smoke suite (needs Prelude credentials, see README)
+e2e:
 	cd web && NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN="$(PRELUDE_SESSION_DOMAIN)" pnpm run e2e
 
 .PHONY: deploy-check
-deploy-check: ## Validate .do/app.yaml against the DigitalOcean API, changing nothing
+deploy-check:
 	./scripts/deploy-do.sh --validate
 
 .PHONY: deploy
-deploy: ## Create or update the DigitalOcean app from .do/app.yaml
+deploy:
 	./scripts/deploy-do.sh
 
 .PHONY: test
-test: test-backend test-web ## Run all tests
+test: test-backend test-web
+
+.comment-lint/installed: scripts/requirements-lint.txt
+	python3 -m venv .comment-lint
+	.comment-lint/bin/python -m pip install -r $<
+	touch $@
+
+.PHONY: lint-comments
+lint-comments: .comment-lint/installed
+	.comment-lint/bin/python -m unittest discover -s scripts -p test_lint_comments.py
+	.comment-lint/bin/python scripts/lint_comments.py
 
 .PHONY: lint
-lint: lint-backend lint-web ## Lint everything
+lint: lint-comments lint-backend lint-web
 
 .PHONY: check
-check: lint test ## Lint and test everything
+check: lint test

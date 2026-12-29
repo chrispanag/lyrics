@@ -29,7 +29,6 @@ func TestStoreError(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Store errors arrive wrapped with context; mapping must see through it.
 			cause := fmt.Errorf("get song: %w", tt.err)
 
 			got := storeError(cause, "Song")
@@ -49,8 +48,6 @@ func TestStoreError(t *testing.T) {
 		})
 	}
 
-	// The driver's text could name tables or constraints, so it stays on the
-	// cause and the client gets a fixed message.
 	t.Run("anything else is a 500 that leaks nothing", func(t *testing.T) {
 		driverErr := errors.New(`pq: relation "songs" does not exist`)
 
@@ -66,7 +63,6 @@ func TestStoreError(t *testing.T) {
 		}
 	})
 
-	// A handler that already chose its response must not have it replaced.
 	t.Run("an APIError passes through untouched", func(t *testing.T) {
 		chosen := httpx.Forbidden("Not yours.")
 		if got := storeError(fmt.Errorf("wrapped: %w", chosen), "Song"); !errors.Is(got, chosen) {
@@ -74,9 +70,6 @@ func TestStoreError(t *testing.T) {
 		}
 	})
 
-	// An APIError unwraps to its cause, so one carrying a store error must not
-	// be remapped by that cause. errors.Is cannot tell: the replacement would
-	// wrap the original, so the status is what has to be asserted.
 	t.Run("an APIError with a store cause keeps its own status", func(t *testing.T) {
 		chosen := httpx.Forbidden("Not yours.").WithCause(store.ErrNotFound)
 

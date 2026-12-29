@@ -41,33 +41,19 @@ const ROLE_DESCRIPTIONS = {
   admin: "adminAccess",
 } as const;
 
-/** The row both console screens list records in, shared so they cannot drift. */
 const adminRowChrome = cn(cardChrome, "flex gap-3 bg-surface p-4");
 
-/** A user's role picker drops below them on a phone. */
 const userRowChrome = cn(adminRowChrome, "flex-col sm:flex-row sm:items-center sm:justify-between");
 
-/** A genre's actions are icons on a phone, so its row stays one line. */
 const genreRowChrome = cn(adminRowChrome, "items-center justify-between");
 
-/** The wait both screens show: rows the height of the cards they become. */
 function RowSkeletons() {
   return <Skeletons count={5} className="h-16 w-full" stackClassName="space-y-2" />;
 }
 
-/**
- * The console's shell: what the `/admin` layout route renders around its
- * screens, wrapped once by `RequireAdmin`. The heading and title come from the
- * tab matching the address, and the tabs are the only way between screens: the
- * app nav has one `/admin` entry so its prefix match stays lit on both.
- *
- * The heading is the tab's name alone: the lit rail entry, the tab's own name
- * and the browser tab already say this is Admin, so a label over it repeats.
- */
 export function AdminConsole({ children }: { children: ReactNode }) {
   const t = useMessages();
 
-  // The tabs' own rule, so the heading names the tab that is lit.
   const pathname = usePathname();
   const current = ADMIN_TABS.find((tab) => pathMatches(pathname, tab.to));
 
@@ -76,8 +62,6 @@ export function AdminConsole({ children }: { children: ReactNode }) {
       <PageTitle name={current ? `${t.admin} · ${t[current.label]}` : t.admin} />
       <PageHeader title={current ? t[current.label] : t.admin} />
 
-      {/* Views of one console, so drawn as the segmented control the theme
-          switch is, not as buttons that read as actions. */}
       <nav aria-label={t.admin} className={cn(segmentedTrack, "my-5 sm:w-fit")}>
         {ADMIN_TABS.map((tab) => (
           <NavLink
@@ -95,9 +79,6 @@ export function AdminConsole({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The users count. Show both counts when there are more pages, or "73 users" would sit over 50 rows.
- */
 function userTally(t: Messages, shown: number, total: number): string {
   return shown < total ? t.position(shown, t.userCount(total)) : t.userCount(total);
 }
@@ -130,8 +111,6 @@ export function AdminUsersPage() {
           aria-label={t.searchUsers}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          // Only once the row is a row: in the phone's column, `flex-1`'s zero
-          // basis is a height, and the field collapses to its border.
           className="sm:flex-1"
         />
         <Select
@@ -149,7 +128,6 @@ export function AdminUsersPage() {
         </Select>
       </div>
 
-      {/* Blank when nothing matched: "No users matched." below says so once. */}
       {!isError && (
         <Tally className="mb-3">
           {isLoading ? t.searching : data?.total ? userTally(t, data.users.length, data.total) : ""}
@@ -157,7 +135,6 @@ export function AdminUsersPage() {
       )}
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      {/* A failure must not read as "No users matched." */}
       {isError && <ErrorMessage>{errorMessage(t, fetchError, t.usersFailed)}</ErrorMessage>}
 
       {isLoading && <RowSkeletons />}
@@ -165,7 +142,6 @@ export function AdminUsersPage() {
       <ul className="space-y-2">
         {data?.users.map((row) => (
           <li key={row.id} className={userRowChrome}>
-            {/* Grouped so `sm:justify-between` keeps picture and name together. */}
             <div className="flex min-w-0 items-center gap-3">
               <Avatar user={row} size="md" />
               <div className="min-w-0">
@@ -219,14 +195,9 @@ export function AdminUsersPage() {
   );
 }
 
-/** Which sheet is up and its subject; one value, so two cannot be open. */
 type GenreSheet =
   { kind: "create" } | { kind: "rename"; genre: Genre } | { kind: "delete"; genre: Genre };
 
-/**
- * The name form's wording per use. Only one is ever mounted (`Sheet` renders
- * nothing closed), which is why the field below carries a single id.
- */
 const nameForms = (t: Messages) => ({
   create: {
     title: t.newGenre,
@@ -242,16 +213,11 @@ const nameForms = (t: Messages) => ({
   },
 });
 
-/** What a refused write said: a sentence for the attempt, and the field's own. */
 interface Failure {
   message: string;
   field: string;
 }
 
-/**
- * Creates, renames and deletes genres. The slug is derived server-side, and a
- * rename leaves it alone so shared filter links keep working.
- */
 export function AdminGenresPage() {
   const t = useMessages();
 
@@ -264,17 +230,12 @@ export function AdminGenresPage() {
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  // Clears the last attempt's failure, or a rename opens under a create's error.
   const openSheet = (next: GenreSheet) => {
     setFailure(null);
     setName(next.kind === "rename" ? next.genre.name : "");
     setSheet(next);
   };
 
-  /**
-   * Runs a write. Success closes the sheet; failure keeps it open with the name
-   * still typed and the server's reason, the field's own under the field.
-   */
   const attempt = async (write: () => Promise<unknown>, fallback: string) => {
     setFailure(null);
     try {
@@ -308,9 +269,6 @@ export function AdminGenresPage() {
   return (
     <>
       <div className="mb-3 flex items-center gap-3">
-        {/* Mounted from the start: a live region that arrives with its text
-            already in it is not read out. Blank with no genres, which the
-            empty state says. */}
         <Tally>{genres.length > 0 && t.genreCount(genres.length)}</Tally>
         <Button size="sm" className="ml-auto" onClick={() => openSheet({ kind: "create" })}>
           <Plus aria-hidden className="size-4" />
@@ -318,7 +276,6 @@ export function AdminGenresPage() {
         </Button>
       </div>
 
-      {/* A failure must not read as "No genres yet": re-adding them all is refused. */}
       {isError && <ErrorMessage>{errorMessage(t, fetchError, t.genresFailed)}</ErrorMessage>}
 
       {isLoading && <RowSkeletons />}
@@ -341,7 +298,6 @@ export function AdminGenresPage() {
               </p>
             </div>
 
-            {/* Labeled with the genre, which the visible text leaves out. */}
             <div className="flex shrink-0 items-center gap-1">
               <CatalogEditor genre={genre} compact />
               <Button
@@ -403,7 +359,6 @@ export function AdminGenresPage() {
             void attempt(() => deleteGenre.mutateAsync(sheet.genre.id), t.deleteGenreFailed)
           }
         >
-          {/* The count is the point: nothing else says how many songs lose it. */}
           {t.removeGenre(sheet.genre.name, t.songCount(sheet.genre.song_count ?? 0))}
         </ConfirmSheet>
       )}

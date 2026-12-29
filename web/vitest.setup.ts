@@ -7,17 +7,10 @@ import { StubIntersectionObserver } from "./src/test/intersection";
 import { installPopoverStub } from "./src/test/popover";
 import { server } from "./src/test/server";
 
-/**
- * Whether this file is running for a spec with a DOM under it. Specs marked
- * `@vitest-environment node` still run this file, and `window.scrollTo` and
- * `localStorage.clear()` would throw there.
- */
 const inBrowser = typeof window !== "undefined";
 
 beforeAll(() => {
   if (inBrowser) {
-    // jsdom implements none of these, and components call them on mount. The
-    // observer is controllable: see src/test/intersection.ts.
     vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
     vi.stubGlobal(
       "matchMedia",
@@ -41,15 +34,11 @@ beforeAll(() => {
       },
     );
     window.scrollTo = vi.fn();
-    // A song's lyrics start at the top of their own scroller.
     Element.prototype.scrollTo = vi.fn();
-    // `Sheet` is a modal `<dialog>`; see src/test/dialog.ts.
     installDialogStub();
-    // `MoreActionsMenu` is a popover; see src/test/popover.ts.
     installPopoverStub();
   }
 
-  // An unstubbed request is a bug in the test. Outside the guard: node specs too.
   server.listen({ onUnhandledFrame: "error" });
 });
 
@@ -57,8 +46,6 @@ afterEach(() => {
   if (inBrowser) {
     cleanup();
     localStorage.clear();
-    // A size button writes this on <html>, which outlives `cleanup()`, and the
-    // buttons read it back (lib/fontSize.ts): left, it leaks into the next spec.
     document.documentElement.removeAttribute("data-lyrics-size");
   }
   server.resetHandlers();

@@ -1,6 +1,3 @@
--- User-curated song lists. Every user gets a default "Favorites" list on
--- provisioning; additional named lists are created on demand.
-
 CREATE TABLE lists (
   id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id     uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -12,12 +9,8 @@ CREATE TABLE lists (
   updated_at   timestamptz NOT NULL DEFAULT now()
 );
 
--- Names are unique per owner, compared normalized so "Rebetika" and "ρεμπέτικα"
--- each collide with their own casing/accent variants rather than producing
--- near-duplicate lists a user cannot tell apart.
 CREATE UNIQUE INDEX lists_owner_name_key ON lists (owner_id, app_norm(name));
 
--- At most one default list per owner.
 CREATE UNIQUE INDEX lists_owner_default_key ON lists (owner_id) WHERE is_default;
 
 CREATE INDEX lists_owner_idx  ON lists (owner_id, created_at DESC);

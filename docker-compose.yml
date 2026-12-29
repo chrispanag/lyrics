@@ -7,7 +7,6 @@ services:
       POSTGRES_USER: lyrics
       POSTGRES_PASSWORD: lyrics
       POSTGRES_DB: lyrics
-      # Deterministic collation, so ordering does not shift with the host locale.
       POSTGRES_INITDB_ARGS: "--locale=C.UTF-8 --encoding=UTF8"
     ports:
       - "5433:5432"
@@ -29,12 +28,9 @@ services:
       DB_POOL_MIN_CONNS: ${DB_POOL_MIN_CONNS:-1}
       DB_SLOW_QUERY_MS: ${DB_SLOW_QUERY_MS:-200}
       PORT: "8080"
-      # Not `:?`: that fails at parse time, breaking even `docker compose up db`.
-      # The API validates its own configuration at boot.
       PRELUDE_APP_ID: ${PRELUDE_APP_ID:-}
       PRELUDE_API_KEY: ${PRELUDE_API_KEY:-}
       PRELUDE_API_BASE: ${PRELUDE_API_BASE:-https://api.prelude.dev}
-      # Must match the web build arg below: the token issuer follows this host.
       PRELUDE_SESSION_DOMAIN: ${PRELUDE_SESSION_DOMAIN:-}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
@@ -60,13 +56,9 @@ services:
         NEXT_PUBLIC_PRELUDE_SDK_KEY: ${PRELUDE_SDK_KEY:-}
         NEXT_PUBLIC_PRELUDE_SESSION_DOMAIN: ${PRELUDE_SESSION_DOMAIN:-}
         NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID: ${PRELUDE_OTP_LOGIN_CONFIG_ID:-}
-    # Where the Node process reaches the API for server-render fetches. Run
-    # time, not a build arg: there it would silently do nothing (web/Dockerfile
-    # has no ARG/ENV for it). See CLAUDE.md, "Environment".
     environment:
       API_ORIGIN: http://api:8080
       WEB_VITALS_SAMPLE_RATE: ${WEB_VITALS_SAMPLE_RATE:-0}
-    # `next start` listens on 3000; 5173 is what CORS_ORIGINS above names.
     ports:
       - "5173:3000"
     depends_on:

@@ -47,7 +47,6 @@ function applyQuery(params: URLSearchParams, query: string) {
   else params.delete("q");
 }
 
-// Keep individual keystrokes local to the field, even on a long catalog.
 function CatalogSearch({
   query,
   onEditing,
@@ -61,18 +60,12 @@ function CatalogSearch({
   const [input, setInput] = useState(query);
   const draft = input.trim();
 
-  // replaceState moves the URL immediately, but Next renders it in a
-  // transition. The field may already be several letters ahead by then.
-  // Keep the draft for our own write and adopt a different query (Back or
-  // Forward) before the effect can write the old draft over it.
   const [sync, setSync] = useState({ address, submitted: query });
   if (address !== sync.address) {
     setSync({ address, submitted: query });
     if (query !== sync.submitted) setInput(query);
   }
 
-  // Tell the list only when typing starts or settles. Until the URL
-  // catches up, keep the old rows in place but out of the tab order.
   const editing = draft !== query;
   useEffect(() => onEditing(editing), [editing, onEditing]);
 
@@ -80,11 +73,8 @@ function CatalogSearch({
   applyQuery(pending, draft);
   const debounced = useSongSearchTerm(draft, keys.songPages(catalogView(pending).filters));
 
-  // Allow one write at a time. If the reader edited again in the meantime,
-  // send the latest settled draft once the previous write has rendered.
   useEffect(() => {
     if (sync.submitted !== query || debounced !== draft || draft === query) return;
-    // biome-ignore lint/nursery/useReactCompiler: syncing the debounced input out to the URL is what this effect is for.
     setParams((next) => applyQuery(next, draft), { replace: true });
     setSync({ address, submitted: draft });
   }, [debounced, draft, query, address, sync.submitted, setParams]);
@@ -92,8 +82,6 @@ function CatalogSearch({
   return <SearchField value={input} onChange={setInput} {...{ [CATALOG_SEARCH_ATTRIBUTE]: "" }} />;
 }
 
-/** Each 18-unit track has a four-unit gap beside its handle. Drawing the
- * middle track backwards makes its gap travel in the opposite direction. */
 function FilterIcon() {
   return (
     <svg
@@ -119,7 +107,6 @@ function FilterIcon() {
   );
 }
 
-/** What an empty result suggests, by what narrowed it. */
 function emptyHint(t: CommonMessages, searched: boolean, filtered: boolean): string {
   if (searched && filtered) return t.fewerOrRemove;
   if (searched) return t.fewerOrCheck;
@@ -127,7 +114,6 @@ function emptyHint(t: CommonMessages, searched: boolean, filtered: boolean): str
   return t.emptyCatalog;
 }
 
-/** Browse and search. Filter state lives in the URL, so it is shareable. */
 export function BrowsePage() {
   const t = useCommon();
 
@@ -137,9 +123,6 @@ export function BrowsePage() {
   const [editing, setEditing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // Derived as the server route derives it (`app/(shell)/(reader)/catalogPage.tsx`), so the
-  // query it read ahead is the query asked for here. Not memoized:
-  // react-query hashes query keys structurally.
   const view = catalogView(params);
   const songOpen = useSongOpen();
   const home = !songOpen && isCatalogHome(view);
@@ -157,7 +140,6 @@ export function BrowsePage() {
   } = useSongPages(filters);
   const { data: genres } = useGenres();
 
-  // The sort is not a filter, so only the sheet's "Clear all" takes it too.
   const clearFilters = ({ sort = false } = {}) =>
     setParams((next) => {
       next.delete("page");
@@ -177,9 +159,7 @@ export function BrowsePage() {
   const { data: genreDescription } = useGenreDescription(
     view.subject === "genre" ? activeGenre?.id : undefined,
   );
-  // Fetched by id so the chip can show a name rather than a UUID.
   const { data: activePerson } = usePerson(personId);
-  // The button and its badge count the same keys the clears lift.
   const filterCount = FILTER_KEYS.filter((key) => filters[key]).length;
   const hasFilters = filterCount > 0;
   const sortLabel =
@@ -189,20 +169,14 @@ export function BrowsePage() {
   const total = data?.total ?? 0;
   const songs = data?.songs ?? [];
 
-  // Keep the on-screen heading in the language of the controls.
   const records = { person: activePerson, genre: activeGenre };
   const named = catalogName(view, records, t);
   const label = catalogTitle(view, records, t) ?? t.browse;
   const name = view.page === 1 ? label : t.pageTitle(label, view.page);
-  // A person's or a genre's page is a place of its own, linked to and indexed,
-  // so its name is shown; a search is named by its box, the catalog by nothing.
   const landing = view.subject === "person" || view.subject === "genre" ? named : undefined;
   const searching = editing || isPending;
   const empty = !searching && data !== undefined && songs.length === 0;
-  // The filters each card's link keeps, so the list beside the song is this one.
   const cardSearch = catalogQuery(params);
-  // Only link through the default ordering of unfiltered or single-subject
-  // catalogs. Search, alternate sorts and combined filters still scroll.
   const pageBase =
     activeSort === "newest" && !language && !query && view.subject !== "mixed"
       ? browseHref({ person: personId, genre_slug: genreSlug })
@@ -216,13 +190,9 @@ export function BrowsePage() {
         <SearchHeader
           trailing={
             <Button
-              // Square with a corner badge, so a filter count never resizes the field.
               size="icon"
               variant={hasFilters ? "primary" : "secondary"}
               onClick={() => setFiltersOpen(true)}
-              // The count is in the label: `aria-label` hides the badge from AT.
-              // A bare number, not "(1", so the label holds the badge's visible
-              // text as a word, which voice control matches on.
               aria-label={hasFilters ? t.activeFilters(filterCount) : t.filters}
               className="filter-button relative"
               data-open={filtersOpen || undefined}
@@ -247,8 +217,6 @@ export function BrowsePage() {
                     {activePerson?.name ?? t.artist}
                   </Chip>
                 )}
-                {/* Keyed on the URL, not on the genre resolving: a deleted genre
-                  must still leave a chip to clear. */}
                 {genreSlug && (
                   <Chip onRemove={() => setParam("genre_slug", null)}>
                     {activeGenre?.name ?? genreSlug}
@@ -265,13 +233,10 @@ export function BrowsePage() {
             )
           }
         >
-          {/* Marked for the phone's Search button, which comes here. */}
           <CatalogSearch query={query} onEditing={setEditing} />
         </SearchHeader>
       }
     >
-      {/* Hidden on a search and the catalog: there the search box is the
-          pane's visible heading in all but name. */}
       {!home && (
         <PaneHeading className={landing ? `${pageTitle} mb-1` : "sr-only"}>
           {landing ?? name}
@@ -293,8 +258,6 @@ export function BrowsePage() {
         </div>
       )}
       <div className="mb-4 flex items-center justify-between gap-3">
-        {/* Still announced when empty, but not drawn above the empty state,
-            which says the same. */}
         <Tally className={empty ? "sr-only" : ""}>
           {searching ? t.searching : t.songCount(total)}
         </Tally>
@@ -306,15 +269,12 @@ export function BrowsePage() {
         )}
       </div>
 
-      {/* A later page's failure is said where it happened, below the list. */}
       {!editing && isError && !isFetchNextPageError && (
         <ErrorMessage>
           {t.locale === "en" && error instanceof ApiError ? error.message : t.loadSongsFailed}
         </ErrorMessage>
       )}
 
-      {/* `h-14` restates the commonest song row's height, a title and a byline
-          (`SongCard`); update it if the rows change. */}
       {isPending && (
         <Skeletons
           count={8}
@@ -326,7 +286,6 @@ export function BrowsePage() {
       {empty && (
         <EmptyState
           icon={<SixteenthNotes className="size-12" />}
-          // A filter that matches nothing is not an empty catalog.
           title={query || hasFilters ? t.noMatches : t.noSongs}
           description={emptyHint(t, Boolean(query), hasFilters)}
           action={
@@ -369,7 +328,6 @@ export function BrowsePage() {
       )}
 
       {!editing && isFetchNextPageError && (
-        // Not retried by scrolling: a failing API would be asked on every pixel.
         <div className="mt-4 space-y-3">
           <ErrorMessage>
             {t.locale === "en" && error instanceof ApiError ? error.message : t.loadMoreFailed}
@@ -377,7 +335,6 @@ export function BrowsePage() {
           <Button
             variant="secondary"
             size="sm"
-            // Waits out a refetch rather than cancelling it, as the trigger does.
             onClick={() => fetchNextPage({ cancelRefetch: false })}
           >
             {t.tryAgain}
@@ -385,8 +342,6 @@ export function BrowsePage() {
         </div>
       )}
 
-      {/* Not while a refetch runs either: `fetchNextPage` would cancel it and
-            append to the stale pages it was replacing. */}
       {!editing && hasNextPage && !isFetching && !isFetchNextPageError && (
         <InfiniteScrollTrigger onLoadMore={() => fetchNextPage()} />
       )}
@@ -401,7 +356,6 @@ export function BrowsePage() {
         </a>
       )}
 
-      {/* Gated so the sheet body is not built on every keystroke while closed. */}
       {filtersOpen && (
         <Sheet open onClose={() => setFiltersOpen(false)} title={t.filters}>
           <Suspense fallback={t.loading}>

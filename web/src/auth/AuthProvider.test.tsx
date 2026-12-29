@@ -20,19 +20,15 @@ import { API, makeUser } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";
 import { server } from "@/test/server";
 
-// Replaced wholesale: the real client contacts a live session domain, and
-// `getAccessToken` is what each test times the restore against.
 type StepUpStatus = "continue" | "review" | "block";
 
 const session = vi.hoisted(() => ({
-  // Mutable so one spec can build without an OTP login configuration.
   otpConfigId: "otp-config",
   getAccessToken: vi.fn(async (_force?: boolean): Promise<string | null> => null),
   markSession: vi.fn((_open: boolean) => {}),
   logout: vi.fn(async () => {}),
   invalidateCache: vi.fn(async () => {}),
   loginWithPassword: vi.fn(async (_input: { identifier: string; password: string }) => {}),
-  // No default: `answerStepUp` gives it one before every test.
   requestStepUp:
     vi.fn<
       (input: {
@@ -78,13 +74,8 @@ vi.mock("./session", () => ({
   }),
 }));
 
-/** The ids Prelude hands out, one per opened challenge, in order. */
 let challengeIds: string[] = [];
 
-// Back to no session, and every SDK call to its quiet success: `mockReset`
-// restores the implementation each `vi.fn` above was built with. The braces
-// matter: returning a mock from `beforeEach` would hand Vitest a teardown
-// callback.
 beforeEach(() => {
   for (const mock of Object.values(session)) {
     if (typeof mock === "function") mock.mockReset();
@@ -95,10 +86,6 @@ beforeEach(() => {
   document.documentElement.removeAttribute(SESSION_ATTRIBUTE);
 });
 
-/**
- * Makes `requestStepUp` answer with `status`, opening a challenge (and naming
- * it to the caller) unless the grant needs none or `opens` says otherwise.
- */
 function answerStepUp(status: StepUpStatus, { opens = status === "review" } = {}) {
   session.requestStepUp.mockImplementation(async ({ onChallenge }) => {
     if (opens) onChallenge({ challengeId: challengeIds.shift() ?? "challenge-n" });
@@ -106,12 +93,10 @@ function answerStepUp(status: StepUpStatus, { opens = status === "review" } = {}
   });
 }
 
-/** The scopes step-ups were requested for, in order. */
 function stepUpScopes(): string[] {
   return session.requestStepUp.mock.calls.map(([input]) => input.scope);
 }
 
-/** Everything these specs need to see: who the app thinks is here, and whether it knows. */
 function Probe() {
   const { user, loading, logout } = useAuth();
 
@@ -126,7 +111,6 @@ function Probe() {
   );
 }
 
-// The real provider shadows `renderWithProviders`' stubbed auth context.
 function renderProvider() {
   return renderWithProviders(
     <AuthProvider>
@@ -156,7 +140,6 @@ describe("AuthProvider", () => {
     expect(commits).toHaveBeenCalledTimes(1);
   });
 
-  // No guest flash while restoring: asserted before the held token resolves.
   it("paints the last session's profile while the real one is on its way", async () => {
     storeUser(makeUser({ display_name: "Νίκος" }));
     document.documentElement.setAttribute(SESSION_ATTRIBUTE, "");
@@ -170,18 +153,14 @@ describe("AuthProvider", () => {
 
     expect(screen.getByText("Νίκος")).toBeInTheDocument();
     expect(screen.getByText("restoring")).toBeInTheDocument();
-    // React draws the chrome now; the boot script's hint must not outlive it.
     expect(document.documentElement.hasAttribute(SESSION_ATTRIBUTE)).toBe(false);
 
     landed("token");
 
-    // The confirmed profile (no seeded name) replaces the guess.
     expect(await screen.findByText("singer@example.com")).toBeInTheDocument();
     expect(screen.getByText("settled")).toBeInTheDocument();
   });
 
-  // The boot script keys on presence alone, so a snapshot `storedUser` refuses
-  // still set the hint. Left in place, it would hide Sign in from a guest.
   it("drops the boot script's hint when the snapshot is refused", () => {
     localStorage.setItem("lyrics:last-user", "not json at all");
     document.documentElement.setAttribute(SESSION_ATTRIBUTE, "");
@@ -193,7 +172,6 @@ describe("AuthProvider", () => {
     expect(document.documentElement.hasAttribute(SESSION_ATTRIBUTE)).toBe(false);
   });
 
-  // A 401 must immediately forget the account, even during restoration.
   it("forgets a session that answers 401 while the restore is in flight", async () => {
     storeUser(makeUser({ display_name: "Νίκος" }));
     session.getAccessToken.mockImplementation(() => new Promise<string | null>(() => {}));
@@ -209,7 +187,6 @@ describe("AuthProvider", () => {
     expect(storedUser()).toBeNull();
   });
 
-  // A plain restore has no call site of its own to write the snapshot.
   it("remembers a restored session for the next load", async () => {
     session.getAccessToken.mockResolvedValue("token");
 
@@ -238,7 +215,6 @@ describe("AuthProvider", () => {
     renderProvider();
 
     expect(await screen.findByText("guest")).toBeInTheDocument();
-    // The guest label can commit before the effect clears the saved user.
     await waitFor(() => expect(storedUser()).toBeNull());
   });
 
@@ -284,20 +260,16 @@ describe("AuthProvider", () => {
   });
 });
 
-/** The context value as of the last render, for specs that drive it directly. */
 let auth: AuthContextValue;
 
 function Capture() {
   const value = useAuth();
-  // After commit, not during render: every call goes through `act`, which
-  // flushes this before the next one reads it.
   useEffect(() => {
     auth = value;
   }, [value]);
   return <Probe />;
 }
 
-/** Mounts the real provider and waits for the restore to settle. */
 async function renderSettled() {
   const rendered = renderWithProviders(
     <AuthProvider>
@@ -308,7 +280,6 @@ async function renderSettled() {
   return rendered;
 }
 
-/** Signs in through the provider, so the session is one its own calls opened. */
 async function renderSignedIn() {
   const rendered = await renderSettled();
   await act(() => auth.login("singer@example.com", "hunter22"));
@@ -316,7 +287,6 @@ async function renderSignedIn() {
   return rendered;
 }
 
-/** Runs a call expected to fail and hands back what it threw. */
 async function failure(call: () => Promise<unknown>): Promise<Error> {
   let caught: unknown = null;
   await act(async () => {
@@ -340,8 +310,6 @@ describe("AuthProvider sessions", () => {
     expect(screen.getByText("guest")).toBeInTheDocument();
   });
 
-  // Skip a step and the session is half open: the SDK still serves the
-  // signed-out token, or guest-era responses linger in the cache.
   it("drops the SDK's cache and every guest-era query when a sign-in lands", async () => {
     const { queryClient } = await renderSettled();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
@@ -358,7 +326,6 @@ describe("AuthProvider sessions", () => {
     expect(screen.getByText("singer@example.com")).toBeInTheDocument();
   });
 
-  // The SDK cannot create an account; a blank name must not be stored as "".
   it("creates the account through our API and then signs in with it", async () => {
     const bodies: unknown[] = [];
     server.use(
@@ -392,8 +359,6 @@ describe("AuthProvider sessions", () => {
     expect(screen.getByText("Ελένη")).toBeInTheDocument();
   });
 
-  // The next person at this machine must not see the last one's lists, nor a
-  // code form for a code nobody sent them.
   it("signs out completely when a session dies under a request", async () => {
     const { queryClient } = await renderSignedIn();
     queryClient.setQueryData(["lists"], ["cached"]);
@@ -427,7 +392,6 @@ describe("AuthProvider sessions", () => {
 });
 
 describe("AuthProvider email verification", () => {
-  // The grant is read off the token, so a cached one predating it gets a 403.
   it("records a grant made outright on a freshly refreshed token", async () => {
     server.use(
       http.post(`${API}/api/v1/auth/verify-email`, () =>
@@ -452,7 +416,6 @@ describe("AuthProvider email verification", () => {
     expect(session.startOTP).not.toHaveBeenCalled();
   });
 
-  // Without a challenge there is nothing for a code to be checked against.
   it("reports a review that opened no challenge rather than sending nothing", async () => {
     answerStepUp("review", { opens: false });
     await renderSignedIn();
@@ -512,7 +475,6 @@ describe("AuthProvider password reset", () => {
     expect(session.retryOTP).toHaveBeenCalledExactlyOnceWith();
   });
 
-  // "Start over" must not leave a reused challenge claiming a code was sent.
   it("drops a password challenge an earlier attempt left open", async () => {
     await renderSignedIn();
     await act(() => auth.startPasswordChange());
@@ -534,8 +496,6 @@ describe("AuthProvider password reset", () => {
     expect(screen.getByText("singer@example.com")).toBeInTheDocument();
   });
 
-  // Granted outright refreshes nothing; without the forced check the write
-  // 403s with nothing wrong with the password.
   it("confirms a grant made outright on a refreshed token", async () => {
     answerStepUp("continue");
     await renderSettled();
@@ -547,8 +507,6 @@ describe("AuthProvider password reset", () => {
     expect(session.logout).not.toHaveBeenCalled();
   });
 
-  // The code is spent and the visitor signed in: left open, a session opened
-  // by that code sits behind a screen saying the code was wrong.
   it("ends the session when the code bought no permission", async () => {
     answerStepUp("continue");
     session.canChangePassword.mockResolvedValue(false);
@@ -573,7 +531,6 @@ describe("AuthProvider password reset", () => {
     expect(screen.getByText("guest")).toBeInTheDocument();
   });
 
-  // No session was opened, so there is nothing to end and the code can be retyped.
   it("leaves a wrong code to be retyped without signing anyone out", async () => {
     session.checkOTP.mockRejectedValue(new Error("BadCheckCodeError"));
     await renderSettled();
@@ -587,7 +544,6 @@ describe("AuthProvider password reset", () => {
 });
 
 describe("AuthProvider password change", () => {
-  // Proceeding would change a password on the strength of the session alone.
   it("refuses a password scope granted with no challenge", async () => {
     answerStepUp("continue");
     await renderSignedIn();
@@ -611,8 +567,6 @@ describe("AuthProvider password change", () => {
     ]);
   });
 
-  // Shared, each flow would reuse the other's challenge and check its code
-  // against a scope it never asked about.
   it("keeps the verification and password challenges apart", async () => {
     server.use(http.post(`${API}/api/v1/auth/verify-email`, () => HttpResponse.json(makeUser())));
     await renderSignedIn();
@@ -629,7 +583,6 @@ describe("AuthProvider password change", () => {
     ]);
   });
 
-  // Here, nameably, rather than as a rejected password a step later.
   it("reports a code that bought no permission before the password is typed", async () => {
     session.canChangePassword.mockResolvedValue(false);
     await renderSignedIn();
@@ -660,8 +613,6 @@ describe("AuthProvider password change", () => {
   });
 });
 
-// The two step-up flows a signed-in account runs keep their challenges the same
-// way; only the calls, the scope and the idle message differ.
 describe.each([
   {
     flow: "email verification",
@@ -684,7 +635,6 @@ describe.each([
     server.use(http.post(`${API}/api/v1/auth/verify-email`, () => HttpResponse.json(makeUser())));
   });
 
-  // A second challenge would retire the code already in the inbox.
   it("opens one challenge however often the screen asks", async () => {
     await renderSignedIn();
 
@@ -702,7 +652,6 @@ describe.each([
     expect(session.checkOTP).not.toHaveBeenCalled();
   });
 
-  // A wrong code must leave the challenge open for the corrected one.
   it("lets a wrong code be retyped against the same challenge", async () => {
     await renderSignedIn();
     await act(start);
@@ -717,8 +666,6 @@ describe.each([
     });
   });
 
-  // A challenge expires in ten minutes and retryOTP on a dead one fails for
-  // good, so every later resend would fail identically with no way out.
   it("opens a fresh challenge when the old one cannot be retried", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await renderSignedIn();
@@ -770,7 +717,6 @@ describe("AuthProvider password rules", () => {
     });
   });
 
-  // Rules unavailable: the server judges, rather than the form refusing everything.
   it("lets the server judge when the rules cannot be read", async () => {
     session.validatePassword.mockRejectedValue(new Error("network down"));
     await renderSettled();
@@ -786,7 +732,6 @@ describe("AuthProvider password rules", () => {
 });
 
 describe("auth/storedUser", () => {
-  // A profile without `email_verified_at`; see `asUser`.
   it("refuses a profile from an older shape", () => {
     localStorage.setItem(
       "lyrics:last-user",

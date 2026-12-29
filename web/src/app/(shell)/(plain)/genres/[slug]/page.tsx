@@ -35,7 +35,6 @@ const loadGenre = cache(async (slug: string) => {
   return { ...genre, song_count: genre.song_count };
 });
 
-// Share the introduction with metadata, without delaying songs and artists.
 const loadDescription = cache(async (id: string, fallback = "") => {
   const { description } = await apiFetch<{ description: string }>(
     `/api/v1/genres/${id}/description`,
@@ -78,7 +77,6 @@ async function featuredArtists(slug: string) {
     );
     return data;
   } catch (error) {
-    // The song list is still useful if the optional ranking is unavailable.
     console.error("Could not load genre artists", error);
     return [];
   }

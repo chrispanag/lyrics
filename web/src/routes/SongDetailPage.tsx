@@ -58,17 +58,11 @@ const RecordingsSheet = lazy(loadRecordings);
 const YouTubePlayer = lazy(loadPlayer);
 const ListSongNav = lazy(() => import("@/components/ListSongNav"));
 
-// Keep admin and list controls out of the guest reader bundle.
 const SongAdminActions = lazy(() => import("@/components/SongAdminActions"));
 const AddToListSheet = lazy(() => import("@/components/AddToListSheet"));
 
-/**
- * A song. The search box above it stays outside the `<article>` the paging
- * swipe is read across.
- */
 export function SongDetailPage() {
   return (
-    // Leave room for Layout's bottom padding below the song on narrow screens.
     <div className="flex flex-col max-md:min-h-[calc(100dvh-var(--bottom-bar-clearance)-1rem)] md:@max-3xl/app:min-h-[calc(100dvh-2rem)] @3xl/app:min-h-0 @3xl/app:flex-1">
       <SongSearchAbove />
       <SongArticle />
@@ -76,18 +70,12 @@ export function SongDetailPage() {
   );
 }
 
-/**
- * What the song route's `not-found.tsx` renders when the API says no song has
- * the address: the page's own "not available", under the same search header
- * as a song, from which the reader can look for the one they meant.
- */
 export function SongNotFound() {
   const t = useMessages();
 
   return (
     <>
       <SongSearchAbove />
-      {/* Nothing failed, so it is said calmly, as a dead link is (app/not-found). */}
       <SongUnavailable>
         <EmptyState
           icon={<SixteenthNotes aria-hidden className="size-12" />}
@@ -100,7 +88,6 @@ export function SongNotFound() {
   );
 }
 
-/** The way back from a song that is not there. */
 function BrowseSongs() {
   const t = useMessages();
 
@@ -111,7 +98,6 @@ function BrowseSongs() {
   );
 }
 
-/** Where a song would be, holding what is said in its place. */
 function SongUnavailable({ children }: { children: ReactNode }) {
   const t = useMessages();
 
@@ -119,7 +105,6 @@ function SongUnavailable({ children }: { children: ReactNode }) {
     <div
       className={cn(
         "mx-auto px-4 py-6 @3xl/app:mx-0 @3xl/app:max-w-none @3xl/app:px-3",
-        // No header above it on a phone, so it keeps clear of the notch itself.
         "max-md:pt-[calc(--spacing(6)+env(safe-area-inset-top))]",
         contentWidth,
       )}
@@ -130,24 +115,14 @@ function SongUnavailable({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The song, and its chrome. The chrome depends only on the address and session,
- * so it renders at once; only the song's own content waits behind a skeleton.
- */
 function SongArticle() {
   const t = useMessages();
 
-  // From the address, not `useParams`: Next merges the params of every active
-  // segment, and the list kept beside the song is one (see `listInView`). The
-  // list this song is read from, if any, as the pane beside it reads it; a
-  // failure just leaves the page without list navigation. Located by the
-  // address, so the bar stays up while the next song loads.
   const { ref: id, position } = useListPosition();
   const router = useRouter();
   const signIn = useSignInHref();
   const { user, loading: sessionLoading } = useAuth();
 
-  // No `isError`, deliberately; see the guard below.
   const {
     data: song,
     preview,
@@ -155,28 +130,18 @@ function SongArticle() {
     isPlaceholderData,
     error,
   } = useSong(id, { fromCachedCard: true });
-  // The song read in full. A placeholder is the catalog's card, which carries
-  // no lyrics: that is not "no lyrics", and not a song that has loaded.
   const fullSong = isPlaceholderData ? undefined : song;
   const heading = song ?? preview;
 
-  // Fetch only the tools available for this song. The player module makes
-  // no third-party requests until the reader actually opens the iframe.
   const loaded = usePageLoaded();
   useWarmModule(loadStats, loaded && !!song);
   useWarmModule(loadRecordings, loaded && !!song && song.recordings.length > 1);
   useWarmModule(loadPlayer, loaded && !!song?.youtube_video_id);
 
-  // After the session settles, so a signed-in reader is not an anonymous click,
-  // and after the full read: a cached card is not a song that has loaded.
   useRecordSongClick(id, !sessionLoading && Boolean(fullSong));
 
-  // The whole article is the surface the paging swipe is read across.
   const surface = useRef<HTMLElement>(null);
-  // The lyrics, under the tools. A new song opens at the top; the list beside
-  // it keeps its own place.
   const lyrics = useRef<HTMLDivElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: id is the trigger.
   useLayoutEffect(() => {
     lyrics.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [id]);
@@ -185,10 +150,6 @@ function SongArticle() {
   const [recordingsOpen, setRecordingsOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [videoOpen, setVideoOpen] = useState(false);
-  // A sheet, or the player, belongs to the song it was opened on. Stepping to
-  // another (Back, Forward, a step through a list) closes them, rather than showing
-  // the next song's counts or recordings under the same title, or playing the
-  // last song over the next one's words.
   const [sheetsFor, setSheetsFor] = useState(id);
   if (sheetsFor !== id) {
     setSheetsFor(id);
@@ -197,10 +158,7 @@ function SongArticle() {
     setStatsOpen(false);
     setVideoOpen(false);
   }
-  // A refetch that takes the video away closes the player for good: were the
-  // id to come back, it must not start playing again without a press.
   if (videoOpen && song && !song.youtube_video_id) setVideoOpen(false);
-  // May run before the song arrives: `canEditSong` answers admins without it.
   const canEdit = canEditSong(user, song);
   const { notes, ready } = usePersonalNotes();
   const personal = notes.find((n) => n.id === song?.id);
@@ -216,8 +174,6 @@ function SongArticle() {
     if (song) setEditor({ owner: user.id, songId: song.id, initial: personal?.body ?? "" });
   }
 
-  // Settled with no song (a missing `id` too). Not `isError`: with a song in
-  // hand that only means a failed refetch, which must not take the lyrics away.
   if (!isLoading && !song) {
     return (
       <SongUnavailable>
@@ -230,10 +186,6 @@ function SongArticle() {
   }
 
   return (
-    // Full width of the reading pane once the list is beside it. Only there is
-    // it the `song` container `SONG_COLUMN` is laid out by: the pane's width,
-    // not the window's, decides whether the column is held to a line. A phone
-    // has no `song` container.
     <article
       data-public-ready={fullSong ? "" : undefined}
       ref={surface}
@@ -252,31 +204,20 @@ function SongArticle() {
             headerBarPadding,
           )}
         >
-          {/* Read from a list, Back names it and the place in it: the
-              running head, for the list a desk shows beside the song. */}
           {position ? (
             <BackToList position={position} className="@3xl/app:hidden" />
           ) : (
             <BackButton className="@3xl/app:hidden" />
           )}
-          {/* As tall as the search field once the list is beside the song, so
-              the tools share its center. */}
           <div className="ml-auto flex shrink-0 items-center gap-1 @3xl/app:h-12">
-            {/* First, apart from the song's actions: it changes how the lyrics
-                read, not the song. */}
             <TextSizeControl className="mr-2" />
-            {/* For everyone. The row a reader clicked already carries the
-                tallies, so this need not wait for the full read. */}
             <Button variant="ghost" size="sm" disabled={!song} onClick={() => setStatsOpen(true)}>
               <ChartColumn aria-hidden className="size-4" />
               <span className={actionLabel}>{t.stats}</span>
             </Button>
-            {/* Shown to guests too, who are sent to sign in. */}
             <Button
               variant="ghost"
               size="sm"
-              // `user` is only a snapshot until the restore settles; neither branch
-              // may be decided on it.
               disabled={sessionLoading}
               onClick={() => (user ? setListSheetOpen(true) : router.push(signIn))}
             >
@@ -307,7 +248,6 @@ function SongArticle() {
         className="flex flex-1 flex-col @3xl/app:min-h-0 @3xl/app:overflow-y-auto @3xl/app:overscroll-y-contain"
       >
         <div className={SONG_COLUMN}>
-          {/* The column's head. */}
           <div>{heading ? <SongTitle song={heading} /> : <Skeleton className="h-11 w-2/3" />}</div>
 
           <SongDetails
@@ -327,13 +267,10 @@ function SongArticle() {
             {song && editor && (
               <NoteEditor song={song} initial={editor.initial} onClose={() => setEditor(null)} />
             )}
-            {/* Named for assistive tech only: on screen the lyrics need no label,
-                and their text size is among the tools above. */}
             <section aria-label={t.lyrics}>
               {!fullSong ? (
                 <Skeleton className="h-64 w-full" />
               ) : fullSong.lyrics?.trim() ? (
-                // `lang` pairs with the document language: the lyrics are mostly Greek.
                 <p
                   lang={fullSong.language}
                   className="lyrics-size font-lyrics leading-loose text-fg"
@@ -355,7 +292,6 @@ function SongArticle() {
           {fullSong?.related && <RelatedSongs songs={fullSong.related} />}
         </div>
 
-        {/* Needs only the id, so Add to list works while the song is loading. */}
         {user && id && (
           <Suspense
             fallback={
@@ -395,18 +331,6 @@ function SongArticle() {
   );
 }
 
-/**
- * The row of Back and the song's tools.
- *
- * Beside the list, Back leaves and this bar is the header: it stays put, and
- * the lyrics scroll under it, so the scrollbar starts at the title. Its height
- * follows the search header, chips included, so the two borders stay one line.
- *
- * On a phone it is the page's only top bar, so it is a thin sticky one, with
- * `StickyHeader`'s chrome and its tuck, and it publishes its height for the
- * root's scroll padding as that header would (`useStickyBar`). Only there:
- * beside the list it reads the height the catalog's header publishes.
- */
 function SongToolsBar({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useStickyBar(ref, { phoneOnly: true });
@@ -414,8 +338,6 @@ function SongToolsBar({ children }: { children: ReactNode }) {
   return (
     <div
       ref={ref}
-      // "phone": index.css keeps focus inside it from scrolling where it is
-      // stuck, and leaves it alone where it is an ordinary row.
       data-sticky-header="phone"
       className={cn(
         "@3xl/app:shrink-0 @3xl/app:border-b @3xl/app:border-line @3xl/app:pt-safe",
@@ -428,23 +350,11 @@ function SongToolsBar({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The song's content under its tools: one column, the title, the credits and
- * the lyrics, at every width. In the reading pane's `song` container (see
- * `SongArticle`) it is held to 40rem and centered from `@2xl` (42rem), wider
- * than a comfortable line, rather than run out to the pane's left edge. A phone
- * has no `song` container.
- */
 const SONG_COLUMN = cn(
   "flex w-full grow shrink-0 flex-col p-4",
   "@2xl/song:mx-auto @2xl/song:max-w-168",
 );
 
-/**
- * The song's title, in the song's own language: the title is content too. Set
- * in `titleFace`, the largest of the titles, so the title and the words read as
- * one printed piece.
- */
 function SongTitle({
   song,
 }: {
@@ -458,13 +368,6 @@ function SongTitle({
   );
 }
 
-/**
- * The song's notes, as a footnote after the last verse: the lyrics' serif,
- * smaller, italic and muted, set off by a short rule rather than boxed, so the
- * page stays one printed piece. The heading is for assistive tech only; the
- * rule alone sets the notes apart to the eye. Plain text whose line breaks are
- * kept: notes are user input, never markup.
- */
 function SongNotes({ notes }: { notes: string }) {
   const t = useMessages();
 
@@ -480,24 +383,8 @@ function SongNotes({ notes }: { notes: string }) {
   );
 }
 
-/**
- * The genres and the Watch button: one row, as tall as the button whether or
- * not the song has a video, and the placeholder holds the same row, so the
- * lyrics under it do not move as a song with genres or a video arrives, or as
- * a video turns up. A song with neither drops the row, and its lyrics rise.
- */
 const GENRE_ROW = "mt-3 flex min-h-11 flex-wrap items-center gap-1.5";
 
-/**
- * What is known about a song besides its words, between the title and the
- * lyrics at every width, as a record sleeve prints its credits: the facts in
- * one band that wraps, the recordings line, the genres, and the way to the
- * video. The video plays here, above the lyrics, so the words stay readable
- * while it plays; it opens on a press and is put away on another.
- *
- * The skeleton mirrors the band's first line and the genres row
- * (`GENRE_ROW`); change the two together.
- */
 function SongDetails({
   addNote,
   song,
@@ -514,11 +401,8 @@ function SongDetails({
   const t = useMessages();
 
   const playerId = useId();
-  // Gated on the id, never the URL; see WatchOnYouTube.
   const videoId = song?.youtube_video_id;
 
-  // A song with nothing to say gets no band: two rules around nothing, and an
-  // empty landmark.
   if (song && !hasDetails(song)) return addNote ? <div className="my-2">{addNote}</div> : null;
 
   return (
@@ -533,8 +417,6 @@ function SongDetails({
               ))}
               {addNote && <div className="ml-auto">{addNote}</div>}
               {videoId && (
-                // Full size, not `sm`: a phone's thumb reaches for it beside
-                // the genres' links.
                 <Button
                   variant="secondary"
                   onClick={onToggleVideo}
@@ -552,8 +434,6 @@ function SongDetails({
               )}
             </div>
           )}
-          {/* Closed on another song with the sheets (`SongArticle`), so a
-              frame never plays one song under the next one's words. */}
           {videoId && videoOpen && (
             <div id={playerId} className="mt-3">
               <Suspense
@@ -571,7 +451,6 @@ function SongDetails({
       ) : (
         <>
           <Skeleton className="h-5 w-2/3" />
-          {/* No `rounded-full` on the chip: `cn` is a plain join. */}
           <div className={GENRE_ROW}>
             <Skeleton className="h-6 w-20" />
           </div>
@@ -581,10 +460,6 @@ function SongDetails({
   );
 }
 
-/**
- * Whether `SongDetails` shows anything: the rows of `SongFacts` and
- * `OnlyRecording`, the genres and the video. Change them together.
- */
 function hasDetails(song: Song): boolean {
   const only = song.recordings.length === 1 ? song.recordings[0] : undefined;
   return (
@@ -598,26 +473,19 @@ function hasDetails(song: Song): boolean {
   );
 }
 
-/** The credits and the recordings line, in the song's language. */
 function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: () => void }) {
   const t = useMessages();
 
   const creditsByRole = groupCredits(song.credits);
 
-  // Performers come from the first recording; the year and video from the
-  // song's columns, which are the trigger's copy of that same row. No `??`
-  // hedge between them. See CLAUDE.md, "Recordings".
   const performers = songPerformers(song);
   const year = song.release_year;
   const onlyRecording = song.recordings.length === 1 ? song.recordings[0] : undefined;
-  // A lone recording's mark goes on its performers' line, which it describes.
   const markOnPerformers = Boolean(onlyRecording?.is_first && performers.length > 0);
 
   return (
     <div>
       <FactList layout="inline" className="text-sm">
-        {/* Performers lead; the row is conditional, since most recordings
-            name nobody. */}
         {performers.length > 0 && (
           <Fact label={t.performedBy}>
             <span lang={song.language}>
@@ -665,20 +533,7 @@ function SongFacts({ song, onShowRecordings }: { song: Song; onShowRecordings: (
   );
 }
 
-/**
- * What the recordings sheet would add about a song's only recording, in its
- * place. Its performers, year and video are already on the page, as the song's
- * copies of this same row, so only the label, the first-recording mark and the
- * notes remain. Nothing at all when the row has none of them.
- */
-function OnlyRecording({
-  recording,
-  markShown,
-}: {
-  recording: Recording;
-  /** The first-recording mark is already on the performers' line. */
-  markShown: boolean;
-}) {
+function OnlyRecording({ recording, markShown }: { recording: Recording; markShown: boolean }) {
   const mark = recording.is_first && !markShown;
   if (!recording.label && !mark && !recording.notes) return null;
 
@@ -687,7 +542,6 @@ function OnlyRecording({
       {(recording.label || mark) && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-fg-muted">
           {recording.label}
-          {/* Keyed on the flag, as in the sheet: being the only one makes no claim. */}
           {mark && <FirstRecordingBadge />}
         </p>
       )}
@@ -696,24 +550,11 @@ function OnlyRecording({
   );
 }
 
-/**
- * The lyrics, one block per stored line, each with a hanging indent: on a
- * narrow screen a line too long to fit wraps with its remainder indented, so a
- * continuation never reads as the next line. `text-indent` reaches only a
- * block's first line, hence a block per line. Plain text throughout: lyrics are
- * user input.
- *
- * A blank line is a `<br>`, not an empty block held open: an empty block adds
- * nothing to a copied selection, which would run the verses together. A line
- * of only spaces is blank too, since its spaces collapse to nothing. Leading
- * and trailing breaks, which a pasted textarea often stores, are dropped.
- */
 const LyricsLines = memo(function LyricsLines({ lyrics }: { lyrics: string }) {
   return lyrics
     .trim()
     .split(/\r?\n/)
     .map((line, index) => (
-      // biome-ignore lint/suspicious/noArrayIndexKey: one string's lines, never reordered.
       <span key={index} className="block pl-[1em] -indent-[1em]">
         {line.trim() ? line : <br />}
       </span>

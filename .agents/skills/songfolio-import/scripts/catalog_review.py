@@ -1,18 +1,14 @@
-"""Catalog validation and matching helpers for the artist review."""
 import csv
 import json
 import unicodedata
 from collections import Counter, defaultdict
 
-
 def clean(value):
     return " ".join((value or "").split())
-
 
 def key(value):
     return "".join(c for c in unicodedata.normalize("NFD", value or "").casefold()
                    if c.isalnum())
-
 
 def catalog(folder, prefix="page"):
     songs = {}
@@ -37,9 +33,7 @@ def catalog(folder, prefix="page"):
             songs[song["id"]] = song
     return songs
 
-
 def matches(rows, songs):
-    # Use one index across artists. A match is a review signal, never a merge.
     titles, lyrics, fragments = (defaultdict(set) for _ in range(3))
     hits = defaultdict(lambda: defaultdict(set))
 
@@ -59,7 +53,6 @@ def matches(rows, songs):
         for other in lyrics[body]:
             link(i, other, "lyrics")
         lyrics[body].add(i)
-        # Shared passages survive line wrapping, punctuation and spoken asides.
         grams = {body[j:j+16] for j in range(len(body)-15)}
         overlap = Counter(other for g in grams for other in fragments[g])
         for other, n in overlap.items():
@@ -74,10 +67,8 @@ def matches(rows, songs):
         add(r["index"], [r["name"], r["page_name"]], r["lyrics"])
     return hits
 
-
 def people(raw):
     return [clean(x) for x in raw.split(",")] if clean(raw) else []
-
 
 def write_csv(path, rows):
     with path.open("w", encoding="utf-8-sig", newline="") as out:

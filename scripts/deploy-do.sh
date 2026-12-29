@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-#
-# Create or update the DigitalOcean App Platform app described by .do/app.yaml.
-#
-# Fills the spec's placeholders from .env at request time, so no secret is
-# written to a tracked file. Values travel via stdin and env, never argv (`ps`).
-#
-# Usage:
-#   DIGITALOCEAN_ACCESS_TOKEN=dop_v1_... ./scripts/deploy-do.sh --validate
-#   DIGITALOCEAN_ACCESS_TOKEN=dop_v1_... ./scripts/deploy-do.sh
-#
-# --validate stops after the API's dry run (POST /v2/apps/propose). The plain
-# form validates, then creates the app or updates it in place.
-#
-# The token may also live in .env.
 
 set -euo pipefail
 
@@ -21,10 +7,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export SPEC=".do/app.yaml"
 API="https://api.digitalocean.com/v2"
 
-# `set -a` exports what the file defines, so the helpers below inherit it.
 if [[ -f .env ]]; then
 	set -a
-	# shellcheck disable=SC1091
 	source ./.env
 	set +a
 fi
@@ -40,10 +24,6 @@ python3 -c 'import yaml' 2>/dev/null || {
 	exit 1
 }
 
-# The readers below take their program from -c, not a heredoc: their data
-# arrives on stdin, which a heredoc would occupy.
-
-# Renders the spec to JSON on stdout, substituting every placeholder.
 render_spec() {
 	python3 <<'PY'
 import json
@@ -52,9 +32,6 @@ import sys
 
 import yaml
 
-# Which environment variable supplies each placeholder. Both session domains
-# must come from one source: the issuer is per-host, so a mismatch rejects
-# every login.
 SOURCES = {
     "PRELUDE_APP_ID": "PRELUDE_APP_ID",
     "PRELUDE_API_KEY": "PRELUDE_API_KEY",
@@ -66,7 +43,6 @@ SOURCES = {
     "NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID": "PRELUDE_OTP_LOGIN_CONFIG_ID",
 }
 
-# Empty is allowed but warned about: a variable renamed in .env looks the same.
 OPTIONAL = {"NEXT_PUBLIC_PRELUDE_SDK_KEY"}
 
 PLACEHOLDER = "SET_BY_DEPLOY_SCRIPT"
@@ -103,8 +79,6 @@ json.dump({"spec": spec}, sys.stdout)
 PY
 }
 
-# Calls the API and appends the HTTP status, which the response body otherwise
-# only hints at. Any extra arguments are passed through to curl.
 do_api() {
 	local method="$1" path="$2"
 	shift 2
@@ -115,7 +89,6 @@ do_api() {
 		"$@"
 }
 
-# Reads what do_api produced and passes the body through only on a 2xx.
 check_response() {
 	python3 -c '
 import json
@@ -167,7 +140,6 @@ else
 	PROPOSAL="$SPEC_JSON"
 fi
 
-# propose is a dry run: it validates the spec and repo access and prices it.
 do_api POST "/apps/propose" --data-binary @- <<<"$PROPOSAL" | check_response | python3 -c '
 import json
 import sys

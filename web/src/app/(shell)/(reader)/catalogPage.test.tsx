@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { HttpResponse, http } from "msw";
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -16,22 +14,12 @@ import { TestProviders } from "@/test/TestProviders";
 
 import CatalogPage, { generateMetadata } from "./catalogPage";
 
-/*
- * Pins the catalog route's wiring: the reads handed to the page under the keys
- * its hooks use, the page surviving an API that cannot answer, which views are
- * indexable and under what address, and the WebSite JSON-LD. The async
- * component is called and its tree inspected, then rendered to a string the
- * way the server sends it. Under Node: this module is server code.
- */
-
-// A real id: the route asks the API about nothing else.
 const PERSON = makePerson({ id: "a5ec6a45-541c-4b8f-b3a0-c8ac8aa57e81", song_count: 12 });
 
 const props = (search: Record<string, string | string[]> = {}) => ({
   searchParams: Promise.resolve(search),
 });
 
-/** Each handed-over entry's key, beside its data and when it was read. */
 function entries(tree: ReactElement) {
   return (handover(tree)?.props.state?.queries ?? []).map(({ queryKey, state }) => ({
     queryKey,
@@ -40,7 +28,6 @@ function entries(tree: ReactElement) {
   }));
 }
 
-/** Renders the route's tree at an address, as the server sends it. */
 async function html(search: Record<string, string>) {
   const tree = await CatalogPage(props(search));
   const route = `/?${new URLSearchParams(search)}`;
@@ -73,8 +60,6 @@ describe("the catalog's server render", () => {
     );
 
     expect(handover(tree)?.props.children.type).toBe(SongsPane);
-    // Written out rather than derived: deriving it here would pass whatever
-    // the route derived.
     expect(entries(tree).map((entry) => entry.queryKey)).toEqual(
       expect.arrayContaining([
         keys.songPages({
@@ -88,7 +73,6 @@ describe("the catalog's server render", () => {
       ]),
     );
     expect(entries(tree)).toHaveLength(3);
-    // Fresh reads, stamped as such, so the browser does not ask again on load.
     for (const entry of entries(tree)) expect(entry.updatedAt).toBeGreaterThanOrEqual(before);
   });
 
@@ -101,19 +85,14 @@ describe("the catalog's server render", () => {
     ]);
   });
 
-  // What a crawler, an agent or a reader before any JavaScript gets: the songs
-  // themselves, linked, and the view named — which only happens if the page's
-  // hooks found the entries under the keys they were handed under.
   it("sends a person's songs, linked, under a title naming them", async () => {
     const page = await html({ person: PERSON.id });
 
     expect(page).toContain(`<title>${PERSON.name} – Τραγούδια και στίχοι — Songfolio</title>`);
     for (const song of catalogSongs) {
       expect(page).toContain(song.title);
-      // The person's filter stays on the song, so the list beside it is still theirs.
       expect(page).toContain(`href="/songs/${song.slug}?person=${PERSON.id}"`);
     }
-    // The chip names the person rather than standing in with "Artist".
     expect(page).toMatch(new RegExp(`>${PERSON.name}<`));
     expect(page).toContain("5 τραγούδια");
     expect(page).not.toContain("Αναζήτηση…");
@@ -158,10 +137,8 @@ describe("the catalog's server render", () => {
 
     const tree = await CatalogPage(props({ person: PERSON.id }));
 
-    // The browser asks again and says so in its own words; never a 500 here.
     expect(handover(tree)?.props.children.type).toBe(SongsPane);
     expect(entries(tree)).toEqual([]);
-    // An outage is no reason to deindex the person's page.
     expect((await generateMetadata(props({ person: PERSON.id }))).alternates?.canonical).toBe(
       `/?person=${PERSON.id}`,
     );
@@ -173,7 +150,6 @@ describe("the catalog's server render", () => {
 
     const tree = await CatalogPage(props());
 
-    // The songs read gave up and is not handed over; the genres still are.
     expect(entries(tree).map((entry) => entry.queryKey)).toEqual([keys.genres()]);
   });
 
@@ -190,7 +166,6 @@ describe("the catalog's server render", () => {
     const body = structuredData(await CatalogPage(props())) ?? "";
 
     expect(JSON.parse(body)).toMatchObject({ "@type": "WebSite", url: "https://songfolio.live/" });
-    // jsonLd.test.ts pins the escaping; this pins that the page uses it.
     expect(body).not.toContain("<");
   });
 });
@@ -201,11 +176,9 @@ describe("what the catalog tells a crawler", () => {
   it("is the canonical home, described as the site", async () => {
     const metadata = await generateMetadata(props());
 
-    // A metadata title would win `document.title` and never change again.
     expect(metadata).not.toHaveProperty("title");
     expect(metadata).not.toHaveProperty("robots");
     expect(metadata.alternates?.canonical).toBe("/");
-    // A route's openGraph replaces the layout's, so these must be restated.
     expect(metadata.openGraph).toMatchObject({
       siteName: "Songfolio",
       title: "Στίχοι ελληνικών τραγουδιών",
@@ -283,7 +256,6 @@ describe("what the catalog tells a crawler", () => {
     const metadata = await generateMetadata(props({ person: PERSON.id, sort: "title" }));
 
     expect(metadata).not.toHaveProperty("robots");
-    // The sort is folded in: the same songs, reordered, are the same page.
     expect(metadata.alternates?.canonical).toBe(`/?person=${PERSON.id}`);
     expect(metadata.description).toContain(`${PERSON.name} – 12 τραγούδια`);
     expect(metadata.openGraph).toMatchObject({

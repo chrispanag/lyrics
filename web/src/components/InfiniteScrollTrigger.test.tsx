@@ -4,10 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { intersectAll } from "@/test/intersection";
 import { InfiniteScrollTrigger } from "./InfiniteScrollTrigger";
 
-/** Reports a size to the trigger's observer, as a resize of `main` would. */
 let resize: (width: number, height?: number) => void = () => {};
 
-/** Swaps in an observer the spec drives, and hands back the setup file's. */
 function stubResizeObserver(): () => void {
   const setupStub = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class {
@@ -66,8 +64,6 @@ describe("InfiniteScrollTrigger", () => {
     }
   });
 
-  // Dragging the window's edge resizes the column every frame. The scroller
-  // can only change with the width, so it is looked for once, after.
   it("looks for its scroller again once the column's width settles", () => {
     vi.useFakeTimers();
     const restore = stubResizeObserver();
@@ -79,8 +75,8 @@ describe("InfiniteScrollTrigger", () => {
       );
       const walks = vi.spyOn(window, "getComputedStyle");
 
-      resize(800); // The observer's first report, of the size already walked at.
-      resize(800, 900); // Height only: a page loaded.
+      resize(800);
+      resize(800, 900);
       expect(walks).not.toHaveBeenCalled();
 
       for (let width = 790; width >= 600; width -= 10) {
@@ -90,7 +86,6 @@ describe("InfiniteScrollTrigger", () => {
       expect(walks).not.toHaveBeenCalled();
 
       vi.advanceTimersByTime(100);
-      // One walk: the trigger's parent, then `main`'s, up to the document.
       const calls = walks.mock.calls.length;
       expect(calls).toBeGreaterThan(0);
       vi.advanceTimersByTime(1000);

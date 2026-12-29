@@ -11,7 +11,6 @@ import { cn } from "@/lib/cn";
 import { useListMessages } from "@/i18n/lists";
 import type { Song, SongList } from "@/lib/types";
 
-/** Cards track the open song independently as the reader steps through a list. */
 const StaticSongList = memo(function StaticSongList({
   songs,
   listId,
@@ -30,7 +29,6 @@ const StaticSongList = memo(function StaticSongList({
   );
 });
 
-/** Whether anyone but the owner can read a list, said in words and not only an icon. */
 export function VisibilityTag({ isPublic }: { isPublic: boolean }) {
   const t = useListMessages();
 
@@ -43,7 +41,6 @@ export function VisibilityTag({ isPublic }: { isPublic: boolean }) {
   );
 }
 
-/** The shared page stays readable during session restoration and chunk loading. */
 export function ListView({
   list,
   actions,
@@ -63,9 +60,7 @@ export function ListView({
   const songs = list.songs ?? [];
   return (
     <ReaderPane header={<ListBar actions={actions} />} title={list.name}>
-      {/* Not a <header>: the bar above is the pane's banner. */}
       <div className="mb-6">
-        {/* Set as a song's title and its other title are. */}
         <PaneHeading className={pageTitle}>{list.name}</PaneHeading>
         {list.description && <p className={pageSubtitle}>{list.description}</p>}
         <div className="mt-3 flex items-center gap-2">
@@ -80,7 +75,6 @@ export function ListView({
         )}
       </div>
 
-      {/* `songs` is `omitempty` in Go, hence the `?? []` above. */}
       {songs.length === 0 ? (
         <EmptyState
           icon={<ListMusic className="size-12" />}

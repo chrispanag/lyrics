@@ -9,7 +9,6 @@ describe("linkClasses", () => {
     expect(linkClasses("quiet")).not.toContain("font-medium");
   });
 
-  // A button drawn as a link must look disabled when it is.
   it("draws a disabled button as disabled in every tone", () => {
     for (const tone of ["accent", "muted", "quiet"] as const) {
       expect(linkClasses(tone)).toContain("disabled:no-underline");

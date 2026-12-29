@@ -5,26 +5,22 @@ on:
     branches: [main]
   pull_request:
 
-# Nothing here writes to the repository, and the default token grant is often
-# write — which every third-party action in this workflow would inherit.
 permissions:
   contents: read
 
-# A new push makes an in-flight run for the same branch obsolete.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Every job sets `timeout-minutes`: each takes a minute or two warm, and the
-# default is six hours, which is what a hung test or a stuck service container
-# would otherwise hold a runner for. There is no workflow-level setting.
 jobs:
-  # Decides which of the jobs below a pull request needs, so a change confined
-  # to one stack does not wait on the other's suite. A skipped job reports as
-  # passing, so this stays compatible with required status checks — which is
-  # also why the jobs below gate on `!= 'false'` under `!cancelled()`: if this
-  # job fails, its outputs are empty and everything runs, rather than every
-  # check skipping and reading as green with nothing tested.
+  comments:
+    name: Reject comments
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: make lint-comments
+
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
@@ -34,20 +30,11 @@ jobs:
       web: ${{ steps.diff.outputs.web }}
 
     steps:
-      # A pull request checks out its merge commit, whose first parent is the
-      # base branch tip — so two commits are enough to diff exactly what the
-      # pull request would change, however far its branch is behind.
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
 
-      # Pushes to main run everything, as does any edit to this workflow, since
-      # a change here can break a job that no changed path would otherwise run.
-      # `--no-renames` lists both ends of a move, so a file moved out of a stack
-      # still counts against it; `core.quotePath=false` keeps a non-ASCII path
-      # (a Greek file name) unquoted, where it would otherwise start with `"`
-      # and never match its directory.
       - name: Diff against base
         id: diff
         run: |
@@ -73,8 +60,6 @@ jobs:
 
     services:
       postgres:
-        # Must match the Compose image: the schema depends on unaccent,
-        # pg_trgm, and a custom text search configuration.
         image: postgres:17-alpine
         env:
           POSTGRES_USER: lyrics
@@ -108,9 +93,6 @@ jobs:
         working-directory: backend
         run: go vet ./...
 
-      # v8 or later: earlier majors install golangci-lint v1, which refuses this
-      # module's Go version. `make lint-backend` reads this pin and refuses any
-      # other local version.
       - uses: golangci/golangci-lint-action@v9
         with:
           working-directory: backend
@@ -119,7 +101,6 @@ jobs:
       - name: Test
         working-directory: backend
         env:
-          # Without it the integration tests skip and a broken schema goes green.
           TEST_DATABASE_URL: postgres://lyrics:lyrics@localhost:5433/lyrics?sslmode=disable
         run: go test ./... -count=1 -race
 
@@ -137,14 +118,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Installs the pnpm version web/package.json pins in `packageManager`.
-      # It has to come before setup-node, whose pnpm cache needs it on PATH.
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json
 
-      # engines.node is also what App Platform's Node buildpack builds
-      # production with, so reading it here keeps CI on the same major.
       - uses: actions/setup-node@v7
         with:
           node-version-file: web/package.json
@@ -163,20 +140,10 @@ jobs:
         working-directory: web
         run: pnpm run lint
 
-      # With coverage, so the thresholds in vitest.config.ts are enforced.
       - name: Test
         working-directory: web
         run: pnpm run test:coverage
 
-      # Every story is also a test (its play function plus an axe check), run
-      # in a real browser rather than jsdom. The browser is cached per
-      # Playwright version, and `install` skips one it finds, so a cache hit
-      # leaves only the system packages `--with-deps` adds, which live outside
-      # the cached directory. The key also names the runner image: Playwright
-      # downloads a build per distribution release but finds an installed one
-      # by revision alone, so a cache saved on the previous `ubuntu-latest`
-      # would be reused as is. The assignment is its own command so that a
-      # failed lookup fails the step instead of writing an empty version.
       - name: Read Playwright version
         id: playwright
         working-directory: web
@@ -197,8 +164,6 @@ jobs:
         working-directory: web
         run: pnpm run test:stories
 
-      # Font metrics and layout shifts vary across runners. Exercise both
-      # builds in the same Chromium with the same catalog fixture.
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
         with:
@@ -224,7 +189,6 @@ jobs:
           pnpm run benchmark
           WITH_WORKER=1 pnpm run benchmark -g 'production catalog'
 
-  # Each image is built but not pushed, with a separate check per Dockerfile.
   docker-api:
     name: API image
     needs: changes
@@ -241,8 +205,6 @@ jobs:
         with:
           context: ./backend
           push: false
-          # A scope per image: in the shared default scope, the image whose
-          # build saved last replaced the other's cache index.
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
 
@@ -262,8 +224,6 @@ jobs:
         with:
           context: ./web
           push: false
-          # Set only because this is a smoke test of the build; the real
-          # production build leaves it unset so the bundle calls its own origin.
           build-args: |
             NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
           cache-from: type=gha,scope=web

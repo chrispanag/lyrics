@@ -7,8 +7,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// A song answers permanently at its slug and its UUID; an unknown address is
-// 404, not 400. See CLAUDE.md "Song addresses".
 func TestASongAnswersAtItsSlugAndItsID(t *testing.T) {
 	h := newHarness(t)
 	_, token := h.userAndToken("contrib@example.com", store.RoleContributor)
@@ -53,8 +51,6 @@ func TestASongAnswersAtItsSlugAndItsID(t *testing.T) {
 		}
 	})
 
-	// Every route naming a song must take both forms; no type enforces it, so
-	// this subtest stands in for one.
 	t.Run("a song moves in and out of a list at its slug", func(t *testing.T) {
 		list := h.seedList(token, map[string]any{"name": "Ρεμπέτικα"})
 		path := "/api/v1/lists/" + list.ID.String() + "/songs/" + created.Slug
@@ -79,7 +75,6 @@ func TestASongAnswersAtItsSlugAndItsID(t *testing.T) {
 		}
 	})
 
-	// Writes resolve the same way, and a retitle leaves the slug frozen.
 	t.Run("a write reaches the song by its slug too", func(t *testing.T) {
 		resp := h.do("PATCH", "/api/v1/songs/"+created.Slug, token, map[string]any{
 			"title": "Θάλασσα Πλατειά",

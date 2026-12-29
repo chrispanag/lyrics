@@ -13,7 +13,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// publicListsPage reads one page of GET /public-lists as the given caller.
 func (h *harness) publicListsPage(query, token string) httpx.ListResponse[store.PublicList] {
 	h.t.Helper()
 
@@ -32,9 +31,6 @@ func ids(lists []store.PublicList) []uuid.UUID {
 	return out
 }
 
-// The sitemap's walk. A private list must never be enumerable, for anyone:
-// its owner's token changes nothing, since the walk is the same for every
-// caller and a sitemap is built as a guest.
 func TestPublicListsNeverEnumeratePrivateOnes(t *testing.T) {
 	h := newHarness(t)
 	ownerTok := h.tokenFor("owner@example.com", store.RoleUser)
@@ -53,7 +49,6 @@ func TestPublicListsNeverEnumeratePrivateOnes(t *testing.T) {
 		}
 	}
 
-	// Unpublishing takes it out at once.
 	path := "/api/v1/lists/" + public.ID.String()
 	if resp := h.do("PATCH", path, ownerTok, map[string]any{"is_public": false}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("unpublish status = %d, want 200", resp.StatusCode)
@@ -63,8 +58,6 @@ func TestPublicListsNeverEnumeratePrivateOnes(t *testing.T) {
 	}
 }
 
-// Each entry is an address and a date: nothing whose list it is, what it is
-// called, or what is in it.
 func TestPublicListsCarryOnlyAnAddressAndADate(t *testing.T) {
 	h := newHarness(t)
 	ownerTok := h.tokenFor("owner@example.com", store.RoleUser)
@@ -81,8 +74,6 @@ func TestPublicListsCarryOnlyAnAddressAndADate(t *testing.T) {
 	}
 }
 
-// Oldest first, id as tiebreak, so the walk's pages cannot shift under it; and
-// a list created mid-walk appends after the last page rather than moving a row.
 func TestPublicListsWalkInAStableOrder(t *testing.T) {
 	h := newHarness(t)
 	tokens := []string{
@@ -110,7 +101,6 @@ func TestPublicListsWalkInAStableOrder(t *testing.T) {
 		t.Errorf("first page meta = %+v, want total 5, limit 2, offset 0", first.Meta)
 	}
 
-	// Created between pages: it must land after everything already walked.
 	late := h.seedList(tokens[0], map[string]any{"name": "Late", "is_public": true})
 
 	walked := slices.Concat(
@@ -123,15 +113,11 @@ func TestPublicListsWalkInAStableOrder(t *testing.T) {
 		t.Errorf("walk = %v, want %v then the late list %v", walked, want, late.ID)
 	}
 
-	// The API's usual clamp.
 	if page := h.publicListsPage("?limit=1000", ""); page.Meta.Limit != httpx.MaxLimit {
 		t.Errorf("limit = %d, want clamped to %d", page.Meta.Limit, httpx.MaxLimit)
 	}
 }
 
-// The date is the sitemap's lastModified, so it has to move when the songs
-// do, not only when the list is renamed: a crawler reads an unmoved date as
-// nothing to fetch again.
 func TestPublicListDateFollowsItsSongs(t *testing.T) {
 	h := newHarness(t)
 	owner, ownerTok := h.userAndToken("owner@example.com", store.RoleUser)

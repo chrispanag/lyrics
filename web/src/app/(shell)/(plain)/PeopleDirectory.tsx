@@ -28,7 +28,6 @@ export async function directoryMetadata({ title, href }: Directory) {
 
 const alphabet = new Intl.Collator("el", { sensitivity: "base" });
 
-/** Group Ά with Α and É with E, even when the accent is a separate character. */
 function initial(name: string) {
   return name.normalize("NFD").match(/\p{L}/u)?.[0].toLocaleUpperCase("el") ?? "#";
 }
@@ -36,8 +35,6 @@ function initial(name: string) {
 export async function renderDirectory({ title, role }: Directory) {
   const t = await requestMessages();
   const previewTitle = t.directories[title].title;
-  // Let a failed read reach the error boundary. A partial directory should
-  // never masquerade as a successful response.
   const people = await guestPages<Person>("/api/v1/people", { role });
   const groups = new Map<string, Person[]>();
   for (const person of people.sort((a, b) => alphabet.compare(a.name, b.name))) {

@@ -12,20 +12,14 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// PersonFilter narrows a people listing.
 type PersonFilter struct {
-	Query string
-	Role  CreditRole // restrict to people credited in this capacity
-	// Performs restricts to people who performed on a recording; performing is
-	// not a credit role.
+	Query    string
+	Role     CreditRole
 	Performs bool
 	Limit    int
 	Offset   int
 }
 
-// creditedSongIDs starts at the person's credits. UNION counts a song once
-// even when the writer also performed it on several recordings. The argument
-// is a SQL placeholder or a column reference, never a request value.
 func creditedSongIDs(person string) string {
 	return fmt.Sprintf(`
 		SELECT sc.song_id FROM song_credits sc WHERE sc.person_id = %[1]s
@@ -38,7 +32,6 @@ func creditedSongIDs(person string) string {
 var personColumns = `p.id, p.slug, p.name, p.created_at, p.updated_at,
 	(SELECT count(*) FROM (` + creditedSongIDs("p.id") + `) AS credited)`
 
-// scanPerson reads the personColumns projection in order.
 func scanPerson(row pgx.Row, p *Person) error {
 	return row.Scan(personFields(p)...)
 }
@@ -47,7 +40,6 @@ func personFields(p *Person) []any {
 	return []any{&p.ID, &p.Slug, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.SongCount}
 }
 
-// Keep long biographies out of autocomplete and people listings.
 var profileColumns = personColumns + `, p.bio, p.nicknames, p.birth_date, p.death_date, p.photo_updated_at`
 
 func scanProfile(row pgx.Row, p *Person) error {
@@ -60,11 +52,7 @@ func personWords(q string) []string {
 	})
 }
 
-// personPrefixes matches all words within one display name, slug or
-// nickname. Never build a match by combining two unrelated aliases.
 func personPrefixes(a *args, words []string) string {
-	// Reject most names with a cheap substring check before parsing words.
-	// The last sigma can take either spelling in BuildTSQuery.
 	var guard string
 	for _, word := range words {
 		word = strings.TrimRight(word, "ςσΣ")
@@ -74,8 +62,6 @@ func personPrefixes(a *args, words []string) string {
 	}
 	part := "(SELECT app_norm(" + a.next(guard) + "))"
 	terms := a.tsquery(BuildTSQuery(strings.Join(words, " ")))
-	// Match personWords' boundaries before PostgreSQL can interpret a name
-	// like will.i.am or AC/DC as a single host or file path.
 	return fmt.Sprintf(`(
 		(strpos(p.normalized_name, %[1]s) > 0 AND
 			to_tsvector('public.app_simple', regexp_replace(p.normalized_name, '[^[:alnum:]]+', ' ', 'g')) @@ %[2]s)
@@ -87,8 +73,6 @@ func personPrefixes(a *args, words []string) string {
 	)`, part, terms)
 }
 
-// ArtistMatch is a direct route to the credited catalog, independent of
-// the number of songs whose titles or lyrics happen to mention the artist.
 type ArtistMatch struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
@@ -96,8 +80,6 @@ type ArtistMatch struct {
 	SongCount int       `json:"song_count"`
 }
 
-// MatchingArtist returns a unique credited prefix match or an exact name.
-// Typo suggestions are useful in the editor but too weak for a direct link.
 func (s *Store) MatchingArtist(ctx context.Context, query string) (*ArtistMatch, error) {
 	q := norm.NFC.String(strings.TrimSpace(query))
 	words := personWords(q)
@@ -111,8 +93,6 @@ func (s *Store) MatchingArtist(ctx context.Context, query string) (*ArtistMatch,
 		ArtistMatch
 		exact bool
 	}
-	// Check the small set of matching names before reading any credits.
-	// Two credited candidates suffice to detect ambiguity.
 	rows, err := queryAll(ctx, s, "matching artist", `
 		SELECT p.id, p.name, p.slug, credits.total, p.exact
 		FROM (
@@ -134,7 +114,6 @@ func (s *Store) MatchingArtist(ctx context.Context, query string) (*ArtistMatch,
 	return &rows[0].ArtistMatch, nil
 }
 
-// ListPeople keeps similar spellings below whole-name and word prefixes.
 func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, error) {
 	f.Limit = clampLimit(f.Limit)
 
@@ -152,7 +131,6 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 		conds = append(conds, "("+match+" OR p.normalized_name % "+p+")")
 		order = "p.normalized_name = " + p + " DESC, " + match + " DESC, similarity(p.normalized_name, " + p + ") DESC, " + order
 	}
-	// Keep song_count as the overall total for existing API clients.
 	roleCount := "0"
 	if f.Role != "" {
 		role := a.next(string(f.Role))
@@ -168,8 +146,6 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 	}
 	where := strings.Join(conds, " AND ")
 
-	// Count before the page query: the limit/offset placeholders below append
-	// to a.values, which the count statement must not bind.
 	total, err := s.count(ctx, "count people", "SELECT count(*) FROM people p WHERE "+where, a.values...)
 	if err != nil {
 		return nil, 0, err
@@ -188,18 +164,11 @@ func (s *Store) ListPeople(ctx context.Context, f PersonFilter) ([]Person, int, 
 	return people, total, err
 }
 
-// personPerforms holds for a person on a recording. Performing is not a
-// credit role, so it is a table of its own.
 const personPerforms = `EXISTS (SELECT 1 FROM recording_credits rc WHERE rc.person_id = p.id)`
 
-// personOnASong holds for a person on at least one song, as a writer or a
-// performer: the same two tables personColumns counts.
 const personOnASong = `(EXISTS (SELECT 1 FROM song_credits sc WHERE sc.person_id = p.id) OR ` +
 	personPerforms + `)`
 
-// CreditedPeople returns a page of the ids of people on at least one song, for
-// the sitemap, plus how many there are. Ordered as PublicLists is, and with
-// the same limit: a person credited mid-walk slots in at their creation date.
 func (s *Store) CreditedPeople(ctx context.Context, limit, offset int) ([]CreditedPerson, int, error) {
 	total, err := s.count(ctx, "count credited people", `SELECT count(*) FROM people p WHERE `+personOnASong)
 	if err != nil || total == 0 {
@@ -216,7 +185,6 @@ func (s *Store) CreditedPeople(ctx context.Context, limit, offset int) ([]Credit
 	return people, total, err
 }
 
-// GetPerson loads one person.
 func (s *Store) GetPerson(ctx context.Context, id uuid.UUID) (*Person, error) {
 	var p Person
 	query := "SELECT " + profileColumns + " FROM people p WHERE p.id = $1"
@@ -226,7 +194,6 @@ func (s *Store) GetPerson(ctx context.Context, id uuid.UUID) (*Person, error) {
 	return &p, nil
 }
 
-// GetPersonBySlug resolves the permanent public artist address.
 func (s *Store) GetPersonBySlug(ctx context.Context, slug string) (*Person, error) {
 	var p Person
 	query := "SELECT " + profileColumns + " FROM people p WHERE p.slug = $1"
@@ -236,8 +203,6 @@ func (s *Store) GetPersonBySlug(ctx context.Context, slug string) (*Person, erro
 	return &p, nil
 }
 
-// UpsertPerson returns the person with this name, creating them if new.
-// Matching is on the normalized name, so typed names converge on one record.
 func (s *Store) UpsertPerson(ctx context.Context, name string) (*Person, error) {
 	name, err := requireName("person", name)
 	if err != nil {
@@ -245,8 +210,6 @@ func (s *Store) UpsertPerson(ctx context.Context, name string) (*Person, error) 
 	}
 
 	var p Person
-	// DO UPDATE, not DO NOTHING, which returns no row on conflict. Aliased to
-	// `p` for personColumns, so the SET clause must say `p.name`.
 	err = scanPerson(s.pool.QueryRow(ctx, `
 		INSERT INTO people AS p (name) VALUES ($1)
 		ON CONFLICT (normalized_name) DO UPDATE SET name = p.name
@@ -257,8 +220,6 @@ func (s *Store) UpsertPerson(ctx context.Context, name string) (*Person, error) 
 	return &p, nil
 }
 
-// UpdatePerson renames a person. The rename cascades into every affected song's
-// search vector via trigger.
 func (s *Store) UpdatePerson(ctx context.Context, id uuid.UUID, name string) (*Person, error) {
 	name, err := requireName("person", name)
 	if err != nil {
@@ -275,17 +236,10 @@ func (s *Store) UpdatePerson(ctx context.Context, id uuid.UUID, name string) (*P
 	return &p, nil
 }
 
-// DeletePerson removes a person. References to people are ON DELETE RESTRICT,
-// so this returns ErrInUse (via execExpectingRow) while they are credited or
-// performing.
 func (s *Store) DeletePerson(ctx context.Context, id uuid.UUID) error {
 	return s.execExpectingRow(ctx, "delete person", `DELETE FROM people WHERE id = $1`, id)
 }
 
-// inlinePeople inserts new names in normalized order so concurrent songs
-// naming the same people in different orders acquire unique keys consistently.
-// A separate SELECT sees the winner of any concurrent insert without updating
-// that person's spelling or timestamp.
 func inlinePeople(ctx context.Context, tx pgx.Tx, in SongInput) (map[string]uuid.UUID, error) {
 	names := make([]string, 0, len(in.Credits))
 	for _, c := range in.Credits {
@@ -328,8 +282,6 @@ func inlinePeople(ctx context.Context, tx pgx.Tx, in SongInput) (map[string]uuid
 	return ids, rows.Err()
 }
 
-// UpdateArtistProfile commits the text and optional photo together. A nil photo
-// keeps the existing one, an empty slice clears it.
 func (s *Store) UpdateArtistProfile(ctx context.Context, id uuid.UUID, profile ArtistProfile, photo []byte) (*Person, error) {
 	var p Person
 	row := s.pool.QueryRow(ctx, `
@@ -349,7 +301,6 @@ func (s *Store) UpdateArtistProfile(ctx context.Context, id uuid.UUID, profile A
 	return &p, nil
 }
 
-// ArtistPhoto returns the public JPEG and its version for cache validation.
 func (s *Store) ArtistPhoto(ctx context.Context, id uuid.UUID) (*Avatar, error) {
 	a := Avatar{ContentType: "image/jpeg"}
 	err := s.pool.QueryRow(ctx, `SELECT photo,photo_updated_at FROM people WHERE id=$1 AND photo IS NOT NULL`, id).Scan(&a.Image, &a.UpdatedAt)

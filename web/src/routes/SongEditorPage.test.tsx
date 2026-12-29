@@ -14,11 +14,6 @@ import { renderWithProviders } from "@/test/render";
 import { CurrentAddress, TestRoutes } from "@/test/routes";
 import { server } from "@/test/server";
 
-/**
- * Stands in for the song page the editor returns to. It names the address it
- * was reached at, query included, and carries the real `BackButton`, since
- * push versus replace is only visible by pressing Back.
- */
 function SongStub() {
   return (
     <div>
@@ -50,11 +45,6 @@ async function save() {
   await userEvent.click(await screen.findByRole("button", { name: "Save changes" }));
 }
 
-/**
- * Captures what the editor saves. Given a song, `song-1` is served as that song
- * and the save is its PATCH; with none, the save is the add form's POST. The
- * returned getter waits for the request and hands back its body.
- */
 function captureSave(song?: Song) {
   let body: SongInput | undefined;
   const capture = async ({ request }: { request: Request }) => {
@@ -120,7 +110,6 @@ describe("SongEditorPage", () => {
     expect(lyrics).toHaveValue("Original draft");
   });
 
-  // Pins the trail, not just the address: a duplicate entry keeps the address right.
   it("returns a saved edit to the page it was opened from, list and all", async () => {
     server.use(savesTheSong);
     renderEditor({ route: ["/lists/list-1", "/songs/song-1?list=list-1", "/songs/song-1/edit"] });
@@ -144,16 +133,13 @@ describe("SongEditorPage", () => {
     expect(await screen.findByRole("heading", { name: "List page" })).toBeInTheDocument();
   });
 
-  // A fresh tab has nothing behind it, so the editor replaces itself with the song.
   it("sends a deep-linked edit to the song and leaves no form behind it", async () => {
     server.use(savesTheSong);
     renderEditor({ route: "/songs/song-1/edit" });
 
     await save();
-    // The address it came in on, verbatim.
     expect(await screen.findByText("Address: /songs/song-1")).toBeInTheDocument();
 
-    // Nothing in the app is behind the song, so Back goes up, never to the form.
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Catalog" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Edit song" })).not.toBeInTheDocument();
@@ -167,8 +153,6 @@ describe("SongEditorPage", () => {
     expect(await screen.findByText("Address: /songs/song-1")).toBeInTheDocument();
   });
 
-  // The add form in a fresh tab has no song to fall back to, so cancel lands on
-  // the catalog.
   it("sends a deep-linked cancel on the add form to the catalog", async () => {
     renderEditor({ route: "/songs/new" });
 
@@ -177,7 +161,6 @@ describe("SongEditorPage", () => {
     expect(await screen.findByRole("heading", { name: "Catalog" })).toBeInTheDocument();
   });
 
-  // Adding a song lands on it, replacing the form, so Back reaches the catalog.
   it("replaces the add form with the song it created", async () => {
     server.use(http.post(`${API}/api/v1/songs`, () => HttpResponse.json(makeSong())));
     renderEditor({ route: ["/", "/songs/new"] });
@@ -185,15 +168,12 @@ describe("SongEditorPage", () => {
     await userEvent.type(await screen.findByLabelText("Title"), "Καινούριο");
     await userEvent.click(screen.getByRole("button", { name: "Add song" }));
 
-    // The slug, not the id; the fixture keeps them distinct.
     expect(await screen.findByText("Address: /songs/thalassa-platia")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Catalog" })).toBeInTheDocument();
   });
 
-  // Link shapes are `lib/youtube.test.ts`'s; these pin that the field is wired to
-  // `extractVideoId` at all.
   it("previews a recognized link on a recording", async () => {
     renderEditor({ route: "/songs/new" });
 
@@ -221,15 +201,12 @@ describe("SongEditorPage", () => {
     expect(screen.queryByRole("link", { name: /watch on youtube/i })).not.toBeInTheDocument();
   });
 
-  // Save-time rules: blank rows dropped, positions from the array, a person by id
-  // or by name but never both, and no song-level link or year.
   it("sends recordings, dropping blank rows and deriving positions", async () => {
     const sent = captureSave();
     renderEditor({ route: "/songs/new" });
 
     await userEvent.type(await screen.findByLabelText("Title"), "Καινούριο");
 
-    // One recording worth keeping, and one abandoned empty row after it.
     await userEvent.click(screen.getByRole("button", { name: /add recording/i }));
     await userEvent.type(screen.getByLabelText("Year"), "1964");
     await userEvent.click(screen.getByRole("button", { name: /add performer/i }));
@@ -254,12 +231,10 @@ describe("SongEditorPage", () => {
         performers: [{ name: "Γιώργος Νταλάρας", position: 0 }],
       },
     ]);
-    // Sent at the top level, the link and year are a 400.
     expect(body).not.toHaveProperty("youtube_url");
     expect(body).not.toHaveProperty("release_year");
   });
 
-  // At most one recording may be first, so marking a second unmarks the first.
   it("lets only one recording be marked as the first", async () => {
     const sent = captureSave();
     renderEditor({ route: "/songs/new" });
@@ -279,7 +254,6 @@ describe("SongEditorPage", () => {
     expect(body.recordings.map((recording) => recording.is_first)).toEqual([false, true]);
   });
 
-  // All-false is a real state, and a radio cannot be unpressed: hence "none".
   it("can leave every recording unmarked", async () => {
     const sent = captureSave();
     renderEditor({ route: "/songs/new" });
@@ -296,8 +270,6 @@ describe("SongEditorPage", () => {
     expect(body.recordings[0]!.is_first).toBe(false);
   });
 
-  // An unparseable stored link hydrates and resends verbatim; the preview stays
-  // dark and never gates the save.
   it("round-trips a stored link it cannot parse", async () => {
     const stored = "https://youtube.com/watch?feature=share";
     const sent = captureSave(
@@ -316,8 +288,6 @@ describe("SongEditorPage", () => {
     expect(body.recordings[0]!.youtube_url).toBe(stored);
   });
 
-  // Hydration is keyed on the song's id: a refetch's fresh object must not
-  // overwrite unsaved edits.
   it("keeps an edited recording through a refetch", async () => {
     server.use(
       http.get(`${API}/api/v1/songs/song-1`, () =>
@@ -335,8 +305,6 @@ describe("SongEditorPage", () => {
     expect(screen.getByLabelText("Label")).toHaveValue("Live στο Λυκαβηττό");
   });
 
-  // Typing after a pick names somebody else: the picked id must not ride along
-  // and outrank the text, or the save credits the person who was picked.
   it("sends a retyped name rather than the person it replaced", async () => {
     const sent = captureSave(makeSong({ recordings: [makeRecording()] }));
     renderEditor({ route: "/songs/song-1/edit" });
@@ -355,8 +323,6 @@ describe("SongEditorPage", () => {
     expect(body.recordings[0]!.performers).toEqual([{ name: "Μαρία Φαραντούρη", position: 0 }]);
   });
 
-  // Blank rows are not sent, so the server's `recordings[0]` is Recording 2 here.
-  // Both rows are asserted: the error shown on the wrong row is still on screen.
   it("puts a recording's error on the row the server counted", async () => {
     server.use(
       http.post(`${API}/api/v1/songs`, () =>
@@ -368,7 +334,6 @@ describe("SongEditorPage", () => {
     renderEditor({ route: "/songs/new" });
 
     await userEvent.type(await screen.findByLabelText("Title"), "Λάθος Σύνδεσμος");
-    // An abandoned empty row, then the one carrying the bad link.
     await userEvent.click(screen.getByRole("button", { name: /add recording/i }));
     await userEvent.click(screen.getByRole("button", { name: /add recording/i }));
     const links = screen.getAllByLabelText("YouTube link");
@@ -381,8 +346,6 @@ describe("SongEditorPage", () => {
     expect(links[0]!).not.toHaveAttribute("aria-describedby", message.id);
   });
 
-  // Every save sends the whole song, so a field that fails to hydrate is blanked
-  // by the next save of anything else.
   it("resends an untouched song exactly as it was stored", async () => {
     server.use(http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list([makeGenre()]))));
     const sent = captureSave(
@@ -394,7 +357,6 @@ describe("SongEditorPage", () => {
           { person_id: "person-3", name: "Οδυσσέας Ελύτης", role: "lyricist", position: 1 },
         ],
         genres: [makeGenre({ id: "genre-1" })],
-        // A recording with no year is the common case.
         recordings: [makeRecording({ release_year: null, label: "Live", notes: "Ηρώδειο" })],
       }),
     );
@@ -429,8 +391,6 @@ describe("SongEditorPage", () => {
     });
   });
 
-  // The catalog's card has no lyrics. The form fills once per song, so taking
-  // the card would leave the lyrics blank and a save would erase them.
   it("fills the form from the song itself, not the card the catalog holds", async () => {
     const { lyrics: _lyrics, ...card } = makeSong();
     const queryClient = testQueryClient();
@@ -458,7 +418,6 @@ describe("SongEditorPage", () => {
     expect(screen.getByLabelText("Notes")).toHaveAccessibleDescription(
       "Optional — context, sources, or variations",
     );
-    // Whitespace alone is no alternative title, and no notes.
     await userEvent.clear(screen.getByLabelText("Alternative title"));
     await userEvent.type(screen.getByLabelText("Alternative title"), "   ");
     await userEvent.clear(screen.getByLabelText("Notes"));
@@ -475,12 +434,10 @@ describe("SongEditorPage", () => {
       alt_title: null,
       notes: null,
       language: "en",
-      // Lyrics are sent verbatim: leading spaces can be hand-aligned verse.
       lyrics: "  Line one",
     });
   });
 
-  // Positions come from the array, so removing a row renumbers what follows.
   it("sends credits as edited: role changed, row removed, row added, blank dropped", async () => {
     const sent = captureSave(
       makeSong({
@@ -496,7 +453,6 @@ describe("SongEditorPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Remove credit 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Add credit" }));
     await userEvent.type(screen.getByLabelText("Name for credit 2"), "  Νίκος Γκάτσος ");
-    // An abandoned add.
     await userEvent.click(screen.getByRole("button", { name: "Add credit" }));
 
     await save();
@@ -572,7 +528,6 @@ describe("SongEditorPage", () => {
     expect(await screen.findByText("No genres exist yet.")).toBeInTheDocument();
   });
 
-  // Removing the marked recording needs no rule about who inherits the mark.
   it("drops a removed recording and a removed performer from the save", async () => {
     const sent = captureSave(
       makeSong({
@@ -593,7 +548,6 @@ describe("SongEditorPage", () => {
     renderEditor({ route: "/songs/song-1/edit" });
 
     await userEvent.click(await screen.findByRole("button", { name: "Remove recording 1" }));
-    // What was Recording 2 is Recording 1 now.
     await userEvent.click(
       screen.getByRole("button", { name: "Remove performer 1 from recording 1" }),
     );
@@ -620,8 +574,6 @@ describe("SongEditorPage", () => {
     ]);
   });
 
-  // Each message is asserted through the control it describes: a message that
-  // renders but is not wired up is invisible to a screen reader.
   it("puts the server's field errors beside the fields they name", async () => {
     server.use(
       http.get(`${API}/api/v1/songs/song-1`, () =>
@@ -667,8 +619,6 @@ describe("SongEditorPage", () => {
     ).toHaveAccessibleDescription("Notes are too long.");
   });
 
-  // The server numbers rows as sent, and blank rows are not: a row's error
-  // belongs to the row it names in the payload, not the form row at that index.
   it("puts a credit's or performer's error on the row the server meant, past blank ones", async () => {
     server.use(
       http.get(`${API}/api/v1/songs/song-1`, () =>
@@ -679,7 +629,6 @@ describe("SongEditorPage", () => {
               { person_id: "person-3", name: "Νίκος Γκάτσος", role: "lyricist", position: 1 },
             ],
             recordings: [
-              // Nothing on it: a blank row, which is not sent.
               makeRecording({
                 id: "rec-1",
                 label: null,
@@ -710,7 +659,6 @@ describe("SongEditorPage", () => {
     );
     renderEditor({ route: "/songs/song-1/edit" });
 
-    // Emptied, the first credit and the first performer are dropped at save.
     await userEvent.clear(await screen.findByDisplayValue("Μίκης Θεοδωράκης"));
     await userEvent.clear(screen.getByDisplayValue("Γιώργος Νταλάρας"));
     await save();
@@ -726,8 +674,6 @@ describe("SongEditorPage", () => {
     expect(screen.getByLabelText("Name of performer 1 on recording 2")).not.toHaveAttribute(
       "aria-describedby",
     );
-    // Refilling a dropped row must not move the error: the server named the
-    // rows of the save that failed, not of the form as it now stands.
     await userEvent.type(screen.getByLabelText("Name for credit 1"), "Μάνος Χατζιδάκις");
     expect(screen.getByLabelText("Name for credit 2")).toHaveAccessibleDescription(
       "Name is too long.",
@@ -754,8 +700,6 @@ describe("SongEditorPage", () => {
     expect(screen.getByLabelText("Name for credit 1")).not.toHaveAttribute("aria-describedby");
   });
 
-  // A failed load must not fall through to an empty form: saving it would blank
-  // the song.
   it("offers no form for a song that could not be loaded", async () => {
     server.use(
       http.get(`${API}/api/v1/songs/song-1`, () =>
@@ -768,7 +712,6 @@ describe("SongEditorPage", () => {
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   });
 
-  // Deciding on the restoring session would bounce a contributor off on reload.
   it("waits for the session before deciding who may edit", () => {
     renderEditor({ route: "/songs/new", user: null, auth: { loading: true } });
 
@@ -782,7 +725,6 @@ describe("SongEditorPage", () => {
     expect(await screen.findByRole("heading", { name: "Catalog" })).toBeInTheDocument();
   });
 
-  // Contributors edit only their own songs; the server enforces it as well.
   it("sends a contributor to the song when it is somebody else's", async () => {
     server.use(
       http.get(`${API}/api/v1/songs/song-1`, () =>
@@ -827,7 +769,6 @@ describe("SongEditorPage", () => {
     expect(await screen.findByText("Address: /songs/song-1")).toBeInTheDocument();
   });
 
-  // A tab close is the one way out the Cancel button never sees.
   it("guards a tab close only while there are unsaved changes", async () => {
     renderEditor({ route: "/songs/song-1/edit" });
     const unload = () => {

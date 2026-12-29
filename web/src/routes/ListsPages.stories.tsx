@@ -12,10 +12,6 @@ const owner = makeUser({ id: "user-1", display_name: "Christos" });
 
 const rempetika = catalogList(4, { description: "Όσα παίζουμε τα Σάββατα." });
 
-/*
- * The list pages. The detail page is mounted under `/lists/:listId`; each story
- * waits for its content in `play`, so the axe check sees the loaded page.
- */
 const meta = {
   title: "Pages/List",
   component: ListDetailPage,
@@ -28,21 +24,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The owner gets drag handles (a lazy chunk) and the list's controls. */
 export const AsOwner: Story = {
   parameters: { user: owner },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("heading", { name: "Ρεμπέτικα" })).toBeVisible();
-    // The module the page's `lazy` names, so this resolves when the page's own
-    // import does: the dev server compiles it on first request, mid-play, and
-    // on a loaded machine that outlasts findBy's one second.
     await import("@/components/SortableSongList");
     await expect(await canvas.findAllByRole("button", { name: /reorder/i })).toHaveLength(4);
     await expect(canvas.getByRole("button", { name: "More actions" })).toBeVisible();
   },
 };
 
-/** Someone else's public list: read-only, with the way to copy it. */
 export const AsReader: Story = {
   parameters: { user: makeUser({ id: "user-2" }) },
   play: async ({ canvas }) => {
@@ -51,13 +42,8 @@ export const AsReader: Story = {
   },
 };
 
-/**
- * The list beside a song read from it: the pane a wide screen keeps on the left,
- * the open song marked, and the song's own title and heading left to the song.
- */
 export const BesideASong: Story = {
   parameters: { path: "/songs/:id", route: "/songs/thalassa-platia?list=list-1" },
-  // What `ReaderSplit` tells the pane beside an open song.
   decorators: [
     (Story) => (
       <SongOpenContext value>
@@ -84,7 +70,6 @@ export const Empty: Story = {
   },
 };
 
-/** A private list answers 404 to anyone else, and the page says so. */
 export const NotAvailable: Story = {
   parameters: { route: "/lists/list-404" },
   play: async ({ canvas }) => {
@@ -92,7 +77,6 @@ export const NotAvailable: Story = {
   },
 };
 
-/** The signed-in reader's own lists. */
 export const YourLists: Story = {
   render: () => <ListsPage />,
   parameters: { user: owner, path: "/lists", route: "/lists" },

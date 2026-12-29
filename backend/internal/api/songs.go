@@ -20,8 +20,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// creditRequest identifies a credited person either by ID or by a name, which
-// creates the person inline.
 type creditRequest struct {
 	PersonID *uuid.UUID `json:"person_id"`
 	Name     string     `json:"name"`
@@ -29,16 +27,12 @@ type creditRequest struct {
 	Position int        `json:"position"`
 }
 
-// recordingPerformerRequest names a performer the same two ways a credit names
-// a person: by id, or by a name for one to be created.
 type recordingPerformerRequest struct {
 	PersonID *uuid.UUID `json:"person_id"`
 	Name     string     `json:"name"`
 	Position int        `json:"position"`
 }
 
-// recordingRequest is one recording as written. No video id: it is derived from
-// the URL, so a caller cannot state a link and an id that disagree.
 type recordingRequest struct {
 	Label       *string                     `json:"label"`
 	YouTubeURL  *string                     `json:"youtube_url"`
@@ -49,8 +43,6 @@ type recordingRequest struct {
 	Performers  []recordingPerformerRequest `json:"performers"`
 }
 
-// songRequest is the full write shape. The song's youtube_* and release_year
-// are trigger-written copies and must never appear here.
 type songRequest struct {
 	Title      string             `json:"title"`
 	AltTitle   *string            `json:"alt_title"`
@@ -62,28 +54,18 @@ type songRequest struct {
 	Recordings []recordingRequest `json:"recordings"`
 }
 
-// songPatchRequest is the PATCH shape for a song: every field is optional, and
-// an absent one means "leave it alone". Decoding songRequest instead would
-// silently blank every omitted field.
 type songPatchRequest struct {
-	ExpectedUpdatedAt *time.Time       `json:"expected_updated_at"`
-	Title             *string          `json:"title"`
-	AltTitle          optionalString   `json:"alt_title"`
-	Lyrics            *string          `json:"lyrics"`
-	Language          *string          `json:"language"`
-	Notes             optionalString   `json:"notes"`
-	Credits           *[]creditRequest `json:"credits"`
-	GenreIDs          *[]uuid.UUID     `json:"genre_ids"`
-	// nil is an absent key; an explicit `[]` removes them all.
-	Recordings *[]recordingRequest `json:"recordings"`
+	ExpectedUpdatedAt *time.Time          `json:"expected_updated_at"`
+	Title             *string             `json:"title"`
+	AltTitle          optionalString      `json:"alt_title"`
+	Lyrics            *string             `json:"lyrics"`
+	Language          *string             `json:"language"`
+	Notes             optionalString      `json:"notes"`
+	Credits           *[]creditRequest    `json:"credits"`
+	GenreIDs          *[]uuid.UUID        `json:"genre_ids"`
+	Recordings        *[]recordingRequest `json:"recordings"`
 }
 
-// merge overlays the patch onto the stored song, so create and update share
-// toInput's validation.
-//
-// `existing` must come from a single-song read (listings omit lyrics). The
-// Lyrics deref is unguarded on purpose: nil is a wiring bug, better a panic
-// than a song emptied of its lyrics.
 func (p songPatchRequest) merge(existing *store.Song) songRequest {
 	req := songRequest{
 		Title:    existing.Title,
@@ -108,7 +90,6 @@ func (p songPatchRequest) merge(existing *store.Song) songRequest {
 	if p.Notes.Set {
 		req.Notes = p.Notes.Value
 	}
-	// A nil slice pointer is an absent key; an explicit `[]` removes them all.
 	if p.Credits != nil {
 		req.Credits = *p.Credits
 	}
@@ -121,9 +102,6 @@ func (p songPatchRequest) merge(existing *store.Song) songRequest {
 	return req
 }
 
-// storedRecordingLinks indexes the song's recordings by their stored YouTube
-// link, trimmed; a create gets an empty map and so never exempts anything.
-// Keyed on the URL because recording ids do not survive replacement.
 func storedRecordingLinks(existing *store.Song) map[string]recordingLink {
 	stored := map[string]recordingLink{}
 	if existing == nil {
@@ -142,8 +120,6 @@ func storedRecordingLinks(existing *store.Song) map[string]recordingLink {
 	return stored
 }
 
-// toInput validates the whole payload before the store resolves inline names.
-// existing is only consulted for the stored-link exemption.
 func toInput(req songRequest, existing *store.Song) (store.SongInput, error) {
 	problems := validationErrors{}
 
@@ -178,7 +154,6 @@ func toInput(req songRequest, existing *store.Song) (store.SongInput, error) {
 	checkCredits(req.Credits, problems)
 	checkRecordings(req.Recordings, problems)
 
-	// Before the early return, so a bad link is reported with the rest.
 	stored := storedRecordingLinks(existing)
 	links := make([]recordingLink, len(req.Recordings))
 	for i, rec := range req.Recordings {
@@ -190,13 +165,10 @@ func toInput(req songRequest, existing *store.Song) (store.SongInput, error) {
 		match, exempt := stored[*trimmed]
 		switch {
 		case ok:
-			// Canonical URL, so tracking parameters do not accumulate.
 			canonical := "https://www.youtube.com/watch?v=" + id
 			links[i] = recordingLink{url: &canonical, videoID: &id}
 
 		case exempt:
-			// An unparseable link the importer stored, sent back unchanged: carry
-			// it through as is rather than refuse a field the caller never edited.
 			links[i] = match
 
 		default:
@@ -220,34 +192,24 @@ func toInput(req songRequest, existing *store.Song) (store.SongInput, error) {
 	}, nil
 }
 
-// creditField names a credit by its index for the field-level error map.
 func creditField(i int) string { return "credits[" + strconv.Itoa(i) + "]" }
 
-// recordingField names a recording by its index, and performerField one of its
-// performers, for the field-level error map. The editor looks messages up by
-// exactly these keys.
 func recordingField(i int) string { return "recordings[" + strconv.Itoa(i) + "]" }
 
 func performerField(i, j int) string {
 	return recordingField(i) + ".performers[" + strconv.Itoa(j) + "]"
 }
 
-// recordingLink is a recording's link as it will be stored: the canonical URL
-// and the id parsed out of it, or a stored pair carried through unchanged.
 type recordingLink struct {
 	url     *string
 	videoID *string
 }
 
-// creditRole normalizes the requested role. The second result reports whether
-// it is one the schema accepts.
 func (c creditRequest) creditRole() (store.CreditRole, bool) {
 	role := store.CreditRole(strings.ToLower(strings.TrimSpace(c.Role)))
 	return role, role.Valid()
 }
 
-// checkCredits validates the shape of the credit list without touching the
-// database, so a payload that will be rejected never reaches the person upsert.
 func checkCredits(requested []creditRequest, problems validationErrors) {
 	if len(requested) > maxCredits {
 		problems.add("credits", "Too many credits.")
@@ -265,8 +227,6 @@ func checkCredits(requested []creditRequest, problems validationErrors) {
 	}
 }
 
-// checkPersonRef validates the two ways a payload can name a person: an id, or
-// a name to create one from. Shared by credits and performers.
 func checkPersonRef(field string, personID *uuid.UUID, name string, problems validationErrors) {
 	if personID != nil {
 		return
@@ -280,8 +240,6 @@ func checkPersonRef(field string, personID *uuid.UUID, name string, problems val
 	}
 }
 
-// checkRecordings validates the shape of the recording list without touching
-// the database, like checkCredits.
 func checkRecordings(requested []recordingRequest, problems validationErrors) {
 	if len(requested) > maxRecordings {
 		problems.add("recordings", "Too many recordings.")
@@ -300,7 +258,6 @@ func checkRecordings(requested []recordingRequest, problems validationErrors) {
 		problems.add("recordings", "Too many performers.")
 		return
 	}
-	// The unique index is the backstop; this gives the form a 422 instead.
 	if firsts > 1 {
 		problems.add("recordings", "At most one recording can be marked as the first.")
 	}
@@ -324,7 +281,6 @@ func checkRecordings(requested []recordingRequest, problems validationErrors) {
 	}
 }
 
-// personRef preserves an id in preference to any accompanying display name.
 func personRef(id *uuid.UUID, name string) (uuid.UUID, string) {
 	if id != nil {
 		return *id, ""
@@ -332,7 +288,6 @@ func personRef(id *uuid.UUID, name string) (uuid.UUID, string) {
 	return uuid.Nil, strings.TrimSpace(name)
 }
 
-// Preserve nil (omitted) versus [] (clear) on both collections.
 func creditInputs(requested []creditRequest) []store.Credit {
 	if requested == nil {
 		return nil
@@ -368,8 +323,6 @@ func recordingInputs(requested []recordingRequest, links []recordingLink) []stor
 			Performers:     performers,
 		})
 	}
-	// Tied positions (including omitted positions) would otherwise leave
-	// the first video to a freshly generated UUID. Resolve ties in input order.
 	slices.SortStableFunc(recordings, func(a, b store.RecordingInput) int { return cmp.Compare(a.Position, b.Position) })
 	for i := 1; i < len(recordings); i++ {
 		if recordings[i].Position == recordings[i-1].Position {
@@ -393,11 +346,9 @@ func (s *Server) handleSongAddresses(w http.ResponseWriter, r *http.Request) err
 }
 
 func (s *Server) handleListSongs(w http.ResponseWriter, r *http.Request) error {
-	// Parsed once: Query() re-parses on every call.
 	q := r.URL.Query()
 	limit, offset := httpx.Pagination(q)
 
-	// Rejected rather than ignored: an unknown sort would otherwise list as newest.
 	sort := store.SongSort(strings.ToLower(strings.TrimSpace(q.Get("sort"))))
 	if !sort.Valid() {
 		return httpx.BadRequest("Sort must be relevance, title, newest, oldest, or popularity.")
@@ -416,8 +367,6 @@ func (s *Server) handleListSongs(w http.ResponseWriter, r *http.Request) error {
 	if filter.PersonID, err = queryUUID(q, "person"); err != nil {
 		return err
 	}
-	// `artist` is a kept alias of `performer` for shared links; both at once is
-	// a 400 rather than an unstated precedence.
 	performer, err := queryUUID(q, "performer")
 	if err != nil {
 		return err
@@ -468,7 +417,6 @@ func (s *Server) handleListSongs(w http.ResponseWriter, r *http.Request) error {
 				httpx.ListResponse[store.SongCard]
 				Artist *store.ArtistMatch `json:"artist,omitempty"`
 			}{ListResponse: httpx.NewListResponse(cards, total, limit, offset)}
-			// A full-catalog credit count would be misleading inside a filter.
 			if filter.Query != "" && offset == 0 && filter == (store.SongFilter{Query: filter.Query, Sort: sort, Limit: limit}) {
 				lookup, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 				defer cancel()
@@ -506,7 +454,6 @@ func (s *Server) handleGetSong(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// Keep recommendations optional and off listing, write and preflight reads.
 	ctx, cancel := context.WithTimeout(r.Context(), 250*time.Millisecond)
 	defer cancel()
 	related, err := s.store.RelatedSongs(ctx, song.ID)
@@ -553,16 +500,11 @@ func songWriteError(err error) error {
 
 func (s *Server) handleUpdateSong(w http.ResponseWriter, r *http.Request) error {
 	user := auth.MustFromContext(r.Context())
-	// Resolve the original song only once. If a deletion frees its slug, no
-	// retry should update a new song that has since claimed the address.
 	id, err := s.songID(r, "id")
 	if err != nil {
 		return err
 	}
 	var patch songPatchRequest
-	// A legacy client can omit the version. If a concurrent update wins,
-	// reapply only the submitted fields to its result, with a bounded retry.
-	// Editor snapshots are never silently rebased.
 	const attempts = 3
 	for attempt := range attempts {
 		existing, err := s.store.GetSong(r.Context(), id)

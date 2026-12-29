@@ -1,7 +1,6 @@
 import { createServer, request } from "node:http";
 import { spawn } from "node:child_process";
 
-// Mirror production's same-origin API routing with a deterministic guest catalog.
 const songs = Array.from({ length: 20 }, (_, i) => ({
   id: String(i + 1),
   slug: `song-${i + 1}`,

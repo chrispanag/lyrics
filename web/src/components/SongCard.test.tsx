@@ -7,10 +7,7 @@ import { recordingBackend } from "@/test/backend";
 import { makeGenre, makeRecording, makeSong } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";
 
-// jsdom computes no layout, so a row's height is pinned by what it renders.
 describe("SongCard", () => {
-  // A row's height follows its content: no empty byline or genre row holding
-  // a bare song open. The link's first child is the text column.
   it("draws only a title and a year for a song with nobody credited and no genres", () => {
     renderWithProviders(<SongCard song={makeSong({ credits: [], genres: [] })} />);
     const link = screen.getByRole("link");
@@ -28,7 +25,6 @@ describe("SongCard", () => {
     expect(year).toHaveClass("shrink-0", "text-right", "tabular-nums");
   });
 
-  // The column stays, so the titles of rows with and without a year are as wide.
   it("leaves the year's column empty for a song without one", () => {
     const withYear = renderWithProviders(<SongCard song={makeSong()} />);
     const column = withYear.container.querySelector("a")?.lastElementChild;
@@ -41,15 +37,12 @@ describe("SongCard", () => {
     expect(empty?.className).toBe(column?.className);
   });
 
-  // Performers come from a different field than the credits, so a regression
-  // would drop them silently.
   it("names the first recording's performers ahead of the credits", () => {
     renderWithProviders(<SongCard song={makeSong({ recordings: [makeRecording()] })} />);
 
     expect(screen.getByText("Γιώργος Νταλάρας · Μίκης Θεοδωράκης")).toBeInTheDocument();
   });
 
-  // The pairing a per-field dedupe would miss.
   it("names someone who both wrote and performed a song once", () => {
     renderWithProviders(
       <SongCard
@@ -73,7 +66,6 @@ describe("SongCard", () => {
     expect(screen.getByText("Μίκης Θεοδωράκης")).toBeInTheDocument();
   });
 
-  // A song's tallies and its video are on its own page; the card names it.
   it("shows no badges, for a video or for any tally", () => {
     renderWithProviders(
       <SongCard
@@ -97,7 +89,6 @@ describe("SongCard", () => {
     expect(screen.queryByText(/saved to a list/i)).not.toBeInTheDocument();
   });
 
-  // The tint is a fill, not a border: a row draws no edge at rest.
   it("marks the song the address has open, and tints its row", () => {
     renderWithProviders(<SongCard song={makeSong()} />, { route: "/songs/thalassa-platia" });
     const link = screen.getByRole("link", { name: /Θάλασσα Πλατιά/ });

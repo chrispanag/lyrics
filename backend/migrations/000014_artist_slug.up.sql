@@ -1,5 +1,3 @@
--- Keep artist addresses stable across spelling corrections. Reuse the song
--- transliteration rules, but allocate names in a separate namespace.
 ALTER TABLE people ADD COLUMN slug text UNIQUE
   CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$');
 
@@ -35,7 +33,6 @@ CREATE FUNCTION people_assign_slug() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.slug IS NULL THEN
-    -- A literal name can also collide with a generated suffix.
     PERFORM pg_advisory_xact_lock(hashtext('people.slug'));
     NEW.slug := app_artist_free_slug(NEW.name);
   END IF;

@@ -1,6 +1,5 @@
 import type { MouseEvent, PointerEvent } from "react";
 
-// Touch pointers implicitly capture the target until release or scroll cancellation.
 export function pressIcon({ pointerType, isPrimary, target, type }: PointerEvent) {
   if (pointerType !== "touch" || !isPrimary || !(target instanceof Element)) return;
   target.closest("a, button")?.toggleAttribute("data-touch-press", type === "pointerdown");
@@ -8,11 +7,6 @@ export function pressIcon({ pointerType, isPrimary, target, type }: PointerEvent
 
 const timing = { duration: 200, easing: "ease-out" };
 
-/**
- * Capture before the control opens a sheet or navigates. The browser only
- * sends a click for a completed tap, and navigation never waits for a frame.
- * Delegating here also reaches the catalog's server-rendered links.
- */
 export function animateTap({ detail, target }: MouseEvent) {
   if (
     !detail ||

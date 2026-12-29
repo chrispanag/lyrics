@@ -1,4 +1,3 @@
-// @vitest-environment node
 import type { DehydratedState } from "@tanstack/react-query";
 import { HttpResponse, http } from "msw";
 import { renderToString } from "react-dom/server";
@@ -20,17 +19,9 @@ import { hanging, shortenReadBudget } from "@/test/readBudget";
 import { server } from "@/test/server";
 import { handover, structuredData } from "@/test/serverTree";
 
-/*
- * Pins the route's wiring (the 308, the absent title, the JSON-LD, the song
- * handed to the page); the helpers have their own specs. The async component
- * is called and its tree inspected, then rendered to a string the way the
- * server sends it. Under Node: this module is server code.
- */
-
 const UUID = "3f2504e0-4f89-11d3-9a0c-0305e82c3301";
 const SLUG = "thalassa-platia";
 
-/** What `permanentRedirect` throws, so a spec can see where it was sent. */
 class Redirected extends Error {
   readonly location: string;
 
@@ -40,11 +31,9 @@ class Redirected extends Error {
   }
 }
 
-/** What `notFound` throws. */
 class NotFound extends Error {}
 
 vi.mock("next/navigation", () => ({
-  // The real ones throw too, which is what stops the render.
   permanentRedirect: (location: string) => {
     throw new Redirected(location);
   },
@@ -57,7 +46,6 @@ const { default: SongPage, generateMetadata } = await import("./page");
 const { SongDetailPage } = await import("@/routes/SongDetailPage");
 const { default: SongNotFound } = await import("./not-found");
 
-/** Answers the song at both of its addresses, and 404s anything else. */
 function servingSong(song = makeSong({ id: UUID, slug: SLUG })) {
   return songByRef(song);
 }
@@ -73,7 +61,6 @@ describe("a song's server-rendered document", () => {
   it("describes the song without ever naming a title", async () => {
     const metadata = await generateMetadata(props(SLUG));
 
-    // A metadata title would win `document.title` and never change again.
     expect(metadata).not.toHaveProperty("title");
     expect(metadata.openGraph?.title).toBe("Θάλασσα Πλατιά – Μίκης Θεοδωράκης | Στίχοι");
     expect(metadata.openGraph?.locale).toBe("el_GR");
@@ -82,7 +69,6 @@ describe("a song's server-rendered document", () => {
     );
     expect(metadata.openGraph?.description).toBe(metadata.description);
     expect(metadata.alternates?.canonical).toBe(`/songs/${SLUG}`);
-    // A route's openGraph replaces the layout's, so these must be restated.
     expect(metadata.openGraph).toMatchObject({ siteName: "Songfolio" });
     expect(metadata.openGraph?.images).toBeDefined();
   });
@@ -167,7 +153,6 @@ describe("a song's server-rendered document", () => {
   });
 
   it("points an agent at the song's JSON under its slug, whichever address was asked", async () => {
-    // Asked by id: the alternate still names the slug, like the canonical.
     const metadata = await generateMetadata(props(UUID));
 
     expect(metadata.alternates?.types).toEqual({
@@ -179,12 +164,10 @@ describe("a song's server-rendered document", () => {
     const body = structuredData(await SongPage(props(SLUG)));
 
     expect(body).toContain('"@type":"MusicComposition"');
-    // jsonLd.test.ts pins the escaping; this pins that the page uses it.
     expect(body).not.toContain("<");
   });
 
   it("sends an id-form address to the slug, keeping the list it was read from", async () => {
-    // Dropping `?list=` would strand the reader outside the list.
     await expect(SongPage(props(UUID, { list: "list-1" }))).rejects.toThrow(
       new Redirected(`/songs/${SLUG}?list=list-1`),
     );
@@ -198,20 +181,16 @@ describe("a song's server-rendered document", () => {
     const entries = boundary?.props.state?.queries ?? [];
     expect(entries).toHaveLength(1);
     const [{ queryKey, state }] = entries as [DehydratedState["queries"][number]];
-    // Keyed as `useSong` keys it: the address, not the id.
     expect(queryKey).toEqual(keys.song(SLUG));
     expect((state.data as { id: string }).id).toBe(UUID);
     expect(state.dataUpdatedAt).toBeGreaterThan(1);
   });
 
-  // What a crawler, an agent or a screen reader gets before any JavaScript:
-  // the song itself, in its own language, and a title naming it.
   it("sends the song's title, credits and lyrics in the HTML", async () => {
     const tree = await SongPage(props(SLUG));
 
     const html = renderToString(
       <TestProviders route={`/songs/${SLUG}`}>
-        {/* The shell can finish before the song's async server read. */}
         <BottomBar />
         <RouteParams params={{ id: SLUG }}>{tree}</RouteParams>
       </TestProviders>,
@@ -222,7 +201,6 @@ describe("a song's server-rendered document", () => {
     expect(html).toMatch(/<h1[^>]*>Θάλασσα Πλατιά<\/h1>/);
     expect(html).toMatch(/<header[^>]*lang="el"/);
     expect(html).toContain("Μίκης Θεοδωράκης");
-    // A block per line, inside the paragraph that carries the language.
     expect(html).toMatch(/<p[^>]*lang="el"[^>]*><span[^>]*>Στης θάλασσας τα βάθη<\/span>/);
   });
 
@@ -236,10 +214,8 @@ describe("a song's server-rendered document", () => {
       "a bare 404 from something in front of the API",
       () => new HttpResponse("Not Found", { status: 404 }),
     ],
-    // What the Go router answers when an ingress drops the /api prefix.
     ["the API's own unmatched route", () => apiError(404, "no_route", "No such endpoint.")],
   ])("does not 404 on %s", async (_, answer) => {
-    // A misrouting answers 404 for every song; that must not deindex them.
     server.use(http.get(`${API}/api/v1/songs/:ref`, answer));
 
     const tree = await SongPage(props(SLUG));
@@ -250,7 +226,6 @@ describe("a song's server-rendered document", () => {
   it("renders the page to ask again, rather than redirecting, when the song cannot be read", async () => {
     server.use(http.get(`${API}/api/v1/songs/:ref`, () => HttpResponse.error()));
 
-    // No redirect (the slug is unknown) and no 404: the client renders its own state.
     const tree = await SongPage(props(UUID, { list: "list-1" }));
 
     expect(structuredData(tree)).toBeNull();
@@ -262,7 +237,6 @@ describe("a song's server-rendered document", () => {
     shortenReadBudget();
     server.use(hanging(`${API}/api/v1/songs/:ref`));
 
-    // Past the budget the read is an outage: the page, never a 404.
     const tree = await SongPage(props(SLUG));
 
     expect(structuredData(tree)).toBeNull();
@@ -270,8 +244,6 @@ describe("a song's server-rendered document", () => {
   });
 
   it("refuses a song carrying no address rather than redirecting to one", async () => {
-    // An API older than migration 000010 omits the field; `songHref` would
-    // build a permanent redirect to `/songs/undefined`.
     server.use(servingSong(makeUnaddressedSong({ id: UUID })));
 
     const tree = await SongPage(props(UUID));
@@ -282,8 +254,6 @@ describe("a song's server-rendered document", () => {
 });
 
 describe("a song the API says does not exist", () => {
-  // The page's own words, under the search box, from which the reader can look
-  // for the song they meant: a dead song link is no dead end.
   it("is named as not available, under the search", () => {
     const html = renderToString(
       <TestProviders route="/songs/no-such-song">

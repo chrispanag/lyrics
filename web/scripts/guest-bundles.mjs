@@ -1,4 +1,3 @@
-// Run from web after a production build. No database or credentials required.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -66,7 +65,6 @@ const api = createServer((request, response) => {
 });
 
 let web, browser, baseURL;
-// Verify the negative checks still identify their modules after refactoring.
 const restricted = [".makePrivate", ".removeFromList(", ".editGenre("];
 before(
   async () => {
@@ -107,9 +105,6 @@ after(async () => {
   await browser?.close();
 });
 
-// Encoded JS budgets in KiB. Each row has an initial and a cumulative limit.
-// Track actual requests because Next's firstLoadChunkPaths includes alternate
-// chunks that the browser never downloads.
 const directory = [148, 151];
 const auth = [164, 164];
 const routes = [
@@ -159,8 +154,6 @@ for (const [path, content, [initialLimit, totalLimit], width = 393] of routes) {
     page.on("response", (r) => {
       if (r.request().resourceType() === "script" && !r.ok()) errors.push(r.url());
     });
-    // Hold load open through hydration. A plain useEffect() that races the
-    // load event must count against the initial budget on every machine.
     const gate = Promise.withResolvers();
     t.after(() => gate.resolve());
     await page.route("**/*", async (route) => {
@@ -198,7 +191,6 @@ for (const [path, content, [initialLimit, totalLimit], width = 393] of routes) {
       () => performance.getEntriesByName("songfolio-session-ready").length > 0,
     );
     await page.getByText(content).filter({ visible: true }).first().waitFor();
-    // Let hydration effects and the first viewport measurement run before load.
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
@@ -227,8 +219,6 @@ for (const [path, content, [initialLimit, totalLimit], width = 393] of routes) {
     assert.ok(initial > 0 && scripts.every((s) => s.bytes > 0));
     assert.ok(initial <= initialLimit * 1024, `Initial ${initial} bytes > ${initialLimit} KiB`);
     assert.ok(total <= totalLimit * 1024, `Total ${total} bytes > ${totalLimit} KiB`);
-    // Identify modules across builds by the properties they use. Check
-    // actual chunks before any user interaction, including background imports.
     const chunks = await Promise.all(
       scripts.map(async (s) => ({
         ...s,

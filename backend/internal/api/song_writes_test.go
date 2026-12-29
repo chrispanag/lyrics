@@ -29,8 +29,6 @@ func TestSongPatchRejectsAStaleEditor(t *testing.T) {
 	if saved.Title != "Updated" {
 		t.Fatal("stale edit overwrote the new title")
 	}
-	// Exercise the database predicate separately: both API requests could
-	// have seen the same version before reaching the UPDATE.
 	_, err := h.store.PatchSong(t.Context(), original.ID, store.SongInput{Title: "Stale", Language: "el"}, user.ID, original.UpdatedAt)
 	if !errors.Is(err, store.ErrSongChanged) {
 		t.Fatalf("stale store write: %v", err)

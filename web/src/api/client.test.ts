@@ -13,7 +13,6 @@ import { API } from "@/test/handlers";
 import { server } from "@/test/server";
 
 afterEach(() => {
-  // Module state: a registration left behind leaks into the next test.
   setTokenProvider(async () => null);
   setUnauthorizedHandler(null);
 });
@@ -49,7 +48,6 @@ describe("apiFetch", () => {
     expect(seen).toBeNull();
   });
 
-  // Short-lived tokens expire mid-session routinely; that must be invisible.
   it("refreshes once and retries after a 401", async () => {
     const tokenProvider = vi
       .fn<(force?: boolean) => Promise<string | null>>()
@@ -77,7 +75,6 @@ describe("apiFetch", () => {
 
     expect(result.id).toBe("user-1");
     expect(seen).toEqual(["Bearer stale-token", "Bearer fresh-token"]);
-    // The retry must force a refresh, or it would resend the same stale token.
     expect(tokenProvider).toHaveBeenLastCalledWith(true);
   });
 

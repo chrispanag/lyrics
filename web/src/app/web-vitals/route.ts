@@ -1,7 +1,5 @@
 import { sampleRate } from "./sample";
 
-// Only accept small same-origin reports. Discard arbitrary fields before
-// logging and keep the number of possible labels bounded.
 export async function POST(request: Request) {
   if (!sampleRate()) return new Response(null, { status: 404 });
   const size = Number(request.headers.get("content-length"));

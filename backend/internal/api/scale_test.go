@@ -22,8 +22,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
 
-// TestCatalogScale is opt-in. It uses the same disposable database as API
-// integration tests. Run each size on its own with -count=1 -v.
 func TestCatalogScale(t *testing.T) {
 	measureCatalog(t, scaleStore(t))
 }
@@ -98,7 +96,6 @@ func measureCatalog(t *testing.T, st *store.Store) {
 		reportLatencies(t, tc.name, samples)
 	}
 
-	// A fixed mixture avoids letting a fast endpoint dominate the load.
 	const workers = 16
 	mix := []int{0, 1, 2, 3, 4, 0, 1, 2, 3, 5}
 	samples := make([]time.Duration, workers*len(mix)*2)
@@ -118,8 +115,6 @@ func measureCatalog(t *testing.T, st *store.Store) {
 	reportLatencies(t, "mixed", samples)
 	t.Logf("workers=%d max_conns=%d requests_per_second=%.1f total_pool_wait_ms=%.1f", workers, after.MaxConns(), float64(len(samples))/elapsed.Seconds(), float64(after.EmptyAcquireWaitTime()-before.EmptyAcquireWaitTime())/float64(time.Millisecond))
 
-	// Time committed store writes and their readback, including denormalization,
-	// foreign keys and indexing. Excludes parsing and import conflict checks.
 	writes := make([]time.Duration, 100)
 	for n := range writes {
 		in := store.SongInput{
@@ -145,13 +140,8 @@ func reportLatencies(t *testing.T, name string, samples []time.Duration) {
 	t.Logf("%s n=%d median_us=%.2f p95_us=%.2f", name, len(samples), float64(median)/1e3, float64(samples[(len(samples)*95-1)/100])/1e3)
 }
 
-// TestGreekSearchScale measures uncached requests separately from the mixed
-// workload. The synthetic artist typo matches nearly every credit, so scope
-// it to a single genre to measure a realistic number of ranked results.
 func TestGreekSearchScale(t *testing.T) {
 	st := scaleStore(t)
-	// Give the selective group multiple verses and a repeated chorus so
-	// ranking has to choose among real passages for every matching song.
 	if _, err := st.Pool().Exec(t.Context(), `
 		UPDATE songs SET lyrics = lyrics || E'\n\n' ||
 		  repeat(E'Στους δρόμους του χειμώνα\nΔίπλα στη φωτιά\nΟ ήλιος θα φανεί\n\n' ||

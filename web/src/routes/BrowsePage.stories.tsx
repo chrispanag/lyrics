@@ -9,7 +9,6 @@ import type { Song } from "@/lib/types";
 import { catalogGenres, catalogSongs } from "@/test/catalog";
 import { API, apiError, list, makeUser } from "@/test/handlers";
 
-/** Serves `songs` for the catalog and the catalog's genres for the filter. */
 function serveCatalog(songs: Song[]) {
   return [
     http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list(songs))),
@@ -17,10 +16,6 @@ function serveCatalog(songs: Song[]) {
   ];
 }
 
-/*
- * Every story that loads waits for its content in `play`, which is also what
- * makes the axe check run against the loaded page rather than the skeleton.
- */
 const meta = {
   title: "Pages/Browse",
   component: BrowsePage,
@@ -40,9 +35,6 @@ export const Catalog: Story = {
   },
 };
 
-/**
- * The plain catalog on a phone opens on its title page: the heading above the search.
- */
 export const PhoneTitlePage: Story = {
   render: () => (
     <>
@@ -62,7 +54,6 @@ export const PhoneTitlePage: Story = {
   },
 };
 
-/** The affordance follows what the server would allow. */
 export const AsContributor: Story = {
   parameters: { user: makeUser({ role: "contributor" }) },
   play: async ({ canvas }) => {
@@ -86,10 +77,6 @@ export const SearchResults: Story = {
   },
 };
 
-/**
- * A filter chip is keyed on the URL, so a genre deleted while someone held the
- * link still shows a chip to clear, under its raw slug.
- */
 export const FilteredByDeletedGenre: Story = {
   parameters: { route: "/?genre_slug=smyrneiko" },
   beforeEach({ msw }) {
@@ -110,7 +97,6 @@ export const NoMatches: Story = {
   },
 };
 
-/** A failure is said, not shown as an empty catalog. */
 export const Failed: Story = {
   beforeEach({ msw }) {
     msw.use(

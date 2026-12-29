@@ -3,7 +3,6 @@ import { personPageHref } from "@/lib/browse";
 import { Link } from "@/lib/navigation";
 import type { SongResults } from "@/lib/types";
 
-/** Separate from the song list, whose total also includes lyric matches. */
 export function ArtistResult({ artist }: { artist: NonNullable<SongResults["artist"]> }) {
   const t = useCommon();
   return (

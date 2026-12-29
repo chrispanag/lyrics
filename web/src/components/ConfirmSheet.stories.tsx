@@ -4,14 +4,6 @@ import { expect, fn, userEvent, within } from "storybook/test";
 
 import { Button, ConfirmSheet } from "./ui";
 
-/**
- * `Sheet` is a native modal `<dialog>`, which jsdom only stubs
- * (`src/test/dialog.ts`). These run in a real browser, so the top layer, the
- * inert page and focus returning to the opener are the browser's own.
- *
- * Escape is not tested: `storybook/test`'s `userEvent` dispatches synthetic
- * events, and a browser closes a dialog only on trusted input.
- */
 const meta = {
   title: "Primitives/ConfirmSheet",
   component: ConfirmSheet,
@@ -71,7 +63,6 @@ export const Confirm: Story = {
   },
 };
 
-/** A refusal is shown inside the sheet, which stays open. */
 export const Refused: Story = {
   args: { open: true, error: "Only an admin can delete a song someone else added." },
 };

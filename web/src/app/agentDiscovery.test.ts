@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { API, makeSong } from "@/test/handlers";

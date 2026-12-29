@@ -4,10 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { SearchHeader } from "./SearchHeader";
 
-// jsdom lays nothing out, so boxes are asserted through their classes.
 describe("SearchHeader", () => {
   const field = () => screen.getByLabelText("Search songs");
-  /** The box the row gives the field, which is the component's to size. */
   const box = () => field().parentElement!;
   const row = () => box().parentElement!;
 
@@ -17,8 +15,6 @@ describe("SearchHeader", () => {
     </SearchHeader>
   );
 
-  // `min-w-0`: an input will not shrink below its intrinsic width without it,
-  // which overflows the row on narrow phones.
   it("leaves the field the whole row when nothing sits beside it", () => {
     render(header());
 

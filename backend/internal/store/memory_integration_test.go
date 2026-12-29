@@ -15,8 +15,6 @@ func TestMemorySearchPages(t *testing.T) {
 	st := testutil.NewStore(t)
 	mustSongWithLyrics(t, st, "Only a fragment", "there was a secret chord")
 	mustSongWithLyrics(t, st, "All the words", "there was a secret chord yesterday")
-	// The same two matches must participate in all orders. In particular
-	// a page beyond both still needs a count with the same relaxed predicate.
 	for _, order := range []store.SongSort{store.SortRelevance, store.SortTitle, store.SortNewest, store.SortOldest, store.SortPopularity} {
 		for offset := range 3 {
 			f := store.SongFilter{Query: "there was a secret chord yesterday", Sort: order, Offset: offset, Limit: 1}
@@ -53,7 +51,6 @@ func TestMemorySearchCreditsAndLyrics(t *testing.T) {
 		t.Helper()
 		in := store.SongInput{Title: title, Lyrics: lyrics, Language: "el"}
 		if singer {
-			// A later recording must count too.
 			in.Recordings = []store.RecordingInput{{IsFirst: true}, {Performers: []store.RecordingPerformer{{PersonID: person.ID}}}}
 		}
 		if writer {
@@ -75,7 +72,6 @@ func TestMemorySearchCreditsAndLyrics(t *testing.T) {
 			t.Errorf("%s: got %v total=%d err=%v, want %v", q, titles(got), total, err, want)
 		}
 	}
-	// A whole-query lyric hit should not hide a much stronger partial.
 	add("Όλες οι λέξεις", "νταλάρας μακριά από την κυριακή χωρίς όνειρα και μια καρδιά", false, false)
 	q := "νταλαρας κυριακη ονειρα καρδια"
 	got, total, err := st.ListSongs(ctx, store.SongFilter{Query: q})
@@ -101,7 +97,6 @@ func TestMemorySearchPartialProximity(t *testing.T) {
 		got[0].Score == nil || got[1].Score == nil || *got[0].Score <= *got[1].Score {
 		t.Fatalf("got %v total=%d err=%v, want the close lyric match to score higher", titles(got), total, err)
 	}
-	// A title clue should not favor the scattered words nearer the start.
 	f.Query = "again river winter nowhere"
 	f.Limit = 1
 	cards, count, err := st.ListSongCards(t.Context(), f)
@@ -113,7 +108,6 @@ func TestMemorySearchPartialProximity(t *testing.T) {
 func TestMemorySearchWordFrequency(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := t.Context()
-	// Repeating a word many times in one document must not make it common.
 	mustSongWithLyrics(t, st, "Zebra", "moonlight "+strings.Repeat("lavender ", 30))
 	mustSongWithLyrics(t, st, "Apple", "moonlight darling")
 	check := func(want string) {
@@ -123,7 +117,6 @@ func TestMemorySearchWordFrequency(t *testing.T) {
 			t.Fatalf("got %v total=%d err=%v, want %s to score higher", titles(got), total, err, want)
 		}
 	}
-	// The other language still contributes to catalog-wide document counts.
 	o, err := st.CreateSong(ctx, store.SongInput{Title: "Elsewhere", Language: "en", Lyrics: "darling"}, uuid.Nil)
 	if err != nil {
 		t.Fatal(err)

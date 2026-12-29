@@ -1,5 +1,3 @@
-// Production only. Serve build-time Brotli variants for immutable JS and CSS.
-// Next still handles all documents, ranges, missing files, gzip and identity.
 import { readFile, readdir, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { parseArgs } from "node:util";
@@ -16,10 +14,7 @@ const { values } = parseArgs({
 const port = Number(values.port);
 const { hostname } = values;
 
-// Only filenames emitted by this build become lookup keys. Never open a file
-// supplied by a request. The small compressed set stays in memory.
 const assets = new Map();
-// A plain next build can still run with Next's normal compression.
 const files = await readdir(".next/precompressed").catch((error) => {
   if (error.code === "ENOENT") return [];
   throw error;
@@ -34,7 +29,6 @@ for (const name of files) {
   assets.set(`/_next/static/chunks/${name}`, {
     body,
     type,
-    // HTTP dates have whole-second precision.
     modified: Math.floor(mtimeMs / 1000) * 1000,
     lastModified: new Date(mtimeMs).toUTCString(),
     etag: `W/"${name}-br"`,
@@ -63,8 +57,6 @@ const server = createServer((req, res) => {
   }
 
   const { body, type, etag, modified } = asset;
-  // If-Match uses strong comparison. Our weak ETag can only satisfy "*".
-  // Each ETag condition takes precedence over its corresponding date.
   const match = req.headers["if-match"];
   const unmodifiedSince = req.headers["if-unmodified-since"];
   if (
@@ -103,7 +95,6 @@ const server = createServer((req, res) => {
   });
   res.end(req.method === "HEAD" ? undefined : body);
 });
-// An unspecified host lets Node listen on both IPv6 and IPv4 where supported.
 server.listen(port, hostname, () => {
   const { address, family, port } = server.address();
   process.stdout.write(`Listening on ${family === "IPv6" ? `[${address}]` : address}:${port}\n`);

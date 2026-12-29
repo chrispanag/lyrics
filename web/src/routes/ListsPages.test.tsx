@@ -14,9 +14,6 @@ import { renderWithProviders } from "@/test/render";
 import { CurrentAddress, TestRoutes } from "@/test/routes";
 import { server } from "@/test/server";
 
-/**
- * Serves each list by id, so a copy navigating to its own page finds it.
- */
 function serveLists(...lists: ReturnType<typeof makeList>[]) {
   server.use(listById(...lists));
 }
@@ -27,7 +24,6 @@ function renderDetail(route: string, options: Parameters<typeof renderWithProvid
       routes={{
         "/lists/:listId": <ListDetailPage />,
         "/login": <h1>Sign in</h1>,
-        // Where a deleted list leaves its owner.
         "/lists": <h1>Your lists</h1>,
       }}
     />,
@@ -35,17 +31,11 @@ function renderDetail(route: string, options: Parameters<typeof renderWithProvid
   );
 }
 
-/**
- * A song's drag handle, once the owner's page has loaded the drag machinery.
- * That is a `lazy` chunk: importing the module it names first resolves when the
- * page's own import does, which under a loaded suite outlasts findBy's second.
- */
 async function findHandle(title: string): Promise<HTMLElement> {
   await import("@/components/SortableSongList");
   return screen.findByRole("button", { name: `Reorder ${title}` });
 }
 
-/** Chooses Delete from the list bar's "More actions" menu. */
 async function chooseDeleteList() {
   await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
   await userEvent.click(screen.getByRole("menuitem", { name: "Delete list" }));
@@ -96,8 +86,6 @@ describe("ListsPage", () => {
     expect(screen.queryByText("No lists yet")).not.toBeInTheDocument();
   });
 
-  // As on the song page: a refetch runs on every return to the tab, and one
-  // that fails must not report a request the reader never made.
   it("keeps the lists a reader already has when a refetch fails", async () => {
     server.use(
       http.get(`${API}/api/v1/lists`, () =>
@@ -111,8 +99,6 @@ describe("ListsPage", () => {
       http.get(`${API}/api/v1/lists`, () => apiError(500, "internal", "Something went wrong.")),
     );
     await act(() => queryClient.refetchQueries({ queryKey: keys.lists() }));
-    // The refetch resolves before react-query tells the page; pressing a
-    // control renders it first, or the assertion below cannot fail.
     await userEvent.click(screen.getByRole("button", { name: "New list" }));
 
     expect(screen.getByRole("link", { name: /Ρεμπέτικα/ })).toBeInTheDocument();
@@ -140,13 +126,10 @@ describe("ListsPage", () => {
     await user.click(screen.getByRole("button", { name: "Create list" }));
 
     await waitFor(() => expect(sentName).toBe("Καντάδες"));
-    // The sheet closes and the list, refetched, is on the page.
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByRole("link", { name: /Καντάδες/ })).toBeInTheDocument();
   });
 
-  // Names are unique per owner; the refusal must not close the sheet on the
-  // name the reader typed.
   it("keeps the sheet open and says why when a list cannot be created", async () => {
     const user = userEvent.setup();
     server.use(
@@ -170,7 +153,6 @@ describe("ListsPage", () => {
 });
 
 describe("ListDetailPage", () => {
-  // A stranger asking for a private list gets the same 404 as a deleted one.
   it("says a list it cannot read is not available, with a way back", async () => {
     serveLists();
 
@@ -180,8 +162,6 @@ describe("ListDetailPage", () => {
     expect(screen.getByRole("link", { name: "Back to lists" })).toHaveAttribute("href", "/lists");
   });
 
-  // A tokenless request makes a private list 404 to its owner, and apiFetch
-  // retries only 401s. See CLAUDE.md, "Frontend".
   it("does not ask for a list until the session is known", async () => {
     let requested = 0;
     server.use(
@@ -193,16 +173,12 @@ describe("ListDetailPage", () => {
 
     renderDetail("/lists/list-1", { user: null, auth: { loading: true } });
 
-    // Long enough for a query that fires on mount to have fired.
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
     expect(requested).toBe(0);
-    // A disabled query is not `isLoading`; the page must hold its own skeleton.
     expect(screen.queryByText(/not available/i)).not.toBeInTheDocument();
   });
 
-  // The server's read of a public list renders before the session is known, so
-  // `!user` there would send a signed-in reader to sign in.
   it("holds the copy button until the session is known", async () => {
     const { queryClient } = renderDetail("/lists/list-1", {
       user: null,
@@ -228,8 +204,6 @@ describe("ListDetailPage", () => {
   });
 });
 
-// Beside a song the list is where the reader reads from, not the page they are
-// on: what they do to it must not close the song.
 describe("ListDetailPage beside a song", () => {
   function renderBesideSong(route: string) {
     return renderWithProviders(
@@ -300,13 +274,11 @@ describe("ListDetailPage sharing", () => {
 
     await user.click(await screen.findByRole("button", { name: /save to my lists/i }));
 
-    // The page moves to the copy, which the reader can edit.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "More actions" })).toBeInTheDocument(),
     );
   });
 
-  // Names are unique per owner, so a second copy asks for a new name.
   it("asks for a new name when the copy collides with an existing list", async () => {
     const user = userEvent.setup();
     const source = makeList({ id: "list-1", owner_id: "someone-else", name: "Ρεμπέτικα" });
@@ -422,8 +394,6 @@ describe("ListDetailPage sharing", () => {
       await findHandle("First");
 
       const drag = async (title: string) => {
-        // Re-measured before each drag: a real browser reads live layout, while
-        // these rects are pinned to nodes that the previous drag moved.
         stubRowRects(container);
         screen.getByRole("button", { name: `Reorder ${title}` }).focus();
         await user.keyboard("{ }");
@@ -431,8 +401,8 @@ describe("ListDetailPage sharing", () => {
         await user.keyboard("{ }");
       };
 
-      await drag("First"); // → Second, First, Third
-      await drag("First"); // → Second, Third, First
+      await drag("First");
+      await drag("First");
 
       releaseFirst();
       await waitFor(() =>
@@ -441,7 +411,6 @@ describe("ListDetailPage sharing", () => {
           ["song-2", "song-3", "song-1"],
         ]),
       );
-      // The first response cannot undo the second optimistic update.
       expect(screen.getAllByRole("listitem")[2]).toHaveTextContent("First");
       releaseSecond();
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
@@ -515,7 +484,6 @@ describe("ListDetailPage sharing", () => {
     expect(screen.queryByRole("button", { name: /save to my lists/i })).not.toBeInTheDocument();
   });
 
-  // Publishing is asked for, never applied silently behind Share.
   it("asks the owner to publish a private list before handing out a link", async () => {
     const user = userEvent.setup();
     serveLists(makeList({ id: "list-1", owner_id: "user-1", is_public: false }));
@@ -540,7 +508,6 @@ describe("ListDetailPage sharing", () => {
   });
 
   it("copies the share link and says it did", async () => {
-    // `setup` installs user-event's clipboard on `navigator`.
     const user = userEvent.setup();
     serveLists(makeList({ id: "list-1", owner_id: "user-1", is_public: true }));
 
@@ -555,7 +522,6 @@ describe("ListDetailPage sharing", () => {
     );
   });
 
-  // Clipboard access can be refused; the link is still on screen to copy by hand.
   it("asks for a manual copy when the clipboard refuses the link", async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
@@ -591,7 +557,6 @@ describe("ListDetailPage sharing", () => {
     await waitFor(() => expect(sent).toBe(false));
   });
 
-  // Only a name conflict has a remedy the reader can supply.
   it("reports any other copy failure without asking for a new name", async () => {
     const user = userEvent.setup();
     serveLists(makeList({ id: "list-1", owner_id: "someone-else" }));
@@ -609,8 +574,6 @@ describe("ListDetailPage sharing", () => {
     expect(screen.queryByRole("dialog", { name: /name your copy/i })).not.toBeInTheDocument();
   });
 
-  // The conflict is about a name the reader has stopped choosing; left behind,
-  // it would sit under the button describing nothing they are doing.
   it("drops the name conflict when the rename is abandoned", async () => {
     const user = userEvent.setup();
     serveLists(makeList({ id: "list-1", owner_id: "someone-else" }));
@@ -632,7 +595,6 @@ describe("ListDetailPage sharing", () => {
 });
 
 describe("ListDetailPage default list", () => {
-  // The server refuses to delete it; the page must not offer what will fail.
   it("does not offer to delete the owner's default list", async () => {
     serveLists(makeList({ id: "list-1", owner_id: "user-1", is_default: true }));
 
@@ -670,10 +632,6 @@ describe("ListDetailPage reorder failure", () => {
   });
 });
 
-/**
- * Serves one list that a removal actually changes: the row leaves only when the
- * refetch after the DELETE omits it, so a fixed fixture would never let it go.
- */
 function serveRemovableList(list: ReturnType<typeof makeList>) {
   serveLists(list);
   const deleted: string[] = [];
@@ -710,14 +668,11 @@ describe("ListDetailPage removal", () => {
 
     await user.click(await screen.findByRole("button", { name: "Remove First from this list" }));
 
-    // Exactly one DELETE: the button disables itself while its own removal is
-    // in flight, and a second would 404 on a song the list no longer holds.
     await waitFor(() => expect(deleted).toEqual(["song-1"]));
     await waitFor(() => expect(screen.queryByText("First")).not.toBeInTheDocument());
     expect(screen.getByText("Second")).toBeInTheDocument();
   });
 
-  // A list of one renders without drag machinery and must still offer removal.
   it("offers removal on a list of one, where there is nothing to reorder", async () => {
     const user = userEvent.setup();
     serveRemovableList(
@@ -739,7 +694,6 @@ describe("ListDetailPage removal", () => {
     expect(await screen.findByText(/this list is empty/i)).toBeInTheDocument();
   });
 
-  // A failure leaves the song in place and must say so.
   it("keeps the song and reports the failure when the removal is refused", async () => {
     const user = userEvent.setup();
     serveLists(
@@ -765,10 +719,7 @@ describe("ListDetailPage removal", () => {
   });
 });
 
-// Exercises the shared `ConfirmSheet`, as does SongDetailPage's delete spec.
 describe("ListDetailPage deletion", () => {
-  // Delete is one press further away than it was, behind the menu, and still
-  // asks before it acts.
   it("asks before deleting from inside the menu, and hands focus back to it", async () => {
     serveLists(makeList({ id: "list-1", owner_id: "user-1", name: "Ρεμπέτικα" }));
 

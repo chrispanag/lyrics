@@ -10,10 +10,6 @@
     "isolatedModules": true,
     "moduleDetection": "force",
     "noEmit": true,
-    // `next build` sets jsx, allowJs and esModuleInterop itself if they
-    // disagree with it, and rewrites this file to say so — so they are not
-    // choices to make here. Neither is read by a build: Next compiles JSX with
-    // SWC and vitest with @vitejs/plugin-react.
     "jsx": "react-jsx",
     "incremental": true,
     "strict": true,
@@ -30,8 +26,6 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "types": ["node", "vitest/globals", "@testing-library/jest-dom"],
-    // Next resolves these itself, which is what replaced the alias
-    // vite.config.ts used to declare beside them.
     "paths": {
       "@/*": ["./src/*"]
     },
@@ -43,9 +37,6 @@
     "allowJs": true,
     "esModuleInterop": true
   },
-  // Both config files are named, because a pattern matching nothing is
-  // ignored in silence: `vite.config.ts` stayed in this list for a while after
-  // it was deleted, and neither replacement was typechecked at all.
   "include": [
     "src",
     "vitest.setup.ts",

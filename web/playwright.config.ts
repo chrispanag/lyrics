@@ -1,9 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 
-/**
- * The signed-in specs need real Prelude credentials and skip without them. See
- * README → Running the end-to-end tests.
- */
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -23,8 +19,6 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
 
-  // Long timeout: `next dev` compiles on the first request, from a cold .next.
-  // Point E2E_BASE_URL at a running server to skip this.
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {

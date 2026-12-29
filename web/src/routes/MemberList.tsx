@@ -21,7 +21,6 @@ import { listHref, songHref, songRefFromPath, songRefHref } from "@/lib/listCont
 import type { Song, SongList } from "@/lib/types";
 import { usePathname, useRouter } from "@/lib/navigation";
 
-// Only an owner can reorder, so the drag machinery loads on demand.
 const SortableSongList = lazy(() =>
   import("@/components/SortableSongList").then((m) => ({ default: m.SortableSongList })),
 );
@@ -42,23 +41,17 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
   const [naming, setNaming] = useState(false);
   const [copyName, setCopyName] = useState("");
   const [copyError, setCopyError] = useState("");
-  // Stable, so the memoized rows are not re-rendered by each step through the
-  // list beside a song: a mutation's `mutate` keeps its identity.
   const { mutate: onReorder } = reorderList;
   const { mutate: removeFromList } = removeSong;
 
   const songs = list.songs ?? [];
-  // `variables` outlives its request, so it is held to the flight.
   const pendingRemoval = removeSong.isPending ? removeSong.variables : undefined;
-  // The toggle offers the other state, under that state's icon.
   const [VisibilityIcon, visibilityAction] = list.is_public
     ? [Lock, t.makePrivate]
     : [Globe, t.makePublic];
-  // From the origin, so no query or hash leaks into the shared link.
   const shareUrl = `${window.location.origin}${listHref(list.id)}`;
 
   const copyLink = async () => {
-    // Clipboard access can be refused; then the page asks for a manual copy.
     try {
       await navigator.clipboard.writeText(shareUrl);
       setLinkState("copied");
@@ -72,10 +65,8 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
     try {
       const copied = await copyList.mutateAsync({ id: list.id, name });
       setNaming(false);
-      // Beside a song, the reader goes on reading it, now from their copy.
       router.push(openSong ? songHref({ slug: openSong }, copied.id) : listHref(copied.id));
     } catch (caught) {
-      // Names are unique per owner, so a 409 opens the rename step.
       if (caught instanceof ApiError && caught.status === 409) {
         setCopyName(name ?? list.name);
         setNaming(true);
@@ -94,8 +85,6 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
           loading={copyList.isPending}
         >
           <Copy aria-hidden className="size-4" />
-          {/* Shown on a phone too: a reader's one action, and a copy icon
-                alone reads as "copy link". */}
           {t.saveToLists}
         </Button>
       )}
@@ -121,14 +110,10 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
             loading={updateList.isPending}
           >
             <VisibilityIcon aria-hidden className="size-4" />
-            {/* Shown on a phone too: its icon is the state it switches to,
-                  beside a tag showing the state it is in. */}
             {visibilityAction}
           </Button>
 
           <MoreActionsMenu>
-            {/* The default list cannot be deleted (the server 403s). With
-                nothing else in the menu, it then shows no menu at all. */}
             {!list.is_default && (
               <MenuItem icon={Trash} danger onSelect={() => setConfirmDelete(true)}>
                 {t.deleteList}
@@ -199,7 +184,6 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
             </Button>
           </div>
         ) : (
-          /* Publishing is asked for, never done quietly behind Share. */
           <div className="space-y-4">
             <p className="text-sm text-fg-tertiary">{t.privateList(list.name)}</p>
             <Button
@@ -217,7 +201,6 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
       <Sheet
         open={naming}
         onClose={() => {
-          // Abandoning the rename drops the conflict message too.
           setNaming(false);
           setCopyError("");
         }}
@@ -253,7 +236,6 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
         pending={deleteList.isPending}
         onConfirm={() =>
           deleteList.mutate(list.id, {
-            // Beside a song, the song stays, read from the catalog now.
             onSuccess: () => router.replace(openSong ? songRefHref(openSong) : "/lists"),
           })
         }
@@ -264,7 +246,6 @@ export default function MemberList({ list, isOwner }: { list: SongList; isOwner:
   );
 }
 
-/** Keep removal available on a single row and while drag controls load. */
 const OwnerRows = memo(function OwnerRows({
   songs,
   listId,

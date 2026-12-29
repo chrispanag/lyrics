@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,19 +11,6 @@ import { testQueryClient } from "@/test/providers";
 import { TestProviders } from "@/test/TestProviders";
 import { TestApp } from "@/test/app";
 
-/*
- * Browser-only reads, run without a browser: jsdom hands `localStorage` to
- * anything, so a render-phase read passes there and breaks on the server that
- * now renders every route. See CLAUDE.md, The Next.js app.
- *
- * The theme and font-size cases only pin that those modules are safe to call on
- * a server; the swipe case, with its spy, is the one that constrains a render.
- * Named sites only; `hydration.test.tsx` compares a server render against the
- * browser's for the rest. The screens below only have to render here at all.
- */
-
-// The SDK's own guard, made strict: whether a real build trips it on
-// construction or only on first use varies, and a server must do neither.
 const sdk = vi.hoisted(() => ({ built: 0 }));
 vi.mock("@prelude.so/js-sdk/session", () => ({
   PrldSessionClient: class {
@@ -39,7 +25,6 @@ vi.mock("@prelude.so/js-sdk/session", () => ({
 
 describe("rendering without a browser", () => {
   it("has no window, storage or document to fall back on", () => {
-    // The premise of every case below; a jsdom leak would pass them all silently.
     expect(typeof globalThis.window).toBe("undefined");
     expect(typeof globalThis.localStorage).toBe("undefined");
     expect(typeof globalThis.document).toBe("undefined");
@@ -55,7 +40,6 @@ describe("rendering without a browser", () => {
     expect(() => storeFontSize(2)).not.toThrow();
   });
 
-  // Importing it is the whole registration, so a server imports it too.
   it("imports the session without building the SDK, and answers as a guest", async () => {
     expect(await getAccessToken()).toBeNull();
     expect(sdk.built).toBe(0);
@@ -77,11 +61,9 @@ describe("rendering without a browser", () => {
       </TestProviders>,
     );
 
-    // The rail's home link, named by its label: the site's name.
     expect(html).toContain("Songfolio</span></a>");
   });
 
-  // A server knows no session: guest chrome, whatever a browser remembers.
   it("renders the real auth provider as a guest", () => {
     const html = renderToString(
       <TestProviders route="/">

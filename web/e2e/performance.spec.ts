@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-// These checks need the production router and an API mounted at /api.
-// E2E_BASE_URL alone can also point to a warm development server.
 test.skip(
   !process.env.E2E_BASE_URL || process.env.E2E_PRODUCTION !== "1",
   "Set E2E_PRODUCTION=1 and E2E_BASE_URL for a built, seeded Songfolio stack.",
@@ -34,7 +32,6 @@ test("the public catalog is readable before hydration and only loads a song on i
   expect(timing.publicReady).toBeDefined();
   const first = page.locator(".catalog-rows > a").first();
   await expect(first).toBeVisible();
-  // Allow speculative requests to start before simulating user intent.
   await page.waitForLoadState("networkidle");
   expect([...routes]).toEqual([]);
   const href = await first.getAttribute("href");
@@ -97,8 +94,6 @@ test("a direct song mounts the catalog on first split and retains it across resi
   page.on("pageerror", (error) => errors.push(error.message));
   const reads: string[] = [];
   page.on("request", (request) => {
-    // A short catalog can prefetch page two during navigation. Only the
-    // initial page identifies a new mount of the catalog.
     const url = new URL(request.url());
     if (url.pathname === "/api/v1/songs" && Number(url.searchParams.get("offset")) === 0)
       reads.push(request.url());

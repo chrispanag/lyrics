@@ -6,8 +6,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// MarkEmailVerified records a confirmed address, returning the updated user.
-// The timestamp is written once; re-verifying does not move it.
 func (s *Store) MarkEmailVerified(ctx context.Context, userID uuid.UUID) (*User, error) {
 	var user User
 	if err := scanUser(s.pool.QueryRow(ctx, `

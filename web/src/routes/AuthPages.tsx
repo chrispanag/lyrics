@@ -20,7 +20,6 @@ import { Wordmark } from "@/components/Wordmark";
 import { cn } from "@/lib/cn";
 import { Link, Redirect, useRouter, useSearchParams } from "@/lib/navigation";
 
-/** Shell shared by every auth screen. */
 function AuthShell({
   title,
   subtitle,
@@ -35,7 +34,6 @@ function AuthShell({
   const other = t.locale === "el" ? "en" : "el";
   return (
     <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-10">
-      {/* Titled per step, so a reset's steps (state, not routes) differ in history. */}
       <PageTitle name={title} />
       <div className="mb-8 text-center">
         <Wordmark size="lg" />
@@ -59,10 +57,6 @@ function AuthShell({
   );
 }
 
-/**
- * The lines under an auth screen's form: the other ways on, each a paragraph,
- * set in `linkClasses` tones.
- */
 function AuthFooter({ children }: { children: React.ReactNode }) {
   return <div className="mt-6 space-y-2 text-center text-sm text-fg-muted">{children}</div>;
 }
@@ -78,11 +72,8 @@ export function LoginPage() {
   const [error, setError] = useFeedback("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Wherever they were headed before being asked to sign in.
   const destination = returnDestination(useSearchParams());
 
-  // Only a restored session redirects: `user` starts as a possibly expired
-  // snapshot, which would bounce someone who came to sign in.
   if (user && !loading) return <Redirect href={destination} />;
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -94,7 +85,6 @@ export function LoginPage() {
       await login(email.trim(), password);
       router.replace(destination);
     } catch (caught) {
-      // Credential errors are not distinguished, so registered emails don't leak.
       setError((t) => errorMessage(t, caught, t.invalidLogin));
     } finally {
       setSubmitting(false);
@@ -158,17 +148,10 @@ export function LoginPage() {
   );
 }
 
-/**
- * Prelude's verdict on a password, checked on blur since each check is a round
- * trip. Shared by every screen that sets a password.
- */
 function usePasswordHints() {
   const { validatePassword } = useAuth();
   const t = useMessages();
   const [hints, setHints] = useState<PasswordRule[]>([]);
-  // The last verdict and its reasons together, to skip the repeat check submit's
-  // blur causes; the password alone would skip it and show no reasons. Empty
-  // verdicts are not remembered: validatePassword reports a failed fetch as one.
   const judged = useRef<{ password: string; failures: PasswordRule[] } | null>(null);
 
   const check = async (password: string) => {
@@ -183,7 +166,6 @@ function usePasswordHints() {
     setHints(failures);
   };
 
-  // Clears hints for an abandoned password.
   const clear = () => {
     judged.current = null;
     setHints([]);
@@ -192,7 +174,6 @@ function usePasswordHints() {
   return { hints: hints.map((rule) => describeCompliancy(t, rule)), check, clear };
 }
 
-/** The rules a typed password does not yet meet, in Prelude's own words. */
 function PasswordHints({ hints }: { hints: string[] }) {
   if (hints.length === 0) return null;
 
@@ -205,10 +186,8 @@ function PasswordHints({ hints }: { hints: string[] }) {
   );
 }
 
-/** How long the resend button rests, so a stuck user cannot mail-bomb themselves. */
 const RESEND_COOLDOWN_SECONDS = 30;
 
-/** The rest between one emailed code and the next, shared by every code screen. */
 function useResendCooldown() {
   const [cooldown, setCooldown] = useState(0);
 
@@ -223,7 +202,6 @@ function useResendCooldown() {
   return { cooldown, startCooldown };
 }
 
-/** "No code yet? Send another", showing the wait while the button rests. */
 function ResendCodeLink({
   resending,
   cooldown,
@@ -264,7 +242,6 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const passwordHints = usePasswordHints();
 
-  // Waits for the session, as the sign-in screen does.
   if (user && !loading) return <Redirect href="/" />;
 
   const onSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -275,7 +252,6 @@ export function RegisterPage() {
 
     try {
       await register({ email: email.trim(), password, displayName });
-      // Straight to the code screen: the gate would send an unverified account there.
       router.replace("/verify-email");
     } catch (caught) {
       setError((t) => errorMessage(t, caught, t.registrationFailed));
@@ -343,50 +319,28 @@ export function RegisterPage() {
   );
 }
 
-/** Digits in a Prelude code, mirroring the application's `code_size`. */
 const CODE_LENGTH = 6;
 
-/**
- * Whether a thrown value is Prelude's "that code was wrong". By name, so this
- * page imports nothing from the SDK.
- */
 function isBadCode(caught: unknown): boolean {
   return caught instanceof Error && caught.name === "BadCheckCodeError";
 }
 
-/**
- * Whether a thrown value is "this build has no OTP login configuration", so an
- * operator-fixable failure does not read as an outage.
- */
 function isUnconfigured(caught: unknown): boolean {
   return caught instanceof Error && caught.name === RESET_UNCONFIGURED_ERROR;
 }
 
-/**
- * Whether Prelude rejected the password itself. `changePassword` bypasses our
- * API, so `errorMessage` cannot name the reason.
- */
 function isInvalidPassword(caught: unknown): boolean {
   return caught instanceof Error && caught.name === "InvalidPasswordError";
 }
 
-/**
- * Whether the change screen was refused because the step-up granted
- * `prld:pwd:write` with no code. Operator-fixable; must not read as an outage.
- */
 function isChangeUnavailable(caught: unknown): boolean {
   return caught instanceof Error && caught.name === PASSWORD_CHANGE_UNAVAILABLE_ERROR;
 }
 
-/**
- * Whether the `prld:pwd:write` grant expired. Named, or it reads as "try another
- * password", which no password satisfies.
- */
 function isExpiredGrant(caught: unknown): boolean {
   return caught instanceof Error && caught.name === "ForbiddenError";
 }
 
-/** The emailed-code field, shared by every screen that asks for one. */
 function CodeField({
   label,
   value,
@@ -402,21 +356,18 @@ function CodeField({
     <Field label={label} htmlFor="code" error={error}>
       <Input
         id="code"
-        // Numeric keypad, and one-time-code autofill from the mail notification.
         inputMode="numeric"
         autoComplete="one-time-code"
         autoFocus
         required
         className="text-center text-lg tracking-[0.4em]"
         value={value}
-        // Non-digits are stripped, so a pasted "Code: 123456" works.
         onChange={(event) => onChange(event.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))}
       />
     </Field>
   );
 }
 
-/** The new-password field, shared by the reset and change screens. */
 function NewPasswordField({
   value,
   hints,
@@ -450,26 +401,16 @@ function NewPasswordField({
   );
 }
 
-/**
- * What to say when the code permitting a password write is refused. Naming a
- * wrong digit leaks nothing here; the reset's first code step must not use this.
- */
 function writeCodeMessage(t: Messages, caught: unknown): string {
   return isBadCode(caught) ? t.wrongCode : t.requestAnother;
 }
 
-/**
- * What to say when Prelude refused a new password. */
 function passwordSaveFailure(t: Messages, caught: unknown, expired: string): string {
   if (isExpiredGrant(caught)) return expired;
   if (isInvalidPassword(caught)) return t.passwordRejected;
   return errorMessage(t, caught, t.passwordUnsaved);
 }
 
-/**
- * Offers, after a password change, to end the other sessions. Its failures are
- * its own, so they cannot read as the password not saving.
- */
 function SignOutOthersPanel() {
   const t = useMessages();
 
@@ -512,16 +453,8 @@ function SignOutOthersPanel() {
   );
 }
 
-/**
- * Which of the reset's steps is on screen. `confirm` is the step-up's second
- * code; whether it is visited is Prelude's answer, so both routes must work.
- */
 type ResetStep = "email" | "code" | "confirm" | "password" | "done";
 
-/**
- * Resets a forgotten password. The emailed code is a login, so the visitor is
- * signed in from the code step on. See CLAUDE.md, "Password reset".
- */
 export function ForgotPasswordPage() {
   const t = useMessages();
 
@@ -537,7 +470,6 @@ export function ForgotPasswordPage() {
   const [step, setStep] = useState<ResetStep>("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  // Separate from the first code, which would otherwise carry over spent.
   const [confirmCode, setConfirmCode] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useFeedback("");
@@ -547,20 +479,16 @@ export function ForgotPasswordPage() {
   const passwordHints = usePasswordHints();
   const { cooldown, startCooldown } = useResendCooldown();
 
-  // Clears the previous attempt's messages.
   const resetFeedback = () => {
     setError(null);
     setNotice(null);
   };
 
-  // Back to the first step, keeping only the address. The code and the grant
-  // both expire, and the steps are state, so Back is no exit.
   const startOver = () => {
     resetFeedback();
     setCode("");
     setConfirmCode("");
     setPassword("");
-    // Drop hints for the abandoned password.
     passwordHints.clear();
     setStep("email");
   };
@@ -572,8 +500,6 @@ export function ForgotPasswordPage() {
 
     try {
       await startPasswordReset(email.trim());
-      // On to the code form whatever the address: branching here would reveal
-      // which addresses have accounts.
       setStep("code");
     } catch (caught) {
       setError((t) =>
@@ -591,15 +517,11 @@ export function ForgotPasswordPage() {
 
     try {
       const { secondCodeSent } = await confirmPasswordResetCode(code);
-      // Prelude decides: a second code, or a grant with none.
       if (secondCodeSent) {
-        // A code just went out, so the shared cooldown restarts for it.
         startCooldown();
       }
       setStep(secondCodeSent ? "confirm" : "password");
     } catch (caught) {
-      // One message for every failure, or this step reveals which addresses are
-      // registered. The cause goes to the console.
       console.error("Password reset code could not be checked:", caught);
       setError((t) => t.expiredCode);
     } finally {
@@ -607,8 +529,6 @@ export function ForgotPasswordPage() {
     }
   };
 
-  // Every observable is identical whether the retry succeeds or fails, or it
-  // reveals which addresses are registered. The cause goes to the console.
   const onResend = async () => {
     resetFeedback();
     setResending(true);
@@ -634,7 +554,6 @@ export function ForgotPasswordPage() {
       await confirmPasswordWriteCode(confirmCode);
       setStep("password");
     } catch (caught) {
-      // Only a real account reaches this step, so a wrong code can be named.
       console.error("The password confirmation code could not be checked:", caught);
       setError((t) => writeCodeMessage(t, caught));
     } finally {
@@ -667,8 +586,6 @@ export function ForgotPasswordPage() {
       await changePassword(password);
       setStep("done");
     } catch (caught) {
-      // Prelude's errors bypass errorMessage, and the visitor is signed in, so
-      // causes can be named.
       console.error("The new password could not be saved:", caught);
       setError((t) => passwordSaveFailure(t, caught, t.resetExpired));
       if (isInvalidPassword(caught)) await passwordHints.check(password);
@@ -676,9 +593,6 @@ export function ForgotPasswordPage() {
       setSubmitting(false);
     }
   };
-
-  // No redirect for a signed-in visitor: the accepted code is a login, so a
-  // redirect would eject them one step short of the new password.
 
   if (step === "email") {
     return (
@@ -756,7 +670,6 @@ export function ForgotPasswordPage() {
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {notice && <Notice>{notice}</Notice>}
 
-          {/* Explains the second code, which otherwise reads as the first failing. */}
           <p className="text-sm text-fg-muted">{t.confirmBeforePassword}</p>
 
           <CodeField label={t.confirmationCode} value={confirmCode} onChange={setConfirmCode} />
@@ -830,10 +743,6 @@ export function ForgotPasswordPage() {
   );
 }
 
-/**
- * Confirms a new account's email address; every unverified visitor is held
- * here. Sign-out is the exit for a mistyped address.
- */
 export function VerifyEmailPage() {
   const t = useMessages();
 
@@ -851,22 +760,15 @@ export function VerifyEmailPage() {
   const started = useRef(false);
   const { cooldown, startCooldown } = useResendCooldown();
 
-  // Sent on open: the challenge belongs to the browser's Prelude session. The
-  // ref stops StrictMode's double run from retiring the first code.
   useEffect(() => {
-    // Hooks run before the redirects below, so a verified or signed-out visitor
-    // must not open a challenge here; nor may anyone before the restore settles.
     if (loading || !user || user.email_verified_at) return;
     if (started.current) return;
     started.current = true;
 
-    // No cancellation flag: under StrictMode the cleanup would discard the run
-    // that opened the challenge, leaving "Sending code…" forever.
     void (async () => {
       try {
         await startEmailVerification();
       } catch (caught) {
-        // Lets a resend open a challenge again.
         started.current = false;
         setError((t) => errorMessage(t, caught, t.codeUnsendable));
       } finally {
@@ -875,8 +777,6 @@ export function VerifyEmailPage() {
     })();
   }, [loading, startEmailVerification, user, setError]);
 
-  // Reached by redirect, so a reload lands here mid-restore; wait, or it bounces
-  // to sign-in.
   if (loading) return <Waiting title={t.checkEmail} />;
   if (!user) return <Redirect href="/login" />;
   if (user.email_verified_at) return <Redirect href="/" />;
@@ -892,7 +792,6 @@ export function VerifyEmailPage() {
       await verifyEmail(code);
       router.replace("/");
     } catch (caught) {
-      // A wrong code is a Prelude SDK error, named so a typo reads as one.
       setError((t) => (isBadCode(caught) ? t.wrongCode : errorMessage(t, caught, t.checkFailed)));
       setFieldErrors((t) => errorDetails(t, caught));
     } finally {
@@ -943,7 +842,6 @@ export function VerifyEmailPage() {
       </form>
 
       <AuthFooter>
-        {/* Held while the opening code is in flight, or a second step-up retires it. */}
         <ResendCodeLink resending={resending || sending} cooldown={cooldown} onResend={onResend} />
         <p>
           {t.wrongAddress}{" "}
@@ -956,14 +854,8 @@ export function VerifyEmailPage() {
   );
 }
 
-/** Which of the change-password steps is on screen, `unavailable` included. */
 type ChangeStep = "code" | "password" | "done" | "unavailable";
 
-/**
- * Changes a signed-in user's password. The emailed code is the only proof, so
- * there is no "current password" field and a no-code grant is refused. See
- * CLAUDE.md, "Changing a password while signed in".
- */
 export function ChangePasswordPage() {
   const t = useMessages();
 
@@ -992,22 +884,17 @@ export function ChangePasswordPage() {
     setNotice(null);
   };
 
-  // Sent on open, as on the verification screen; the ref survives StrictMode.
   useEffect(() => {
-    // Hooks run before the redirect below; a signed-out visitor opens nothing.
     if (!user) return;
     if (started.current) return;
     started.current = true;
 
-    // No cancellation flag, as on the verification screen.
     void (async () => {
       try {
         await startPasswordChange();
       } catch (caught) {
-        // Lets a resend open a challenge again.
         started.current = false;
         if (isChangeUnavailable(caught)) {
-          // Not retryable by the visitor; say so rather than wait for no code.
           console.error("The password change step-up asked for nothing:", caught);
           setStep("unavailable");
           return;
@@ -1019,7 +906,6 @@ export function ChangePasswordPage() {
     })();
   }, [startPasswordChange, user, setError]);
 
-  // Covers the session ending while the screen is open.
   if (!user) return <Redirect href="/login" />;
 
   const onSubmitCode = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -1031,7 +917,6 @@ export function ChangePasswordPage() {
       await confirmPasswordWriteCode(code);
       setStep("password");
     } catch (caught) {
-      // Signed in to their own account, so a wrong code can be named.
       console.error("The password change code could not be checked:", caught);
       setError((t) => writeCodeMessage(t, caught));
     } finally {
@@ -1049,8 +934,6 @@ export function ChangePasswordPage() {
       setCode("");
       setNotice((t) => t.codeResent);
     } catch (caught) {
-      // A fresh challenge rereads the configuration, so the no-code refusal can
-      // surface here too.
       if (isChangeUnavailable(caught)) {
         console.error("The password change step-up asked for nothing:", caught);
         setStep("unavailable");
@@ -1062,11 +945,8 @@ export function ChangePasswordPage() {
     }
   };
 
-  // The grant can expire under the password form, so this asks for a new code;
-  // the spent challenge cannot be reused.
   const startAgain = async () => {
     setPassword("");
-    // Drop hints for the abandoned password.
     passwordHints.clear();
     setStep("code");
     await onResend();
@@ -1081,7 +961,6 @@ export function ChangePasswordPage() {
       await changePassword(password);
       setStep("done");
     } catch (caught) {
-      // As on the reset; only the expired sentence differs.
       console.error("The new password could not be saved:", caught);
       setError((t) => passwordSaveFailure(t, caught, t.confirmationExpired));
       if (isInvalidPassword(caught)) await passwordHints.check(password);
@@ -1095,7 +974,6 @@ export function ChangePasswordPage() {
       <AuthShell title={t.unavailable} subtitle={t.cannotChangePassword}>
         <div className="space-y-4">
           <ErrorMessage>{t.emailConfirmationUnavailable}</ErrorMessage>
-          {/* The reset proves the same mailbox by the same kind of code. */}
           <p className="text-sm text-fg-muted">{t.resetAlternative}</p>
           <ButtonLink href="/forgot-password" variant="primary" size="lg" className="w-full">
             {t.resetInstead}
@@ -1129,7 +1007,6 @@ export function ChangePasswordPage() {
         </form>
 
         <AuthFooter>
-          {/* Held while the first code is in flight, as on the verification screen. */}
           <ResendCodeLink
             resending={resending || sending}
             cooldown={cooldown}
@@ -1165,7 +1042,6 @@ export function ChangePasswordPage() {
 
         <AuthFooter>
           <p>
-            {/* Disabled while working: no cooldown has started to stop a second code. */}
             <button
               type="button"
               onClick={startAgain}

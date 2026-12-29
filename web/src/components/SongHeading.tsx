@@ -4,8 +4,6 @@ import type { CatalogSong } from "@/lib/types";
 
 const highlight = "rounded-inline bg-highlight text-fg";
 
-/** A matched performer may only appear on a later recording. Lead with
- * matching names while preserving the other credits on the card. */
 export function SongHeading({ song, compact = false }: { song: CatalogSong; compact?: boolean }) {
   const t = useCommon();
   const match = "byline" in song ? song : undefined;

@@ -14,16 +14,6 @@ import {
 } from "@/lib/fontSize";
 import { useStoredState } from "@/lib/useStoredState";
 
-/**
- * The lyrics' text size, one step at a time. The lyrics are sized by CSS from
- * the attribute the boot script set before first paint (lib/fontSize); the
- * state here only decides where the buttons stop.
- *
- * A fieldset is the native group; preflight zeroes its border, margin and
- * padding. Named by `aria-label`, not a <legend>: the controls are icons, and
- * a visible "Text size" would crowd the song's tools bar it sits in.
- * `className` may only add non-colliding utilities, such as a margin.
- */
 export function TextSizeControl({ className }: { className?: string }) {
   const t = useMessages();
 

@@ -24,7 +24,6 @@ describe("SortableSongList", () => {
     }
   });
 
-  // The keyboard is also the only way to drive dnd-kit in jsdom.
   it("reorders from the keyboard and reports the new order", async () => {
     const user = userEvent.setup();
     const onReorder = vi.fn();
@@ -37,9 +36,9 @@ describe("SortableSongList", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "Reorder First" })).toHaveFocus();
 
-    await user.keyboard("{ }"); // lift
-    await user.keyboard("{ArrowDown}"); // over the next song
-    await user.keyboard("{ }"); // drop
+    await user.keyboard("{ }");
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{ }");
 
     await waitFor(() => expect(onReorder).toHaveBeenCalledWith(["song-2", "song-1", "song-3"]));
   });

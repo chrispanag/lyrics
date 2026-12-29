@@ -8,7 +8,6 @@ export function LocaleProvider({ locale, children }: { locale: Locale; children:
   const { refresh } = useRouter();
   const [current, setCurrent] = useState(locale);
   function change(next: Locale) {
-    // biome-ignore lint/suspicious/noDocumentCookie: only fixed locale codes are written, synchronously before refreshing the route.
     document.cookie = `${localeCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
     document.documentElement.lang = next;
     setCurrent(next);

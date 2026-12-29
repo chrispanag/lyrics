@@ -9,14 +9,11 @@ import (
 	"time"
 )
 
-// rateLimiter is a fixed-window per-key counter. It is per-process, so the
-// effective limit multiplies with replicas.
 type rateLimiter struct {
-	mu      sync.Mutex
-	limit   int
-	window  time.Duration
-	buckets map[string]*bucket
-	// lastSweep drives eviction, bounding map growth.
+	mu        sync.Mutex
+	limit     int
+	window    time.Duration
+	buckets   map[string]*bucket
 	lastSweep time.Time
 }
 
@@ -25,10 +22,7 @@ type bucket struct {
 	windowStart time.Time
 }
 
-// The window stays a parameter so a limiter can use something other than a
-// minute. Every caller currently passes a minute, which unparam reads as the
-// parameter being unused.
-func newRateLimiter(limit int, window time.Duration) *rateLimiter { //nolint:unparam // see above
+func newRateLimiter(limit int, window time.Duration) *rateLimiter {
 	return &rateLimiter{
 		limit:     limit,
 		window:    window,
@@ -37,7 +31,6 @@ func newRateLimiter(limit int, window time.Duration) *rateLimiter { //nolint:unp
 	}
 }
 
-// allow records an attempt and reports whether it is within the limit.
 func (rl *rateLimiter) allow(key string) bool {
 	now := time.Now()
 
@@ -63,12 +56,8 @@ func (rl *rateLimiter) allow(key string) bool {
 	return b.count <= rl.limit
 }
 
-// clientIP identifies the caller for rate limiting. `header` is the one header
-// trusted to carry the address (see config.ClientIPHeader), or "" for the peer.
-// Anything unparseable falls back to the peer, never to a client-chosen key.
 func clientIP(r *http.Request, header string) string {
 	if header != "" {
-		// Parsed, so a comma-joined list is refused rather than becoming a key.
 		if ip, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get(header))); err == nil {
 			return ip.String()
 		}

@@ -20,76 +20,42 @@ import { Ellipsis } from "lucide-react";
 import { Button } from "./ui";
 import { cn } from "@/lib/cn";
 
-/*
- * The "⋯" menu that holds a screen's rarer actions, Delete above all, so they
- * stay one deliberate step away from the reader's hand. A menu button in the
- * WAI-ARIA sense: one tab stop, opened by click, Enter, Space or ArrowDown, its
- * items walked with the arrow keys, Home and End.
- *
- * The panel is a `popover="manual"`, for the top layer: the reader panes clip
- * their overflow, and a panel in the flow would be cut off at the pane's edge.
- * Manual rather than `auto`, so that dismissal is this file's own, the same in
- * every engine and in the jsdom suite: an outside press, Escape, and focus
- * leaving (Tab) close it. It is placed by CSS anchor positioning (`.action-menu`
- * in index.css), or by `placeUnanchored` where that is missing.
- *
- * The panel is mounted only while open, so a closed menu has no items to find,
- * in the accessibility tree or in a spec.
- */
-
 interface MenuContext {
-  /** Closes the menu and hands focus back to the trigger, without a ring after a pointer. */
   close: (fromPointer: boolean) => void;
 }
 
 const Menu = createContext<MenuContext | null>(null);
 
-/** The items the arrow keys can reach: every one but those disabled. */
 function itemsOf(menu: HTMLElement | null): HTMLElement[] {
   return [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])];
 }
 
-/** Whether this engine places the panel by its anchor; see `.action-menu`. */
 function anchorsSupported(): boolean {
   return typeof CSS !== "undefined" && CSS.supports?.("position-area: block-end") === true;
 }
 
-/**
- * Below the trigger, its right edge on the trigger's, for an engine without
- * anchor positioning. Measured once on opening; the trigger sits at the end of
- * a bar, so the panel grows into the bar's width and never past the pane.
- */
 function placeUnanchored(menu: HTMLElement, trigger: HTMLElement) {
   const rect = trigger.getBoundingClientRect();
   menu.style.top = `${rect.bottom}px`;
   menu.style.right = `${document.documentElement.clientWidth - rect.right}px`;
 }
 
-/**
- * Renders nothing when it holds no items, so each item is gated by its own
- * condition and no caller restates them all to decide whether to show the menu.
- */
 export function MoreActionsMenu({
   disabled,
   children,
 }: {
-  /** The trigger's, for while nothing in the menu could act yet. */
   disabled?: boolean;
-  /** `MenuItem`s, each present only for a reader who may use it. */
   children: ReactNode;
 }) {
   const t = useMessages();
 
   const [open, setOpen] = useState(false);
-  // Which item a keyboard open lands on. A pointer open lands nowhere: focus
-  // stays on the trigger, and ArrowDown then enters, as in a native menu.
   const enterAt = useRef<"first" | "last" | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
   const triggerId = `${id}-trigger`;
   const menuId = `${id}-menu`;
-  // A dashed ident from the id, which may hold characters an ident cannot.
   const anchor = `--menu-${id.replace(/[^\w-]/g, "")}`;
 
   const show = (at: "first" | "last" | null) => {
@@ -98,7 +64,6 @@ export function MoreActionsMenu({
   };
 
   const close = (fromPointer: boolean) => {
-    // Focus first: hiding the panel with focus inside would drop it on <body>.
     trigger.current?.focus({ focusVisible: !fromPointer });
     setOpen(false);
   };
@@ -106,9 +71,6 @@ export function MoreActionsMenu({
   useLayoutEffect(() => {
     const panel = menu.current;
     if (!open || !panel || !trigger.current) return;
-    // Optional: the default browserslist reaches engines without the Popover
-    // API (Safari 16.4, Firefox 111). There the panel opens in the flow,
-    // possibly clipped by the pane, rather than the press throwing.
     panel.showPopover?.();
     if (!anchorsSupported()) placeUnanchored(panel, trigger.current);
     const list = itemsOf(panel);
@@ -123,32 +85,22 @@ export function MoreActionsMenu({
       target instanceof Node &&
       !menu.current?.contains(target) &&
       !trigger.current?.contains(target);
-    // On the press, not the click, as a native menu does; the trigger is left
-    // to its own click, which toggles. Focus is not moved: it goes where the
-    // press sends it.
     const onPointerDown = (event: PointerEvent) => {
       if (outside(event.target)) setOpen(false);
     };
-    // Tab, or anything else that takes focus out of the menu.
     const onFocusIn = (event: FocusEvent) => {
       if (outside(event.target)) setOpen(false);
     };
-    // On the document, so Escape also closes a menu opened by pointer, where
-    // focus is still on the trigger.
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      // Left and Right page through a list on the window, which would change
-      // the song under an open menu. Held here, before the window hears them.
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.stopPropagation();
         return;
       }
       if (event.key !== "Escape") return;
       event.preventDefault();
-      // `close`, spelled out: from the keyboard, so the ring shows.
       trigger.current?.focus();
       setOpen(false);
     };
-    // Placed once by `placeUnanchored`, so a scroll would leave it behind.
     const anchored = anchorsSupported();
     const onScroll = (event: Event) => {
       if (!(event.target instanceof Node && menu.current?.contains(event.target))) setOpen(false);
@@ -170,7 +122,6 @@ export function MoreActionsMenu({
       setOpen(false);
       return;
     }
-    // A click with no pointer behind it is Enter or Space, which enter the menu.
     show(event.detail === 0 ? "first" : null);
   };
 
@@ -205,9 +156,6 @@ export function MoreActionsMenu({
   };
 
   const hasItems = Children.toArray(children).length > 0;
-  // Shut, not merely hidden, once it can no longer act: an `open` left behind
-  // would keep the document listeners (Escape among them) and, on coming back,
-  // mount a panel the layout effect never shows.
   if (open && (disabled || !hasItems)) setOpen(false);
 
   if (!hasItems) return null;
@@ -226,7 +174,6 @@ export function MoreActionsMenu({
         aria-controls={open ? menuId : undefined}
         onClick={onTriggerClick}
         onKeyDown={onTriggerKeyDown}
-        // Lit while open, so it is clear which control the menu belongs to.
         className={cn(open && "bg-muted text-fg")}
         style={{ anchorName: anchor }}
       >
@@ -253,11 +200,6 @@ export function MoreActionsMenu({
   );
 }
 
-/**
- * One action in a `MoreActionsMenu`. Choosing it closes the menu, with focus
- * back on the trigger, before `onSelect` runs: a sheet it opens then records
- * the trigger as its opener and hands focus back there.
- */
 export function MenuItem({
   icon: Icon,
   danger,
@@ -266,7 +208,6 @@ export function MenuItem({
   children,
 }: {
   icon: ComponentType<{ "aria-hidden"?: boolean; className?: string }>;
-  /** Destructive: drawn in the danger color. */
   danger?: boolean;
   disabled?: boolean;
   onSelect: () => void;
@@ -278,7 +219,6 @@ export function MenuItem({
     <button
       type="button"
       role="menuitem"
-      // Reached by the arrow keys, not by Tab: the menu is one tab stop.
       tabIndex={-1}
       disabled={disabled}
       onClick={(event) => {

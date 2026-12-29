@@ -28,18 +28,6 @@ import { verticalWithinList } from "@/lib/dragBounds";
 import { listOrder, type ListOrder } from "@/api/listMutations";
 import type { Song } from "@/lib/types";
 
-/**
- * A list's songs, reorderable and removable by its owner.
- *
- * Loaded on demand (see ListDetailPage) so readers never download dnd-kit.
- *
- * `onRemove` is required: only owners see this list, and a forgotten one would
- * silently render rows that cannot be removed.
- *
- * Memoized: beside a song the list re-renders on every step through it, and
- * only the cards themselves follow the open song. The callbacks must be stable
- * for this to hold.
- */
 export const SortableSongList = memo(function SortableSongList({
   songs,
   listId,
@@ -48,32 +36,26 @@ export const SortableSongList = memo(function SortableSongList({
   pendingRemoval,
 }: {
   songs: Song[];
-  /** The list being shown, which its rows carry into the songs they open. */
   listId: string;
   onReorder: (order: ListOrder) => void;
   onRemove: (songId: string) => void;
-  /** The song whose removal is in flight, if any. */
   pendingRemoval?: string | undefined;
 }) {
   const t = useMessages();
   const position = (id: string | number) =>
     t.position(songs.findIndex((song) => song.id === id) + 1, songs.length);
   const sensors = useSensors(
-    // So a press and release on the handle stays a click.
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    // Touch needs a hold, or a drag would swallow the flick that scrolls.
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    // Dropped outside the list, or back where it started: no order to save.
     if (!over || active.id === over.id) return;
 
     const ids = songs.map((song) => song.id);
     const from = ids.indexOf(String(active.id));
     const to = ids.indexOf(String(over.id));
-    // A refetch mid-drag can remove a row; arrayMove would read -1 as "last".
     if (from < 0 || to < 0) return;
 
     onReorder(listOrder(arrayMove(ids, from, to), String(active.id)));
@@ -147,8 +129,6 @@ function SortableRow({
         onRemove={onRemove}
         pendingRemoval={pendingRemoval}
         handle={
-          /* The only drag activator, so the row still scrolls on a phone;
-             without `touch-none`, touch dragging silently does nothing. */
           <button
             type="button"
             ref={setActivatorNodeRef}

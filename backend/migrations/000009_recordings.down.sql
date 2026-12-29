@@ -1,17 +1,7 @@
--- Reverse the recordings split, best effort.
---
--- Lossy: later recordings, labels and per-recording notes are dropped. The
--- first recording's performers come back as `artist` credits.
---
--- Order matters: widen the CHECK before writing 'artist' rows, and restore the
--- old functions before dropping the tables.
-
 ALTER TABLE song_credits DROP CONSTRAINT song_credits_role_check;
 ALTER TABLE song_credits ADD CONSTRAINT song_credits_role_check
   CHECK (role IN ('artist', 'composer', 'lyricist', 'performer'));
 
--- Same "first" ORDER BY as the up migration. songs.youtube_url,
--- youtube_video_id and release_year already hold this recording's values.
 WITH firsts AS (
   SELECT DISTINCT ON (r.song_id) r.id, r.song_id
   FROM recordings r
@@ -23,8 +13,6 @@ FROM firsts f
 JOIN recording_credits rc ON rc.recording_id = f.id
 ON CONFLICT (song_id, person_id, role) DO NOTHING;
 
--- Restore the 000005 body verbatim: song credits only, deduplicated, and no
--- first-recording copies to maintain.
 CREATE OR REPLACE FUNCTION refresh_songs_denorm(p_song_ids uuid[]) RETURNS void
 LANGUAGE sql AS $$
   UPDATE songs s SET
@@ -46,7 +34,6 @@ LANGUAGE sql AS $$
   WHERE s.id = ANY (p_song_ids);
 $$;
 
--- And the 000003 body, which knows only song_credits.
 CREATE OR REPLACE FUNCTION songs_denorm_from_person_rename() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN

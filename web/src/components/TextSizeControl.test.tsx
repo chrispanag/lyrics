@@ -34,7 +34,6 @@ describe("TextSizeControl", () => {
     expect(localStorage.getItem("lyrics:font-size")).toBe("2");
   });
 
-  // Starts from the size already drawn, so the limits are the lyrics' own.
   it("stops at the largest size", async () => {
     document.documentElement.setAttribute(FONT_SIZE_ATTRIBUTE, String(FONT_SIZES.length - 2));
     render(<TextSizeControl />);

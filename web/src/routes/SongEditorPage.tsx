@@ -41,12 +41,6 @@ import {
   type SongInput,
 } from "@/lib/types";
 
-/**
- * A React key for a row the contributor can add and remove. An index would hand
- * a removed row's component state to the row after it. A counter rather than
- * `crypto.randomUUID()`, which only exists in a secure context and so not under
- * `make mobile`.
- */
 let lastRowKey = 0;
 const rowKey = (): string => String(++lastRowKey);
 
@@ -58,7 +52,6 @@ interface CreditDraft extends PersonDraft {
   role: CreditRole;
 }
 
-/** One recording being edited. All strings, as input values; the year converts at save. */
 interface RecordingDraft {
   key: string;
   label: string;
@@ -79,18 +72,8 @@ const emptyRecording = (): RecordingDraft => ({
   performers: [],
 });
 
-/**
- * Whether a person row names anybody, picked or typed. The one test for which
- * credits, performers and recordings are sent, so they cannot disagree.
- */
 const named = (person: PersonSelection): boolean => Boolean(person.personId || person.name.trim());
 
-/**
- * Whether a recording row is an abandoned add. Mirrors `RecordingDraft` field by
- * field, `key` aside: a new draft field must be added here, or a row holding
- * only it is silently dropped at save. `isFirst` alone says nothing about a
- * performance.
- */
 const isBlankRecording = (recording: RecordingDraft): boolean =>
   !recording.label.trim() &&
   !recording.youtubeUrl.trim() &&
@@ -100,13 +83,6 @@ const isBlankRecording = (recording: RecordingDraft): boolean =>
 
 const isSentRecording = (recording: RecordingDraft): boolean => !isBlankRecording(recording);
 
-/**
- * The row keys a save sent, in payload order, which is what the server keys a
- * row's error on. Blank rows are dropped at save, so a payload index differs
- * from the form index. Taken at submit rather than derived from the form as it
- * stands: a row typed into, cleared or removed after the error would otherwise
- * shift every error below it onto a row the server never named.
- */
 interface SentRows {
   credits: string[];
   recordings: string[];
@@ -115,13 +91,11 @@ interface SentRows {
 
 const NO_ROWS_SENT: SentRows = { credits: [], recordings: [], performers: {} };
 
-/** A row's payload index in the save that failed, or undefined if it was not sent. */
 const sentAt = (keys: string[] | undefined, key: string): number | undefined => {
   const index = keys?.indexOf(key) ?? -1;
   return index === -1 ? undefined : index;
 };
 
-/** Keep the submitted snapshot unchanged until the save fails or navigation completes. */
 function SongForm({
   saving,
   error,
@@ -189,15 +163,12 @@ export function SongEditorPage() {
   const [sentRows, setSentRows] = useState<SentRows>(NO_ROWS_SENT);
   const [dirty, setDirty] = useState(false);
 
-  // Populate once per song, not per refetch: react-query returns a fresh object
-  // each time, which would overwrite unsaved edits. Everything hydrated goes here.
   const hydratedFor = useRef<{ id: string; updatedAt: string } | null>(null);
   useEffect(() => {
     if (!existing || hydratedFor.current?.id === existing.id) return;
     hydratedFor.current = { id: existing.id, updatedAt: existing.updated_at };
     setTitle(existing.title);
     setAltTitle(existing.alt_title ?? "");
-    // Present on a single song; the type also covers listings that omit it.
     setLyrics(existing.lyrics ?? "");
     setLanguage(existing.language);
     setNotes(existing.notes ?? "");
@@ -210,8 +181,6 @@ export function SongEditorPage() {
       })),
     );
     setGenreIds(existing.genres.map((genre) => genre.id));
-    // The link is taken verbatim: the server exempts an unparseable stored link
-    // only when it is resent unchanged.
     setRecordings(
       existing.recordings.map((recording) => ({
         key: rowKey(),
@@ -230,7 +199,6 @@ export function SongEditorPage() {
     setDirty(false);
   }, [existing]);
 
-  // Warn before a tab close discards unsaved lyrics.
   useEffect(() => {
     if (!dirty) return;
 
@@ -239,15 +207,12 @@ export function SongEditorPage() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
 
-  // Named after the form, so its history entry differs from the song page.
   const heading = isEdit ? t.editSong : t.newSong;
 
   if (authLoading) return <Waiting title={heading} />;
   if (!hasRole(user?.role, "contributor")) return <Redirect href="/" />;
   if (isEdit && loadingSong) return <Waiting title={heading} />;
 
-  // A failed load must not fall through to the form: every save sends the whole
-  // song, so saving an empty form would blank it.
   if (isEdit && !existing) {
     return (
       <Page width="form">
@@ -257,16 +222,10 @@ export function SongEditorPage() {
     );
   }
 
-  // Display only; the server enforces this too.
   if (isEdit && existing && !canEditSong(user, existing)) {
     return <Redirect href={songHref(existing)} />;
   }
 
-  /**
-   * Leaves the editor by popping history: navigating to the song duplicates its
-   * entry and drops `?list=`. A fresh tab has nothing behind it, so `back`
-   * replaces with the song instead. See CLAUDE.md, "Frontend".
-   */
   const leaveEditor = () => router.back(id ? songRefHref(id) : "/");
 
   const track =
@@ -276,13 +235,11 @@ export function SongEditorPage() {
       setDirty(true);
     };
 
-  /** Rewrites one recording, leaving the rest alone. */
   const editRecording = (index: number, patch: Partial<RecordingDraft>) =>
     track(setRecordings)(
       recordings.map((recording, i) => (i === index ? { ...recording, ...patch } : recording)),
     );
 
-  /** Rewrites one recording's performers. */
   const editPerformers = (index: number, next: (performers: PersonDraft[]) => PersonDraft[]) =>
     track(setRecordings)(
       recordings.map((recording, i) =>
@@ -290,19 +247,16 @@ export function SongEditorPage() {
       ),
     );
 
-  /** Marks one recording as the first, or none; at most one may claim it. */
   const markFirst = (index: number | null) =>
     track(setRecordings)(
       recordings.map((recording, i) => ({ ...recording, isFirst: i === index })),
     );
 
-  /** Row errors, looked up by where each row landed in the failed save; see SentRows. */
   const recordingError = (recording: RecordingDraft, field: string): string | undefined => {
     const sent = sentAt(sentRows.recordings, recording.key);
     return sent === undefined ? undefined : fieldErrors[`recordings[${sent}].${field}`];
   };
 
-  /** A credit's error, split by the control it concerns. */
   const creditError = (
     credit: CreditDraft,
   ): { name?: string | undefined; role?: string | undefined } => {
@@ -354,14 +308,12 @@ export function SongEditorPage() {
       lyrics,
       language,
       notes: notes.trim() || null,
-      // Blank rows are abandoned edits, dropped rather than rejected.
       credits: sentCredits.map((credit, index) => ({
         ...(credit.personId ? { person_id: credit.personId } : { name: credit.name.trim() }),
         role: credit.role,
         position: index,
       })),
       genre_ids: genreIds,
-      // Blank recordings are dropped too; see `isBlankRecording`.
       recordings: sentRecordings.map((recording, index) => ({
         label: recording.label.trim() || null,
         youtube_url: recording.youtubeUrl.trim() || null,
@@ -384,7 +336,6 @@ export function SongEditorPage() {
           ? await updateSong.mutateAsync({ ...payload, expected_updated_at: baseline.updatedAt })
           : await createSong.mutateAsync(payload);
       setDirty(false);
-      // A new song lands the reader on it rather than popping back.
       if (isEdit) leaveEditor();
       else router.replace(songHref(saved));
     } catch (caught) {
@@ -400,8 +351,6 @@ export function SongEditorPage() {
     }
   };
 
-  // A deleted genre has no chip to unselect. Offer removal only after
-  // a successful refresh so a network error cannot clear valid choices.
   const availableIds =
     fieldErrors.genre_ids && genres && !loadingGenres && !genresFailed
       ? genreIds.filter((id) => genres.data.some((genre) => genre.id === id))
@@ -465,8 +414,6 @@ export function SongEditorPage() {
                         placeholder={t.name}
                         onChange={(selection) =>
                           track(setCredits)(
-                            // The selection replaces the person whole: spread over
-                            // `item`, a retyped name keeps the picked id, which wins.
                             credits.map((item, i) =>
                               i === index ? { key: item.key, role: item.role, ...selection } : item,
                             ),
@@ -500,7 +447,6 @@ export function SongEditorPage() {
                   <Button
                     type="button"
                     variant="ghost"
-                    // `size="icon"`, not a padding override: `cn` is a plain join.
                     size="icon"
                     aria-label={t.removeCredit(index + 1)}
                     onClick={() => track(setCredits)(credits.filter((_, i) => i !== index))}
@@ -580,7 +526,6 @@ export function SongEditorPage() {
           <p className="text-sm text-fg-muted">{t.recordingsHint}</p>
 
           {recordings.map((recording, index) => {
-            // Mirrors the server's parser; see lib/youtube.ts.
             const videoId = extractVideoId(recording.youtubeUrl);
 
             return (
@@ -633,8 +578,6 @@ export function SongEditorPage() {
                   />
                 </Field>
 
-                {/* Confirms a pasted link was recognized. Never a gate: an
-                    unparseable stored link still saves. */}
                 {videoId && <WatchOnYouTube videoId={videoId} />}
 
                 <div className="space-y-2">
@@ -664,7 +607,6 @@ export function SongEditorPage() {
                           <Button
                             type="button"
                             variant="ghost"
-                            // `size="icon"`, not a padding override: `cn` is a plain join.
                             size="icon"
                             aria-label={t.removePerformer(performerIndex + 1, index + 1)}
                             onClick={() =>
@@ -712,7 +654,6 @@ export function SongEditorPage() {
                 </Field>
 
                 <div className="flex items-center justify-between gap-2">
-                  {/* A radio, so at most one recording can claim it. */}
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="radio"
@@ -739,8 +680,6 @@ export function SongEditorPage() {
             );
           })}
 
-          {/* "None of them": a radio cannot be unpressed, and all-false is a
-              real state, since first-ness is a claim nobody may be able to make. */}
           {recordings.length > 0 && (
             <label className="flex items-center gap-2 text-sm text-fg-muted">
               <input
@@ -774,7 +713,6 @@ export function SongEditorPage() {
             value={lyrics}
             onChange={(event) => track(setLyrics)(event.target.value)}
             placeholder={t.lyricsHint}
-            // Monospace keeps hand-aligned verses looking the way they were typed.
             className="font-mono text-sm leading-relaxed"
           />
         </Field>

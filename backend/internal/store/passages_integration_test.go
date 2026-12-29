@@ -84,8 +84,6 @@ func TestLyricChorusDetection(t *testing.T) {
 
 func TestLyricPassageRanking(t *testing.T) {
 	st := testutil.NewStore(t)
-	// Oppose alphabetical order. Crossing a verse break must never look
-	// like adjacency, even with no other words between the clues.
 	mustSongWithLyrics(t, st, "A distant", "winter\n\nriver")
 	mustSongWithLyrics(t, st, "B verse", "winter\nriver")
 	mustSongWithLyrics(t, st, "C line", "winter "+strings.Repeat("wind ", 10)+"river")
@@ -211,7 +209,6 @@ func TestLyricPassageExcerpt(t *testing.T) {
 			"winter river\nsilent forest\n\n"+"another winter")
 	for _, tc := range []struct{ query, want string }{
 		{"river", "Beyond the ⟦river⟧!"},
-		// Winter is also the title. Its position in the lyrics still counts.
 		{"river winter", "⟦winter⟧ ⟦river⟧"},
 		{"silent winter river", "⟦winter⟧ ⟦river⟧\n⟦silent⟧ forest"},
 	} {

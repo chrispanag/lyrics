@@ -10,7 +10,6 @@ function titleKey(text: string) {
     .trim();
 }
 
-/** Compare normalized forms but publish the contributor's spelling. */
 export function alternativeTitle(song: Pick<Song, "alt_title" | "title">) {
   const alt = song.alt_title?.trim().replace(/\s+/g, " ");
   if (!alt) return undefined;

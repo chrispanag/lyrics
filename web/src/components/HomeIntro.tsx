@@ -21,7 +21,6 @@ export function HomeIntro({ fallback }: { fallback: React.ReactNode }) {
   );
 }
 
-// Keep the mobile layout stable when a typed query takes over the h1.
 export function HomeCopy({ heading = false }: { heading?: boolean }) {
   const t = useCommon();
 

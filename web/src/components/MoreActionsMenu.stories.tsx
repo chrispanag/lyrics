@@ -4,14 +4,6 @@ import { expect, fn, userEvent } from "storybook/test";
 
 import { MenuItem, MoreActionsMenu } from "./MoreActionsMenu";
 
-/**
- * The menu in a real browser: the popover's top layer and its placement by
- * anchor, which jsdom has neither of. The keyboard and dismissal are specced in
- * `MoreActionsMenu.test.tsx`.
- *
- * The bar is as narrow as the list pane beside the lyrics, with the trigger at
- * its end as in every toolbar, so the panel has to grow back across it.
- */
 const meta = {
   title: "Primitives/MoreActionsMenu",
   component: MoreActionsMenu,
@@ -33,7 +25,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Open, below the trigger and inside the bar's width. */
 export const Open: Story = {
   play: async ({ canvas }) => {
     const trigger = canvas.getByRole("button", { name: "More actions" });

@@ -6,9 +6,6 @@ import { RecordingList } from "./RecordingsSheet";
 import { makeRecording } from "@/test/handlers";
 import { renderWithProviders } from "@/test/render";
 
-/*
- * The list the recordings sheet renders. The sheet's own behavior is pinned through the song page's specs.
- */
 describe("RecordingList", () => {
   const recordings = [
     makeRecording({ id: "r1", label: "Columbia", youtube_video_id: "dQw4w9WgXcQ" }),
@@ -38,14 +35,12 @@ describe("RecordingList", () => {
       "href",
       "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     );
-    // Nobody named and no label: the year is its line, said once.
     expect(within(second).getAllByText("1988")).toHaveLength(1);
     expect(within(second).getByText("Live.")).toBeInTheDocument();
     expect(within(second).queryByText("First recording")).toBeNull();
     expect(within(second).queryByRole("link", { name: /watch on youtube/i })).toBeNull();
   });
 
-  // No `is_first`, no badge: index 0 makes no claim.
   it("badges no recording when none is marked", () => {
     renderWithProviders(
       <RecordingList
@@ -66,7 +61,6 @@ describe("RecordingList", () => {
     expect(screen.getByText("Columbia").closest("[lang]")).toHaveAttribute("lang", "el");
   });
 
-  // The sheet closes itself this way, since the navigation happens beneath it.
   it("tells its host when a performer's link is followed", async () => {
     const onNavigate = vi.fn();
     renderWithProviders(

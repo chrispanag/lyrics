@@ -15,16 +15,14 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
-	_ "github.com/golang-migrate/migrate/v4/source/file" // registers the file:// migration source
-	_ "github.com/jackc/pgx/v5/stdlib"                   // registers the "pgx" database/sql driver
+	_ "github.com/golang-migrate/migrate/v4/source/file"
+	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// defaultTestDatabaseURL points at the Compose database on its published port.
-const defaultTestDatabaseURL = "postgres://lyrics:lyrics@localhost:5433/lyrics?sslmode=disable" //nolint:gosec // G101: the local Compose database's throwaway credentials.
+const defaultTestDatabaseURL = "postgres://lyrics:lyrics@localhost:5433/lyrics?sslmode=disable"
 
-// prepareDatabase creates and migrates this binary's database once.
 var prepareDatabase = sync.OnceValue(func() error {
 	if err := ensureDatabase(); err != nil {
 		return err
@@ -32,7 +30,6 @@ var prepareDatabase = sync.OnceValue(func() error {
 	return runMigrations(TestDatabaseURL())
 })
 
-// baseDatabaseURL is the administrative connection string.
 func baseDatabaseURL() string {
 	if raw := os.Getenv("TEST_DATABASE_URL"); raw != "" {
 		return raw
@@ -40,9 +37,6 @@ func baseDatabaseURL() string {
 	return defaultTestDatabaseURL
 }
 
-// TestDatabaseURL returns a connection string pointing at a database private to
-// this test binary, since packages run in parallel and TRUNCATE each other's
-// fixtures otherwise. The name is stable across runs.
 func TestDatabaseURL() string {
 	base := baseDatabaseURL()
 
@@ -54,7 +48,6 @@ func TestDatabaseURL() string {
 	return u.String()
 }
 
-// testDatabaseName derives a per-package database name from the test binary.
 func testDatabaseName() string {
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".test")
 
@@ -70,9 +63,7 @@ func testDatabaseName() string {
 	return "lyrics_test_" + string(sanitized)
 }
 
-// ensureDatabase creates this binary's database if it does not exist yet.
 func ensureDatabase() error {
-	// Bounded, since a wedged server would otherwise hang every test binary.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -93,10 +84,7 @@ func ensureDatabase() error {
 		return nil
 	}
 
-	// CREATE DATABASE cannot be parameterized; the name is sanitized to
-	// [a-z0-9_], so interpolating it is safe.
 	if _, err := admin.ExecContext(ctx, `CREATE DATABASE `+name); err != nil {
-		// A parallel test binary may have won the race; that is fine.
 		if strings.Contains(err.Error(), "already exists") {
 			return nil
 		}
@@ -105,8 +93,6 @@ func ensureDatabase() error {
 	return nil
 }
 
-// NewStore returns a store connected to a freshly migrated, empty database.
-// Tests skip, not fail, when no database is reachable; CI and `make test` start one.
 func NewStore(tb testing.TB) *store.Store {
 	tb.Helper()
 
@@ -132,7 +118,6 @@ func NewStore(tb testing.TB) *store.Store {
 	return st
 }
 
-// requireDatabase reports whether a PostgreSQL server is reachable at all.
 func requireDatabase() error {
 	db, err := sql.Open("pgx", baseDatabaseURL())
 	if err != nil {
@@ -145,11 +130,6 @@ func requireDatabase() error {
 	return db.PingContext(ctx)
 }
 
-// runMigrations brings the test database up to the latest schema.
-//
-// Not a pgxpool: golang-migrate holds a connection for its advisory lock until
-// Close, and draining a pool around that blocks forever. The named return lets
-// the deferred Close report a failure.
 func runMigrations(databaseURL string) (err error) {
 	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
@@ -166,7 +146,6 @@ func runMigrations(databaseURL string) (err error) {
 	if err != nil {
 		return err
 	}
-	// Releases the advisory-lock connection.
 	defer func() {
 		if srcErr, dbErr := m.Close(); srcErr != nil || dbErr != nil {
 			err = errors.Join(err, srcErr, dbErr)
@@ -179,15 +158,11 @@ func runMigrations(databaseURL string) (err error) {
 	return nil
 }
 
-// migrationsDir locates the migrations directory relative to this source file,
-// so tests work regardless of the working directory the runner chooses.
 func migrationsDir() string {
 	_, thisFile, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(thisFile), "..", "..", "migrations")
 }
 
-// truncate empties every table between tests; cheaper than rebuilding the
-// schema.
 func truncate(tb testing.TB, st *store.Store) {
 	tb.Helper()
 

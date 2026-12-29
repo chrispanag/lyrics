@@ -8,24 +8,6 @@ import { FIELDS, modalIsOpen } from "@/lib/modal";
 import { startsClearOfEdges, swipeDirection } from "@/lib/swipe";
 import { Link, useRouter } from "@/lib/navigation";
 
-/*
- * Reading through a list without leaving it. A book's way: a running head
- * that says which list and where in it (`BackToList`, the song's Back), and a
- * page turn at the foot of the song (`ListPageTurn`, links, so a neighbor can
- * be opened in a new tab). Then the ways that draw nothing: the
- * arrow keys, the swipe, and the neighbors loaded ahead.
- *
- * Nothing here builds an address; each step arrives with its href from
- * `lib/listContext`, so `?list=` cannot be dropped.
- *
- * Every step *replaces* its history entry (each of the three ways separately,
- * so each is pinned separately), leaving Back as the way out of the list.
- */
-
-/**
- * The page turn at the foot of a song read from a list: the previous song and
- * the next, each by its title. Nothing at all on a list of one.
- */
 function ListPageTurn({ position }: { position: ListPosition }) {
   const t = useMessages();
 
@@ -43,11 +25,6 @@ function ListPageTurn({ position }: { position: ListPosition }) {
   );
 }
 
-/**
- * One side of the page turn: which way, and the song's title in the song's
- * own serif and language. The next song sits in the right-hand column even
- * when there is no previous one.
- */
 function PageTurn({ step, back }: { step: ListStep; back?: boolean | undefined }) {
   const t = useMessages();
 
@@ -61,9 +38,6 @@ function PageTurn({ step, back }: { step: ListStep; back?: boolean | undefined }
         back ? "items-start text-left" : "col-start-2 items-end text-right",
       )}
     >
-      {/* The icon leads on its own side. The space keeps the two words
-          apart in the link's name ("Next Το Βαλς…"), read from its content so
-          the title keeps its `lang`. */}
       <span
         className={cn(
           "flex items-center gap-0.5 text-sm text-fg-tertiary",
@@ -83,11 +57,6 @@ function PageTurn({ step, back }: { step: ListStep; back?: boolean | undefined }
   );
 }
 
-/**
- * The page turn and the other ways through a list: the arrow keys, the swipe across
- * `surface`, and both neighbors loaded ahead. At every width: beside the list
- * a desk keeps the keys, and a touch tablet the swipe.
- */
 export default function ListSongNav({
   position,
   surface,
@@ -95,8 +64,6 @@ export default function ListSongNav({
   position: ListPosition;
   surface: RefObject<HTMLElement | null>;
 }) {
-  // The strings, not `position`, which is a new object every render and would
-  // rebuild the hooks' effects each time.
   const previousHref = position.previous?.href;
   const nextHref = position.next?.href;
   useArrowKeyPaging(previousHref, nextHref);
@@ -105,13 +72,6 @@ export default function ListSongNav({
   return <ListPageTurn position={position} />;
 }
 
-/**
- * Loads both neighbors once the position is known, so whichever way the reader
- * steps (the page turn, a key, a swipe) the page paints at once rather than
- * after a server round trip. An effect rather than the page turn's own
- * prefetch: a link's waits for it to scroll into view, and the turn is at the
- * foot of the song.
- */
 function usePrefetchedSteps(previousHref: string | undefined, nextHref: string | undefined) {
   const { prefetch } = useRouter();
   useEffect(() => {
@@ -120,17 +80,8 @@ function usePrefetchedSteps(previousHref: string | undefined, nextHref: string |
   }, [prefetch, previousHref, nextHref]);
 }
 
-// Fields own their arrow keys; every control owns a press. INTERACTIVE is built
-// from FIELDS so a field added to one cannot be missed on the other.
 const INTERACTIVE = `a, button, label, iframe, [role="button"], ${FIELDS}`;
 
-/**
- * Reads a swipe across the song, and takes the step it asks for.
- *
- * Every listener is passive and nothing calls `preventDefault`, so vertical
- * scroll is untouched. Most guards run at touchstart; a second finger and a
- * changed selection are checked on move and end.
- */
 function useSwipePaging(
   previousHref: string | undefined,
   nextHref: string | undefined,
@@ -143,7 +94,6 @@ function useSwipePaging(
     if (!element) return;
     if (!previousHref && !nextHref) return;
 
-    /** Where the finger went down, or null when this touch is not a candidate. */
     let from: { x: number; y: number; at: number; selected: string } | null = null;
 
     const forget = () => {
@@ -153,16 +103,12 @@ function useSwipePaging(
     const onStart = (event: TouchEvent) => {
       from = null;
 
-      // A second finger is a pinch or a zoom, and the page belongs to that.
       const touch = event.touches.length === 1 ? event.touches[0] : undefined;
       if (!touch) return;
       if (!startsClearOfEdges(touch.clientX, window.innerWidth)) return;
 
-      // An open modal owns the gestures over it.
       if (modalIsOpen()) return;
 
-      // A swipe starting on a control does nothing, so no control is ever
-      // unreachable under the gesture.
       if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
 
       from = {
@@ -174,7 +120,6 @@ function useSwipePaging(
     };
 
     const onMove = (event: TouchEvent) => {
-      // A second finger arriving partway through.
       if (event.touches.length > 1) forget();
     };
 
@@ -186,9 +131,6 @@ function useSwipePaging(
       const touch = event.changedTouches[0];
       if (!touch) return;
 
-      // The movement changed the selection (a long-press drag or a handle
-      // drag). Compared with the start, not "is anything selected": that misses
-      // extending a selection and lets a stale one kill every swipe.
       if (selectedText() !== start.selected) return;
 
       const direction = swipeDirection(
@@ -218,15 +160,10 @@ function useSwipePaging(
   }, [router, nextHref, previousHref, surface]);
 }
 
-/** What is selected on the page, as text. Nothing selected is "". */
 function selectedText(): string {
   return window.getSelection()?.toString() ?? "";
 }
 
-/**
- * Left and right arrow keys, for reading a list at a desk. Modified keys,
- * focused fields and open modals are left alone.
- */
 function useArrowKeyPaging(previousHref: string | undefined, nextHref: string | undefined): void {
   const router = useRouter();
 
@@ -242,7 +179,6 @@ function useArrowKeyPaging(previousHref: string | undefined, nextHref: string | 
       const href = event.key === "ArrowLeft" ? previousHref : nextHref;
       if (!href) return;
 
-      // Otherwise overflowing lyrics also scroll sideways on the same press.
       event.preventDefault();
       router.replace(href);
     };

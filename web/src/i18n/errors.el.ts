@@ -1,5 +1,3 @@
-// The API returns English sentences, including for individual fields.
-// Unrecognized failures use the translated fallback for the operation.
 const errors = new Map<string, string>([
   ["You already have a list with that name.", "Έχετε ήδη λίστα με αυτό το όνομα."],
   [

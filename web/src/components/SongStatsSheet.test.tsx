@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { SongStats } from "./SongStatsSheet";
 import { makePopularity } from "@/test/handlers";
 
-/** The rows the Stats sheet renders. */
 describe("SongStats", () => {
   const row = (label: string) => screen.getByText(label).closest("div");
 
@@ -27,7 +26,6 @@ describe("SongStats", () => {
     expect(row("In lists of")).toHaveTextContent("3 people");
   });
 
-  // "1 times" and "1 people" read wrong; nothing signed in needs no aside.
   it("says once and one person, and leaves out a signed-in count of none", () => {
     renderWithProviders(
       <SongStats

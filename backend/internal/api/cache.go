@@ -9,8 +9,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/httpx"
 )
 
-// Only server-selected keys may enter this per-process cache. It sits inside
-// optional authentication. No headers, user data or arbitrary searches enter it.
 type catalogCache struct {
 	mu         sync.Mutex
 	generation uint64
@@ -29,7 +27,6 @@ func (c *catalogCache) invalidate() {
 	clear(c.entries)
 }
 
-// A write during a slow read must not let that read repopulate the cache.
 func (c *catalogCache) serve(w http.ResponseWriter, key string, load func() (any, error)) error {
 	if key == "" {
 		result, err := load()

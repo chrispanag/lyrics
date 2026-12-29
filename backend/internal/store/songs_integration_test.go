@@ -13,7 +13,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
 
-// seedCatalog inserts a small multilingual catalog used across the search tests.
 func seedCatalog(t *testing.T, st *store.Store) map[string]*store.Song {
 	t.Helper()
 	ctx := context.Background()
@@ -45,8 +44,6 @@ func seedCatalog(t *testing.T, st *store.Store) map[string]*store.Song {
 		key   string
 		input store.SongInput
 	}{
-		// "sea" is the shape most of the catalog has: written by one person,
-		// performed by another, the performance carrying the year.
 		{"sea", store.SongInput{
 			Title:    "Θάλασσα Πλατιά",
 			Lyrics:   "Στης θάλασσας τα βάθη\nη αγάπη μου κοιμάται",
@@ -63,10 +60,7 @@ func seedCatalog(t *testing.T, st *store.Store) map[string]*store.Song {
 			}},
 			GenreIDs: []uuid.UUID{entechno.ID},
 		}},
-		// "love" has no recording at all, which is a real state, not a broken one.
 		{"love", store.SongInput{
-			// Mentions the sea only in the lyrics, so it must rank below "sea"
-			// for a sea query but above nothing.
 			Title:    "Το Τραγούδι της Αγάπης",
 			Lyrics:   "Μια μέρα στη θάλασσα\nθα σε ξαναδώ",
 			Language: "el",
@@ -74,8 +68,6 @@ func seedCatalog(t *testing.T, st *store.Store) map[string]*store.Song {
 				{PersonID: theodorakis.ID, Role: store.CreditLyricist},
 			},
 		}},
-		// "arms" is written and performed by the same person, so it is what
-		// pins that such a name is counted once wherever names are gathered.
 		{"arms", store.SongInput{
 			Title:    "Into My Arms",
 			Lyrics:   "I do not believe in an interventionist God\nBut I know darling that you do",
@@ -104,7 +96,6 @@ func seedCatalog(t *testing.T, st *store.Store) map[string]*store.Song {
 	return songs
 }
 
-// seedUser provisions a real user, for tests that assert on created_by.
 func seedUser(t *testing.T, st *store.Store, email string, role store.Role) *store.User {
 	t.Helper()
 	user, err := st.ProvisionUser(context.Background(), "usr_"+email, email, role)
@@ -128,8 +119,6 @@ func TestSearchDiacriticInsensitive(t *testing.T) {
 	st := testutil.NewStore(t)
 	seedCatalog(t, st)
 
-	// The accented and unaccented spellings must be interchangeable in both
-	// directions: users type Greek with and without accents interchangeably.
 	for _, query := range []string{"θάλασσα", "θαλασσα", "ΘΑΛΑΣΣΑ", "Θάλασσα"} {
 		t.Run(query, func(t *testing.T) {
 			songs, total, err := st.ListSongs(context.Background(), store.SongFilter{Query: query})
@@ -147,8 +136,6 @@ func TestSearchDiacriticInsensitive(t *testing.T) {
 	}
 }
 
-// Matching and highlighting fail independently: the search vector is built from
-// normalized text while ts_headline reads the raw lyrics.
 func TestSearchHighlightsAccentedGreek(t *testing.T) {
 	st := testutil.NewStore(t)
 	seedCatalog(t, st)
@@ -183,7 +170,6 @@ func TestSearchToleratesMisspelledArtist(t *testing.T) {
 	st := testutil.NewStore(t)
 	seedCatalog(t, st)
 
-	// "Θεοδορακης" substitutes ο for ω and drops the accents.
 	songs, total, err := st.ListSongs(context.Background(), store.SongFilter{Query: "Θεοδορακης"})
 	if err != nil {
 		t.Fatalf("ListSongs: %v", err)
@@ -198,9 +184,6 @@ func TestSearchToleratesMisspelledArtist(t *testing.T) {
 	}
 }
 
-// Fuzzy matching must not decay as a song accumulates credits.
-// The extra names are performers, so this also pins that
-// performers reach credits_text.
 func TestFuzzyArtistMatchSurvivesManyCredits(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -241,9 +224,6 @@ func TestFuzzyArtistMatchSurvivesManyCredits(t *testing.T) {
 	}
 }
 
-// A person attached to a song twice must appear once in credits_text. One
-// credit and one performance: the pairing the UNION in refresh_songs_denorm
-// collapses and a per-table DISTINCT would not.
 func TestCreditsTextIsDeduplicated(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -282,9 +262,6 @@ func TestCreditsTextIsDeduplicated(t *testing.T) {
 	}
 }
 
-// Greek is heavily inflected and the index is deliberately unstemmed, so prefix
-// matching is the only thing connecting a search for the nominative to lyrics
-// written in the genitive.
 func TestSearchMatchesGreekInflection(t *testing.T) {
 	st := testutil.NewStore(t)
 	seedCatalog(t, st)
@@ -311,8 +288,6 @@ func TestSearchEnglish(t *testing.T) {
 	}
 }
 
-// A query made only of punctuation must return nothing rather than erroring:
-// `to_tsquery` rejects an empty quoted lexeme outright.
 func TestSearchHandlesUnusableQuery(t *testing.T) {
 	st := testutil.NewStore(t)
 	seedCatalog(t, st)
@@ -359,8 +334,6 @@ func TestFiltersIntersect(t *testing.T) {
 		}
 	})
 
-	// A credit filter and a performer filter read different tables and must
-	// still intersect.
 	t.Run("two credit filters intersect", func(t *testing.T) {
 		got, total, err := st.ListSongs(ctx, store.SongFilter{
 			ComposerID:  &composerID,
@@ -377,7 +350,6 @@ func TestFiltersIntersect(t *testing.T) {
 		}
 	})
 
-	// The lyricist wrote a different song, so combining the two must match none.
 	t.Run("non-overlapping filters match nothing", func(t *testing.T) {
 		lyricistOnly := songs["love"]
 		var lyricistID uuid.UUID
@@ -416,8 +388,6 @@ func TestFiltersIntersect(t *testing.T) {
 		}
 	})
 
-	// Filters must still apply when a relevance query is present, not just in
-	// browse mode.
 	t.Run("filters compose with search", func(t *testing.T) {
 		_, total, err := st.ListSongs(ctx, store.SongFilter{
 			Query:     "θαλασσα",
@@ -432,8 +402,6 @@ func TestFiltersIntersect(t *testing.T) {
 	})
 }
 
-// Renaming a person must reindex every song crediting them, or a corrected
-// spelling would never become searchable.
 func TestRenamingPersonReindexesSongs(t *testing.T) {
 	st := testutil.NewStore(t)
 	songs := seedCatalog(t, st)
@@ -457,8 +425,6 @@ func TestRenamingPersonReindexesSongs(t *testing.T) {
 	if total == 0 {
 		t.Fatal("renamed person is not searchable; the denormalization trigger did not fire")
 	}
-	// Credits come back ordered by role, so the renamed person is not
-	// necessarily first — assert on membership rather than position.
 	var found bool
 	for _, credit := range got[0].Credits {
 		if credit.Name == "Mikis Theodorakis" {
@@ -470,8 +436,6 @@ func TestRenamingPersonReindexesSongs(t *testing.T) {
 	}
 }
 
-// A rename keeps the slug, so only the unique index on name stops a rename onto
-// another genre's name.
 func TestRenamingGenreOntoAnotherIsRefused(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -493,8 +457,6 @@ func TestRenamingGenreOntoAnotherIsRefused(t *testing.T) {
 	}
 }
 
-// The upsert is what stops two contributors typing the same artist from
-// fragmenting that artist's catalog across duplicate rows.
 func TestUpsertPersonDeduplicates(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -515,8 +477,6 @@ func TestUpsertPersonDeduplicates(t *testing.T) {
 	}
 }
 
-// Deleting a person who is still credited must report "in use", not "not
-// found": only the issuing statement can classify the foreign key violation.
 func TestDeleteCreditedPersonReportsInUse(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -542,7 +502,6 @@ func TestDeleteCreditedPersonReportsInUse(t *testing.T) {
 		t.Errorf("a still-credited person must not be reported as missing: %v", err)
 	}
 
-	// The neighboring classifications must not have been disturbed.
 	free, err := st.UpsertPerson(ctx, "Uncredited Person")
 	if err != nil {
 		t.Fatalf("UpsertPerson: %v", err)
@@ -589,8 +548,6 @@ func TestSongCRUD(t *testing.T) {
 	if created.CreatedBy == nil || *created.CreatedBy != author.ID {
 		t.Error("created_by was not recorded")
 	}
-	// The song's three columns are the trigger's copy of that recording, and
-	// nothing in the input named them.
 	if created.ReleaseYear == nil || *created.ReleaseYear != 1957 {
 		t.Errorf("release_year = %v, want the recording's 1957", created.ReleaseYear)
 	}
@@ -602,8 +559,8 @@ func TestSongCRUD(t *testing.T) {
 		Title:      "Χάρτινο το Φεγγαράκι",
 		Lyrics:     "Θα φύγω και θα γυρίσω",
 		Language:   "el",
-		Credits:    []store.Credit{},           // credits are replaced wholesale
-		Recordings: []store.RecordingInput{{}}, // and so are recordings
+		Credits:    []store.Credit{},
+		Recordings: []store.RecordingInput{{}},
 	}, author.ID)
 	if err != nil {
 		t.Fatalf("UpdateSong: %v", err)
@@ -614,15 +571,11 @@ func TestSongCRUD(t *testing.T) {
 	if len(updated.Recordings) != 1 || len(updated.Recordings[0].Performers) != 0 {
 		t.Errorf("recordings = %v, want one with no performers", updated.Recordings)
 	}
-	// An empty recording carries no year and no link, so the copies follow it
-	// down to NULL rather than keeping the values of the one it replaced.
 	if updated.ReleaseYear != nil || updated.YouTubeURL != nil || updated.YouTubeVideoID != nil {
 		t.Errorf("song still holds year=%v url=%v id=%v after the recording lost them",
 			updated.ReleaseYear, updated.YouTubeURL, updated.YouTubeVideoID)
 	}
 
-	// Clearing the credits must also clear them from the search index. Both
-	// kinds: the lyricist by credit, the singer by performance.
 	for _, name := range []string{"Γκάτσος", "Αλεξίου"} {
 		_, total, err := st.ListSongs(ctx, store.SongFilter{Query: name})
 		if err != nil {
@@ -633,7 +586,6 @@ func TestSongCRUD(t *testing.T) {
 		}
 	}
 
-	// Dropping the last recording takes the year and the link with it.
 	cleared, err := st.UpdateSong(ctx, created.ID, store.SongInput{
 		Title:    "Χάρτινο το Φεγγαράκι",
 		Lyrics:   "Θα φύγω και θα γυρίσω",
@@ -678,8 +630,6 @@ func TestPagination(t *testing.T) {
 		t.Fatalf("page 2 length = %d, want 1", len(page2))
 	}
 
-	// Pages must not overlap, which requires a total ordering — the title sort
-	// alone is not unique, so it is tie-broken by id.
 	for _, a := range page1 {
 		if a.ID == page2[0].ID {
 			t.Errorf("song %q appears on both pages", a.Title)
@@ -687,14 +637,11 @@ func TestPagination(t *testing.T) {
 	}
 }
 
-// An explicit sort has to survive relevance mode.
 func TestSearchHonorsExplicitSort(t *testing.T) {
 	st := testutil.NewStore(t)
 	seedCatalog(t, st)
 	ctx := context.Background()
 
-	// Relevance and newest-first disagree on these two songs, which is what
-	// makes the sort observable.
 	relevance, _, err := st.ListSongs(ctx, store.SongFilter{Query: "θαλασσα", Limit: 10})
 	if err != nil {
 		t.Fatalf("ListSongs: %v", err)
@@ -713,7 +660,6 @@ func TestSearchHonorsExplicitSort(t *testing.T) {
 		t.Errorf("newest-first order = %v, want %v", got, want)
 	}
 
-	// Snippets are what relevance mode adds, and reordering must not cost them.
 	if newest[0].Snippet == nil {
 		t.Error("search result lost its snippet when an explicit sort was applied")
 	}
@@ -731,8 +677,6 @@ func equal(a, b []string) bool {
 	return true
 }
 
-// ts_headline returns lyrics verbatim, so the snippet delimiters must not be
-// HTML.
 func TestSnippetDelimitersAreNotMarkup(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -757,15 +701,11 @@ func TestSnippetDelimitersAreNotMarkup(t *testing.T) {
 	if !strings.Contains(*songs[0].Snippet, store.SnippetStartSel) {
 		t.Fatalf("snippet %q is not highlighted", *songs[0].Snippet)
 	}
-	// The delimiters must not be tags, so a client never has to decide which
-	// of the tags in this string are the safe ones.
 	if strings.ContainsAny(store.SnippetStartSel+store.SnippetStopSel, "<>&") {
 		t.Error("highlight delimiters must not be HTML")
 	}
 }
 
-// Listings omit the lyrics body; single reads keep it. Absent (nil) is not
-// blank: "" would read as a song with no lyrics.
 func TestListingsOmitLyricsAndSingleReadsKeepThem(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -790,7 +730,6 @@ func TestListingsOmitLyricsAndSingleReadsKeepThem(t *testing.T) {
 		t.Fatalf("CreateSong: %v", err)
 	}
 
-	// Recordings, unlike the body, are on every read.
 	hasPerformer := func(what string, s store.Song) {
 		t.Helper()
 		if len(s.Recordings) != 1 {
@@ -807,7 +746,6 @@ func TestListingsOmitLyricsAndSingleReadsKeepThem(t *testing.T) {
 		}
 	}
 	hasPerformer("CreateSong", *created)
-	// Create answers through GetSong, so it must carry the body too.
 	if created.Lyrics == nil || *created.Lyrics != body {
 		t.Errorf("CreateSong lyrics = %v, want the body", created.Lyrics)
 	}
@@ -833,7 +771,6 @@ func TestListingsOmitLyricsAndSingleReadsKeepThem(t *testing.T) {
 	}
 	hasPerformer("browse", browsed[0])
 
-	// Search drops the body too, and the snippet is what replaces it.
 	found, _, err := st.ListSongs(ctx, store.SongFilter{Query: "φύγω"})
 	if err != nil {
 		t.Fatalf("ListSongs (search): %v", err)
@@ -868,9 +805,6 @@ func TestListingsOmitLyricsAndSingleReadsKeepThem(t *testing.T) {
 	hasPerformer("SongsInList", inList[0])
 }
 
-// The recordings ORDER BY in attachRelations and the one in refresh_songs_denorm
-// must agree. Every clause matters here: the marked recording is not the
-// earliest, the earliest is not first inserted, and one has no year (NULLS LAST).
 func TestFirstRecordingRuleHasOneAuthority(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -898,13 +832,10 @@ func TestFirstRecordingRuleHasOneAuthority(t *testing.T) {
 		t.Fatalf("recordings = %v, want %v", labels, want)
 	}
 
-	// And the song's copy is that same first recording's, not another's.
 	if created.ReleaseYear == nil || *created.ReleaseYear != 1988 {
 		t.Errorf("song release_year = %v, want the first recording's 1988", created.ReleaseYear)
 	}
 
-	// Unmarking it hands first place to the earliest year, and the song's copy
-	// has to move with it — which is the disagreement the mirror can produce.
 	in := store.SongInput{
 		Title:    "Πολλές Εκτελέσεις",
 		Lyrics:   "στίχοι",
@@ -928,8 +859,6 @@ func TestFirstRecordingRuleHasOneAuthority(t *testing.T) {
 	}
 }
 
-// Two first recordings are refused by the schema, the backstop under the API's
-// 422.
 func TestSecondFirstRecordingIsRefused(t *testing.T) {
 	st := testutil.NewStore(t)
 
@@ -950,8 +879,6 @@ func TestSecondFirstRecordingIsRefused(t *testing.T) {
 	}
 }
 
-// A person reached only through a recording must be as findable as one credited
-// on the song, because the song page links every name it shows to ?person=.
 func TestPersonFilterMatchesRecordingPerformers(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -981,9 +908,6 @@ func TestPersonFilterMatchesRecordingPerformers(t *testing.T) {
 	}
 }
 
-// A person's song count spans both ways of being attached to a song, and counts
-// each song once. "arms" is written and performed by the same person, which is
-// the case a UNION gets right and a sum of two counts does not.
 func TestPeopleSongCountIncludesPerformances(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -993,9 +917,9 @@ func TestPeopleSongCountIncludesPerformances(t *testing.T) {
 		name string
 		want int
 	}{
-		{"Γιώργος Νταλάρας", 1}, // performer only
-		{"Nick Cave", 1},        // composer and performer of the same song
-		{"Μίκης Θεοδωράκης", 2}, // credited on two songs
+		{"Γιώργος Νταλάρας", 1},
+		{"Nick Cave", 1},
+		{"Μίκης Θεοδωράκης", 2},
 	} {
 		people, _, err := st.ListPeople(ctx, store.PersonFilter{Query: tc.name})
 		if err != nil {
@@ -1010,8 +934,6 @@ func TestPeopleSongCountIncludesPerformances(t *testing.T) {
 	}
 }
 
-// A renamed performer must become searchable under the new spelling: the
-// person-rename trigger has to reach songs through recordings too.
 func TestRenamingPerformerReindexesSongs(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -1031,7 +953,6 @@ func TestRenamingPerformerReindexesSongs(t *testing.T) {
 	}
 }
 
-// Deleting someone who only performed must report ErrInUse too.
 func TestDeletePerformerReportsInUse(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -1048,8 +969,6 @@ func TestFullSummaryRowsKeepTheirOwnFields(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := t.Context()
 	seed := seedCatalog(t, st)
-	// Mix nullable years, recordings, genres and popularity. A reused scan
-	// destination must not leak the next row's values into an earlier one.
 	if _, err := st.RecordSongClick(ctx, seed["sea"].ID, store.AnonymousClickActor(uuid.New()), false); err != nil {
 		t.Fatal(err)
 	}
@@ -1216,7 +1135,6 @@ func TestFuzzySearchFollowsEdits(t *testing.T) {
 			t.Fatalf("%q: total=%d want %d err=%v", query, total, want, err)
 		}
 	}
-	// Typos exclude exact token matches, exercising the spelling lookup.
 	check("Θεοδορακης", 2)
 	if _, err := st.UpdatePerson(ctx, song.Credits[0].PersonID, "Νέος Συνθέτης"); err != nil {
 		t.Fatal(err)
@@ -1248,7 +1166,6 @@ func TestSearchFinalSigmaAndTitlePriority(t *testing.T) {
 			t.Fatalf("%s newest: %+v err=%v", q, cards, err)
 		}
 	}
-	// A pasted passage bypasses the spelling dictionary entirely.
 	passage := strings.Repeat("φως ", 13)
 	mustSongWithLyrics(t, st, "Στίχοι", passage)
 	got, _, err := st.ListSongs(ctx, store.SongFilter{Query: strings.ToUpper(passage) + "ΦΩΣ!"})

@@ -5,13 +5,9 @@ import { BUTTON_SIZES, BUTTON_VARIANTS } from "./buttonStyles";
 import { Button, Chip, EmptyState, ErrorMessage, Notice, Spinner } from "./ui";
 
 const meta = {
-  // Button is the component with controls; the rest are shown together as the
-  // vocabulary a screen is built from.
   title: "Primitives",
   component: Button,
   args: { children: "Save", onClick: fn() },
-  // Listed explicitly: react-docgen cannot resolve a type imported from
-  // another module, so it would infer no options at all.
   argTypes: {
     variant: { control: "inline-radio", options: BUTTON_VARIANTS },
     size: { control: "inline-radio", options: BUTTON_SIZES },
@@ -35,7 +31,6 @@ export const Variants: Story = {
   ),
 };
 
-/** Busy means unclickable too, or a double tap submits twice. */
 export const Loading: Story = {
   args: { loading: true },
   play: async ({ args, canvas }) => {

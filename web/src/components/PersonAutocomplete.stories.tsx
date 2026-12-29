@@ -11,10 +11,6 @@ const people = [
   makePerson({ id: "person-2", name: "Μίκης Θεοδωράκης-Φαραντούρη", song_count: 0 }),
 ];
 
-/**
- * The song editor's name field: suggests existing people and accepts new ones.
- * Named by its required `label`, as each credit and performer row names it.
- */
 const meta = {
   title: "Song editor/PersonAutocomplete",
   component: PersonAutocomplete,
@@ -37,7 +33,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Empty: Story = {};
 
-/** The highlight is announced through the field, which keeps focus throughout. */
 export const Suggestions: Story = {
   play: async ({ canvas }) => {
     const field = canvas.getByRole("combobox", { name: "Composer" });

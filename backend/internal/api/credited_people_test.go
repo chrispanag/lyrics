@@ -14,7 +14,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// creditedPeoplePage reads one page of GET /credited-people as a guest.
 func (h *harness) creditedPeoplePage(query string) httpx.ListResponse[store.CreditedPerson] {
 	h.t.Helper()
 
@@ -25,7 +24,6 @@ func (h *harness) creditedPeoplePage(query string) httpx.ListResponse[store.Cred
 	return decode[httpx.ListResponse[store.CreditedPerson]](h.t, resp)
 }
 
-// seedPerson stores a person, credited on nothing.
 func (h *harness) seedPerson(name string) *store.Person {
 	h.t.Helper()
 
@@ -44,8 +42,6 @@ func personIDs(people []store.CreditedPerson) []uuid.UUID {
 	return out
 }
 
-// creditSong stores a song crediting `writer` as its composer and `singer` as
-// the performer of its one recording; either may be nil.
 func (h *harness) creditSong(title string, writer, singer *store.Person) uuid.UUID {
 	h.t.Helper()
 
@@ -63,9 +59,6 @@ func (h *harness) creditSong(title string, writer, singer *store.Person) uuid.UU
 	return song.ID
 }
 
-// The sitemap's people: a writer and a performer both count, since a person's
-// catalog page lists both; someone on no song does not, their page being an
-// empty catalog; and someone who wrote and performed one song is one entry.
 func TestCreditedPeopleAreThoseOnASong(t *testing.T) {
 	h := newHarness(t)
 	adminTok := h.tokenFor("admin@example.com", store.RoleAdmin)
@@ -90,7 +83,6 @@ func TestCreditedPeopleAreThoseOnASong(t *testing.T) {
 		t.Errorf("total = %d, want 3", page.Meta.Total)
 	}
 
-	// Losing their last song takes them out.
 	if resp := h.do("DELETE", "/api/v1/songs/"+sung.String(), adminTok, nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("delete song status = %d, want 204", resp.StatusCode)
 	}
@@ -114,9 +106,6 @@ func TestCreditedPeopleCarryOnlyAddressFields(t *testing.T) {
 	}
 }
 
-// Oldest first, id as tiebreak, so the walk's pages cannot shift under it,
-// not even for a rename (which would move a row in /people's order); and a
-// person created mid-walk appends after the last page.
 func TestCreditedPeopleWalkInAStableOrder(t *testing.T) {
 	h := newHarness(t)
 	adminTok := h.tokenFor("admin@example.com", store.RoleAdmin)
@@ -139,7 +128,6 @@ func TestCreditedPeopleWalkInAStableOrder(t *testing.T) {
 		t.Errorf("first page meta = %+v, want total 5, limit 2, offset 0", first.Meta)
 	}
 
-	// Between pages: a rename that would reorder a name sort, and a newcomer.
 	rename := "/api/v1/people/" + want[len(want)-1].String()
 	if resp := h.do("PATCH", rename, adminTok, map[string]any{"name": "Aaa First By Name"}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("rename status = %d, want 200", resp.StatusCode)
@@ -156,7 +144,6 @@ func TestCreditedPeopleWalkInAStableOrder(t *testing.T) {
 		t.Errorf("walk = %v, want %v then the late person %v", walked, want, late.ID)
 	}
 
-	// The API's usual clamp.
 	if page := h.creditedPeoplePage("?limit=1000"); page.Meta.Limit != httpx.MaxLimit {
 		t.Errorf("limit = %d, want clamped to %d", page.Meta.Limit, httpx.MaxLimit)
 	}

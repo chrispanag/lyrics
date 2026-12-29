@@ -16,16 +16,10 @@ const matches = [
   makeSong({ id: "song-3", slug: "aspro-poykamiso", title: "Άσπρο Πουκάμισο" }),
 ];
 
-/**
- * The song page's quick search. Each story types into the box, so what it
- * shows is the open panel; the specs in `SongSearch.test.tsx` own the
- * behavior, and these own how each state looks.
- */
 const meta = {
   title: "Song page/SongSearch",
   component: SongSearch,
   parameters: { route: "/songs/thalassa-platia" },
-  // Room below the box for the panel, which overlays what follows it.
   decorators: [
     (Story) => (
       <div className="min-h-96">
@@ -38,10 +32,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Answers the catalog search with whatever `respond` returns. */
 const answerSearch = (respond: () => Response) => http.get(`${API}/api/v1/songs`, respond);
 
-/** Types into the box, which is what opens the panel, and returns the box. */
 async function search(canvas: ReturnType<typeof within>, text: string) {
   const box = canvas.getByRole("combobox", { name: /search songs/i });
   await userEvent.type(box, text);
@@ -58,7 +50,6 @@ export const Results: Story = {
     const box = await search(canvas, "τραγ");
     const first = await canvas.findByRole("option", { name: /Λίμνης/ });
 
-    // Focus never leaves the box: the highlight is aria-activedescendant.
     await userEvent.keyboard("{ArrowDown}");
     await expect(box).toHaveFocus();
     await expect(box).toHaveAttribute("aria-activedescendant", first.id);
@@ -85,7 +76,6 @@ export const NoMatches: Story = {
   },
 };
 
-/** A failed search says so, rather than claiming nothing matched. */
 export const Failed: Story = {
   beforeEach({ msw }) {
     msw.use(answerSearch(() => apiError(500, "internal", "boom")));

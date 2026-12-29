@@ -28,7 +28,6 @@ describe("parseSegments", () => {
     expect(parseSegments("⟦only⟧")).toEqual([{ text: "only", highlighted: true }]);
   });
 
-  // A truncated snippet must still show its text rather than vanishing.
   it("recovers from an unterminated marker", () => {
     expect(parseSegments("start ⟦dangling")).toEqual([
       { text: "start ", highlighted: false },
@@ -49,8 +48,6 @@ describe("Snippet", () => {
     expect(mark.tagName).toBe("MARK");
   });
 
-  // ts_headline returns lyrics verbatim, so contributor markup arrives here and
-  // must only ever be displayed.
   it("renders markup in lyrics as text, never as elements", () => {
     const { container } = render(
       <Snippet text={`innocent <img src=x onerror=alert(1)> ⟦θάλασσα⟧ here`} />,
@@ -58,7 +55,6 @@ describe("Snippet", () => {
 
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("script")).toBeNull();
-    // The characters are still shown to the reader, just inertly.
     expect(container.textContent).toContain("<img src=x onerror=alert(1)>");
   });
 

@@ -1,5 +1,3 @@
-// Shared by the signed-in app and the standalone offline reader. Only the
-// online app can supply authenticated reads. No token is persisted here.
 export function currentOwner() {
   if (localStorage.getItem("lyrics:session") === null) return null;
   const profile = JSON.parse(localStorage.getItem("lyrics:last-user"));
@@ -34,8 +32,6 @@ export async function savedLists(owner) {
   return owner === currentOwner() ? snapshot : null;
 }
 
-// Bound concurrency and share song reads across lists. Rebuild membership
-// from the server on each pass, even when the list timestamp hasn't changed.
 async function collect(items, load) {
   const results = [];
   let next = 0;
@@ -91,7 +87,6 @@ export async function syncLists(owner, request, signal) {
     const credits = [...new Set((row.credits ?? []).map((credit) => credit.name))].join(" · ");
     return { id, slug, title, alt_title, language, updated_at, lyrics, credits };
   });
-  // An interrupted download must not replace the last complete snapshot.
   if (!signal.aborted && currentOwner() === owner) await access(owner, { lists, songs });
 }
 
@@ -114,7 +109,6 @@ export function watchLists(owner, client, request, signal) {
       await syncLists(owner, request, controller.signal);
       if (!controller.signal.aborted) lastSync = Date.now();
     } catch {
-      // Stop sibling reads on the first failure. Keep the last complete copy.
       controller.abort();
     } finally {
       if (active === controller) active = null;

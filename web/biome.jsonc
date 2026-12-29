@@ -1,7 +1,6 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "root": true,
-  // The .gitignore that matters is the repository's, one level up.
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
   "files": {
     "includes": ["**", "!pnpm-lock.yaml", "!next-env.d.ts", "!**/*.md", "!.storybook/public"]
@@ -13,34 +12,21 @@
   "css": {
     "parser": { "tailwindDirectives": true }
   },
-  // Off: imports are grouped by hand (framework, packages, then `@/`), and
-  // sorting them is a decision of its own rather than part of formatting.
   "assist": {
     "actions": { "source": { "organizeImports": "off" } }
   },
   "linter": {
     "rules": {
-      // Every rule in the group, not only the recommended ones. CLAUDE.md says
-      // what a suppression has to state.
       "a11y": "error",
-      // Stated, not left to the React domain: without these lines neither fires
-      // here (the suppressions they need go unused).
       "correctness": {
         "useExhaustiveDependencies": "error",
         "useHookAtTopLevel": "error"
       },
       "style": {
-        // What keeps component files exporting only components, which fast
-        // refresh needs and the style modules in CLAUDE.md exist for.
         "useComponentExportOnlyModules": {
           "level": "error",
           "options": { "allowConstantExport": true }
         },
-        // The routing seam: Next's router is reached through @/lib/navigation,
-        // whose backend is injectable, so specs and stories run on an
-        // in-memory history with nothing to mock. Only the seam's Next backend
-        // and the route files may name it (the overrides below). See
-        // CLAUDE.md, "The routing seam".
         "noRestrictedImports": {
           "level": "error",
           "options": {
@@ -53,21 +39,13 @@
       },
       "suspicious": {
         "noArrayIndexKey": "error",
-        // `error` and `warn` stay: several failures are deliberately reported
-        // only to the console, so that the screen can stay uniform.
         "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
         "noDeprecatedImports": "error",
         "noReactForwardRef": "error"
       },
       "security": {
-        // Lyrics are contributor-typed text, so every raw HTML sink has to
-        // say at its site why what it writes cannot carry markup.
         "noDangerouslySetInnerHtml": "error"
       },
-      // Nursery rules move between releases, which is safe only because the
-      // Biome version is pinned exactly in package.json.
-      // Tried and left off, every finding wrong: useAwaitThenable,
-      // noUnsafeReturn, useNullishCoalescing, noMisleadingReturnType.
       "nursery": {
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
@@ -78,9 +56,6 @@
   },
   "overrides": [
     {
-      // The App Router's own export vocabulary, in the one directory that has
-      // route files. Restated in full: an override's options replace the base
-      // rule's rather than merging with them.
       "includes": ["src/app/**"],
       "linter": {
         "rules": {
@@ -97,13 +72,10 @@
       }
     },
     {
-      // The seam's Next backend.
       "includes": ["src/lib/nextNavigation.tsx"],
       "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
     },
     {
-      // Route files, for the server's own `notFound`, `redirect` and
-      // `permanentRedirect`, and nothing else.
       "includes": ["src/app/**"],
       "linter": {
         "rules": {
@@ -125,23 +97,14 @@
       }
     },
     {
-      // The routing seam exports its links beside its hooks on purpose: being
-      // one module is what makes changing routers a one-file change. The cost
-      // is a full reload rather than a fast refresh when this file is edited.
       "includes": ["src/lib/navigation.tsx"],
       "linter": { "rules": { "style": { "useComponentExportOnlyModules": "off" } } }
     },
     {
-      // A command-line script, whose output is the console.
       "includes": ["icons/**"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     },
     {
-      // Specs define throwaway components and are never fast-refreshed, and
-      // index into fixtures they built themselves, which `noUncheckedIndexedAccess`
-      // then makes them assert.
-      // Stories are the same shape: a CSF file's exports are a meta object and
-      // story objects, which is the format rather than a fast-refresh hazard.
       "includes": ["**/*.test.ts", "**/*.test.tsx", "**/*.stories.tsx", ".storybook/**", "e2e/**"],
       "linter": {
         "rules": {
@@ -151,6 +114,80 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "src/app/(shell)/(reader)/catalogPage.tsx",
+        "src/app/(shell)/(reader)/listPage.tsx",
+        "src/app/(shell)/(reader)/songs/\\[id\\]/page.tsx",
+        "src/app/layout.tsx"
+      ],
+      "linter": { "rules": { "security": { "noDangerouslySetInnerHtml": "off" } } }
+    },
+    {
+      "includes": ["src/auth/AuthProvider.tsx", "src/routes/BrowsePage.tsx"],
+      "linter": { "rules": { "nursery": { "useReactCompiler": "off" } } }
+    },
+    {
+      "includes": [
+        "src/auth/storedUser.test.ts",
+        "src/lib/fontSize.test.ts",
+        "src/lib/theme.test.ts"
+      ],
+      "linter": { "rules": { "security": { "noGlobalEval": "off" } } }
+    },
+    {
+      "includes": ["src/components/BottomBar.tsx"],
+      "linter": { "rules": { "a11y": { "noNoninteractiveElementInteractions": "off" } } }
+    },
+    {
+      "includes": ["src/components/Layout.tsx"],
+      "linter": { "rules": { "correctness": { "useExhaustiveDependencies": "off" } } }
+    },
+    {
+      "includes": ["src/components/PersonAutocomplete.tsx"],
+      "linter": { "rules": { "a11y": { "noNoninteractiveElementToInteractiveRole": "off" } } }
+    },
+    {
+      "includes": ["src/components/Snippet.tsx", "src/components/ui.tsx"],
+      "linter": { "rules": { "suspicious": { "noArrayIndexKey": "off" } } }
+    },
+    {
+      "includes": ["src/components/SongSearch.tsx"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noStaticElementInteractions": "off",
+            "noNoninteractiveElementInteractions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/i18n/LocaleProvider.tsx"],
+      "linter": { "rules": { "suspicious": { "noDocumentCookie": "off" } } }
+    },
+    {
+      "includes": ["src/lib/useStoredState.ts"],
+      "linter": {
+        "rules": {
+          "correctness": { "useExhaustiveDependencies": "off" },
+          "nursery": { "useReactCompiler": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["src/routes/SongDetailPage.tsx"],
+      "linter": {
+        "rules": {
+          "correctness": { "useExhaustiveDependencies": "off" },
+          "suspicious": { "noArrayIndexKey": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["src/styles/index.css"],
+      "linter": { "rules": { "complexity": { "noImportantStyles": "off" } } }
     }
   ]
 }

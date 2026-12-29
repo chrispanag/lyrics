@@ -28,42 +28,19 @@ import {
 import { SESSION_ATTRIBUTE, storeUser, storedUser } from "./storedUser";
 import type { User } from "@/lib/types";
 
-/**
- * The step-up scope that proves an address. Must match the Prelude application
- * config and `EmailVerifyScope` (Go).
- */
 const EMAIL_VERIFY_SCOPE = "email:verify";
 
-/**
- * Prelude's reserved scope for writing a password. One config entry serves both
- * reset and change-password, so it is set for the stricter (a code); see
- * CLAUDE.md, "Password reset".
- */
 const PASSWORD_WRITE_SCOPE = "prld:pwd:write";
 
-/**
- * Drives the Prelude session and exposes the local user. The session client
- * lives in `./session`, outside React, so a token exists before the first effect.
- */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // A guest, as a server renders, until the last session's snapshot
-  // (./storedUser) is taken before the first paint: a refresh flashes no guest
-  // chrome. `loading` still means nothing is known; every redirect reads it.
-  // Inline rather than `useStoredState`: the compiler lint cannot see that
-  // hook's setter as stable, and every callback below calls this one.
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   useLayoutEffect(() => {
-    // biome-ignore lint/nursery/useReactCompiler: read once before paint, for the reason above.
     setUser(storedUser());
-    // React draws the right chrome from here; the boot script's hint would keep
-    // Sign in hidden from a reader who signs out.
     document.documentElement.removeAttribute(SESSION_ATTRIBUTE);
   }, []);
   const queryClient = useQueryClient();
 
-  // The open challenge per scope. Keyed by scope so no flow can reuse another's
-  // challenge; reusing its own keeps a remount from retiring the emailed code.
   const challenges = useRef<Record<string, string | null>>({});
 
   const loadProfile = useCallback(async (): Promise<User | null> => {
@@ -81,23 +58,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loadProfile],
   );
 
-  // The token provider is registered by `./session` at import time, never
-  // here. This handler needs React state, and no 401 can arrive before effects.
   useEffect(() => {
     setUnauthorizedHandler(() => {
       storeUser(null);
       setUser(null);
-      // Same cleanup as `logout`: otherwise the next user sees the last one's
-      // cached lists while refetching.
       queryClient.clear();
-      // A leftover challenge would show the next user a code form for a code
-      // nobody sent them.
       challenges.current = {};
     });
     return () => setUnauthorizedHandler(null);
   }, [queryClient]);
 
-  // Restore an existing session on first paint.
   useEffect(() => {
     let cancelled = false;
 
@@ -123,11 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfile]);
 
-  // Initial guest rendering must not clear the previous account before
-  // session restoration. Never sync from the speculative stored profile.
   useEffect(() => {
-    // A transient token or profile failure leaves the session hint intact.
-    // Keep the offline copy without granting access to the online app.
     if (!loading && (user || !mayHaveSession())) storeUser(user);
   }, [loading, user]);
 
@@ -137,22 +103,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     void import("../../public/list-cache.js")
       .then(({ watchLists }) => watchLists(owner, queryClient, apiFetch, controller.signal))
-      .catch(() => {}); // Offline support must not block an online session.
+      .catch(() => {});
     return () => controller.abort();
   }, [owner, queryClient]);
 
-  // Everything after Prelude mints a session, whichever credential opened it
-  // (password reset's code included); skipping a step leaves it half signed in.
   const completeSignIn = useCallback(async () => {
-    // Before the profile load, whose token would otherwise be answered as a guest's.
     markSession(true);
-    // The cache still holds the signed-out state until it is dropped.
     await (await sessionClient()).invalidateCache();
 
     const profile = await loadProfile();
     setUser(profile);
     if (!profile) storeUser(null);
-    // Cached responses were fetched as a guest and may now differ.
     await queryClient.invalidateQueries();
   }, [loadProfile, queryClient]);
 
@@ -174,7 +135,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string;
       displayName?: string;
     }) => {
-      // Our API creates the Prelude account; the SDK cannot.
       await apiFetch<User>("/api/v1/auth/register", {
         method: "POST",
         anonymous: true,
@@ -184,30 +144,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           display_name: displayName?.trim() ? displayName.trim() : null,
         },
       });
-      // Signed in but unverified: the server refuses most routes until the code.
       await login(email, password);
     },
     [login],
   );
 
-  // Tells our API to read the granted scope off the token and mark the account
-  // verified.
   const recordVerification = useCallback(async () => {
-    // Forced refresh: a cached token may predate the grant and get a 403.
     await getAccessToken(true);
     setUser(await apiFetch<User>("/api/v1/auth/verify-email", { method: "POST" }));
   }, []);
 
-  /**
-   * Requests a step-up for a scope and has Prelude send the code it asks for.
-   *
-   * Remembers the challenge under its scope. `continue` (granted outright,
-   * nothing emailed) is returned for each caller to interpret; `block` throws.
-   */
   const openStepUp = useCallback(async (scope: string) => {
-    // Local to this call, so a leftover id in the record cannot stand in for a
-    // challenge this call never got. An object, since TypeScript infers a `let`
-    // assigned only in a callback as `never`.
     const opened: { id: string | null } = { id: null };
 
     const sdk = await sessionClient();
@@ -219,7 +166,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (status === "continue") {
-      // Nothing to answer, so nothing may be left claiming otherwise.
       challenges.current[scope] = null;
       return status;
     }
@@ -236,28 +182,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startEmailVerification = useCallback(async () => {
-    // A second challenge would retire the code already in the inbox.
     if (challenges.current[EMAIL_VERIFY_SCOPE]) return;
 
-    // Granted outright: nothing to type, so record it now.
     if ((await openStepUp(EMAIL_VERIFY_SCOPE)) === "continue") {
       await recordVerification();
     }
   }, [openStepUp, recordVerification]);
 
-  /**
-   * Sends the code for a scope again, opening a fresh challenge when there is
-   * none or the retry fails (an expired challenge can never be retried).
-   */
   const resendCode = useCallback(async (scope: string, open: () => Promise<void>) => {
     const challengeId = challenges.current[scope];
     if (challengeId) {
       try {
-        // Without an ID Prelude retries whichever flow started last.
         await (await sessionClient()).retryOTP({ challengeId });
         return;
       } catch (caught) {
-        // Logged: a Prelude outage looks identical from here.
         console.error(`The "${scope}" code could not be resent:`, caught);
         challenges.current[scope] = null;
       }
@@ -276,7 +214,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!challengeId) {
         throw new Error("No verification is in progress.");
       }
-      // A wrong code throws here. On success the SDK refreshes the session.
       await (await sessionClient()).checkOTP({ code, challengeId });
       challenges.current[EMAIL_VERIFY_SCOPE] = null;
       await recordVerification();
@@ -284,34 +221,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [recordVerification],
   );
 
-  // Declared before confirmPasswordResetCode, whose dependency array reads it.
   const logout = useCallback(async () => {
     try {
       await (await sessionClient()).logout();
     } finally {
-      // Clear local state even if the revocation call failed.
       markSession(false);
       setUser(null);
       queryClient.clear();
-      // Every scope's challenge: a leftover would show the next user a code
-      // form for a code nobody sent them.
       challenges.current = {};
     }
-    // biome-ignore lint/nursery/useReactCompiler: the list is complete; everything else read is a state setter or a ref.
   }, [queryClient]);
 
-  // The emailed code is a login (Prelude has no anonymous step-up); the write
-  // is authorized by a step-up on the session it opens. See CLAUDE.md,
-  // "Password reset".
   const startPasswordReset = useCallback(async (email: string) => {
     if (!OTP_LOGIN_CONFIG_ID) {
-      // Named so the screen reports misconfiguration, not a Prelude outage.
       throw namedError(
         RESET_UNCONFIGURED_ERROR,
         "Password reset is unconfigured: NEXT_PUBLIC_PRELUDE_OTP_LOGIN_CONFIG_ID is empty.",
       );
     }
-    // Drop any challenge a previous attempt ("Start over") left open.
     challenges.current[PASSWORD_WRITE_SCOPE] = null;
 
     await (await sessionClient()).startOTP({
@@ -327,33 +254,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const confirmPasswordResetCode = useCallback(
     async (code: string) => {
       const sdk = await sessionClient();
-      // A wrong code throws here as a typed SDK error.
       await sdk.checkOTP({ code });
 
-      // From here the visitor is signed in and the code is spent, so any
-      // failure below ends the session; the recovery is "Start over".
       try {
         await completeSignIn();
 
         if ((await openStepUp(PASSWORD_WRITE_SCOPE)) === "review") {
-          // A second code was emailed (the shared config demands one);
-          // `confirmPasswordWriteCode` answers it.
           return { secondCodeSent: true };
         }
 
-        // Granted outright refreshes nothing; canChangePassword forces the
-        // refresh, or the write 403s with nothing wrong with the password.
         if (!(await sdk.canChangePassword())) {
           throw new Error("The session did not receive permission to change the password.");
         }
         return { secondCodeSent: false };
       } catch (caught) {
-        // Its own try, so a failed revocation cannot replace the cause.
         try {
           await logout();
-        } catch {
-          /* already failing; the original cause is the one worth reporting */
-        }
+        } catch {}
         throw caught;
       }
     },
@@ -361,12 +278,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const startPasswordChange = useCallback(async () => {
-    // A second challenge would retire the code already in the inbox.
     if (challenges.current[PASSWORD_WRITE_SCOPE]) return;
 
     if ((await openStepUp(PASSWORD_WRITE_SCOPE)) === "continue") {
-      // Refused: with no code, nothing proves more than the session (which a
-      // thief would also have).
       throw namedError(
         PASSWORD_CHANGE_UNAVAILABLE_ERROR,
         `Prelude granted "${PASSWORD_WRITE_SCOPE}" with no challenge, so nothing re-proves the account.`,
@@ -381,12 +295,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const sdk = await sessionClient();
-    // Cleared after the check: a wrong code leaves the challenge open to retry.
     await sdk.checkOTP({ code, challengeId });
     challenges.current[PASSWORD_WRITE_SCOPE] = null;
 
-    // Checked on a fresh token so a missing grant fails here, nameably, rather
-    // than as a rejected password a step later.
     if (!(await sdk.canChangePassword())) {
       throw new Error("The session did not receive permission to change the password.");
     }
@@ -399,7 +310,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(async (password: string) => {
     await (await sessionClient()).changePassword(password);
-    // Nothing local to reload: the password lives in Prelude.
   }, []);
 
   const signOutOtherDevices = useCallback(async () => {
@@ -412,7 +322,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const failures = (result?.results ?? []).filter((rule) => !rule.valid);
       return { valid: result?.valid ?? true, failures };
     } catch {
-      // Rules unavailable: let the server judge.
       return { valid: true, failures: [] };
     }
   }, []);

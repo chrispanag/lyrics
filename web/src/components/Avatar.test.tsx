@@ -22,14 +22,12 @@ describe("Avatar", () => {
 
     render(<Avatar user={user} />);
 
-    // Written out, not composed like the code, so one mistake cannot pass twice.
     expect(screen.getByRole("presentation")).toHaveAttribute(
       "src",
       `${API}/api/v1/users/${user.id}/avatar?v=2026-08-22T20%3A00%3A00Z`,
     );
   });
 
-  // The version in the query string is the only thing that busts the cache.
   it("changes the address when the picture is replaced", () => {
     const { rerender } = render(
       <Avatar user={makeUser({ avatar_updated_at: "2026-08-22T20:00:00Z" })} />,
@@ -53,7 +51,6 @@ describe("Avatar", () => {
     expect(screen.getByRole("presentation")).toHaveAttribute("loading", "lazy");
   });
 
-  // A picture that fails to load is still a picture; no initials underneath.
   it("decides from the record, not from the response", () => {
     render(
       <Avatar

@@ -1,14 +1,7 @@
-// @vitest-environment node
 import { describe, expect, it } from "vitest";
 
 import nextConfig from "../next.config";
 import { ADMIN_TABS } from "@/routes/adminTabs";
-
-/*
- * What `next.config.ts` decides before any route renders. The production server is what
- * shows it working (a document load of /admin answering 307); this pins that the
- * entry is there and still reads its destination from the tab list.
- */
 
 describe("next.config redirects", () => {
   it("sends /admin to the first tab as a real redirect, not a permanent one", async () => {

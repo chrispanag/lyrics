@@ -40,11 +40,6 @@ export function useUpdateProfile() {
   });
 }
 
-/**
- * Stores a profile picture, replacing any previous one. Answers with the
- * updated user. Unsettles `["users"]`, whose cached `avatar_updated_at` is
- * what `Avatar` decides from.
- */
 export function useUploadAvatar() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -15,27 +15,17 @@ func TestBuildTSQuery(t *testing.T) {
 		{"collapses repeated spaces", "a    b", `'a':* & 'b':*`},
 		{"keeps accents for the SQL side to normalize", "Θάλασσα", `'Θάλασσα':*`},
 
-		// Quoting, not stripping, is what neutralizes the operators — the
-		// characters survive into the lexeme and are parsed as ordinary text.
 		{"tsquery operators are inert", "a&b|c!d", `'a&b|c!d':*`},
 		{"parentheses are inert", "(a)", `'(a)':*`},
 		{"phrase operator is inert", "a<->b", `'a<->b':*`},
 
-		// A single quote would terminate the lexeme and let the rest of the
-		// string be parsed as tsquery syntax, so it must be doubled.
 		{"single quote is escaped", "don't", `'don''t':*`},
 
-		// tsquery's escape character: a trailing one would swallow the closing
-		// quote and make to_tsquery raise a 500.
 		{"trailing backslash is escaped", `a\`, `'a\\':*`},
 		{"embedded backslash is escaped", `AC\DC`, `'AC\\DC':*`},
 		{"backslash and quote together", `a\'b`, `'a\\''b':*`},
-		// The bare `|` is dropped as an unusable term, so the surviving lexemes
-		// carry their quotes escaped and the operator never reaches the parser.
 		{"quote injection attempt", `x' | 'y`, `'x''':* & '''y':*`},
 
-		// Terms that can never yield a lexeme are dropped: emitting `'':*`
-		// is a hard syntax error in to_tsquery.
 		{"punctuation-only term dropped", "αγαπη ...", `'αγαπη':*`},
 		{"all terms unusable", "... ---", ""},
 
@@ -67,7 +57,6 @@ func TestSlugify(t *testing.T) {
 		{"punctuation collapses", "Rock & Roll!", "rock-roll"},
 		{"leading and trailing trimmed", "  --Rock--  ", "rock"},
 
-		// Without transliteration these would slugify to "".
 		{"greek transliterated", "Έντεχνο", "entechno"},
 		{"greek two words", "Λαϊκό Τραγούδι", "laiko-tragoydi"},
 		{"greek final sigma", "Ρεμπέτικος", "rempetikos"},
@@ -103,7 +92,6 @@ func TestRoleAtLeast(t *testing.T) {
 		{RoleUser, RoleContributor, false},
 		{RoleUser, RoleAdmin, false},
 
-		// An unset or bogus role must fail closed, including against itself.
 		{"", RoleUser, false},
 		{"", "", false},
 		{"superuser", RoleUser, false},

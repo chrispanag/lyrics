@@ -3,14 +3,6 @@ import { Fact, FactList } from "@/components/FactList";
 import { Sheet } from "@/components/ui";
 import type { Song, SongPopularity } from "@/lib/types";
 
-/**
- * A song's tallies, as rows, in the Stats sheet. Views are the song page's opens, each
- * visitor counted once (`useRecordSongClick`). `list_adds` counts every
- * placement and never falls; `list_users` is who has it in a list now.
- *
- * No "added on" date: `created_at` is when a row was inserted, which for the
- * imported catalog is the import, the same for nearly every song.
- */
 export function SongStats({ popularity }: { popularity: SongPopularity }) {
   const t = useMessages();
 
@@ -33,7 +25,6 @@ export function SongStats({ popularity }: { popularity: SongPopularity }) {
   );
 }
 
-/** The tallies out of the way of reading the song: the cards carry none. */
 export function SongStatsSheet({
   song,
   open,

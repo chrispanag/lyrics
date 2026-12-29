@@ -12,11 +12,8 @@ import (
 	"testing"
 )
 
-// Opaque is the fill SolidPNG takes when a test only cares about the size.
 var Opaque = color.NRGBA{R: 0x33, G: 0x66, B: 0x99, A: 0xff}
 
-// SolidPNG encodes a one-color PNG of the given size; a zero-alpha fill gives
-// a transparent image.
 func SolidPNG(tb testing.TB, width, height int, fill color.NRGBA) []byte {
 	tb.Helper()
 
@@ -30,9 +27,6 @@ func SolidPNG(tb testing.TB, width, height int, fill color.NRGBA) []byte {
 	return out.Bytes()
 }
 
-// BandsPNG encodes a PNG of equal-width vertical bands, one square of the given
-// edge per fill. With an odd number of fills the centered square crop is exactly
-// the middle band, distinguishing a crop from a squash.
 func BandsPNG(tb testing.TB, band int, fills ...color.NRGBA) []byte {
 	tb.Helper()
 
@@ -49,12 +43,9 @@ func BandsPNG(tb testing.TB, band int, fills ...color.NRGBA) []byte {
 	return out.Bytes()
 }
 
-// SolidJPEG encodes a one-color JPEG of the given size, the format the browser
-// uploads.
 func SolidJPEG(tb testing.TB, width, height int) []byte {
 	tb.Helper()
 
-	// Mid-gray needs neutral chroma (0x80); zero Cb/Cr is not gray.
 	img := image.NewYCbCr(image.Rect(0, 0, width, height), image.YCbCrSubsampleRatio420)
 	for i := range img.Y {
 		img.Y[i] = 0x80
@@ -71,19 +62,14 @@ func SolidJPEG(tb testing.TB, width, height int) []byte {
 	return out.Bytes()
 }
 
-// PNGHeader builds a PNG that declares the given dimensions and carries no
-// pixel data: a decompression bomb, since the size is read from IHDR first.
 func PNGHeader(width, height uint32) []byte {
 	var data [13]byte
 	binary.BigEndian.PutUint32(data[0:], width)
 	binary.BigEndian.PutUint32(data[4:], height)
-	// 8 bits per channel, truecolor with alpha, and the only compression,
-	// filter and interlace methods PNG defines.
 	copy(data[8:], []byte{8, 6, 0, 0, 0})
 	ihdr := append([]byte("IHDR"), data[:]...)
 
 	out := []byte("\x89PNG\r\n\x1a\n")
-	// A chunk's length counts its data; its checksum covers the type as well.
 	out = binary.BigEndian.AppendUint32(out, uint32(len(data)))
 	out = append(out, ihdr...)
 	return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(ihdr))

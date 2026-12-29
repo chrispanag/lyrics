@@ -6,8 +6,6 @@ import { API, makeUser } from "@/test/handlers";
 import { server } from "@/test/server";
 import { storeUser } from "./storedUser";
 
-// The real client contacts a live session domain. The stub answers `refresh()`
-// like a restored session, and counts how many were built and refreshed.
 const sdk = vi.hoisted(() => ({ built: 0, failNext: false, refreshes: 0 }));
 
 vi.mock("@prelude.so/js-sdk/session", () => ({
@@ -32,14 +30,12 @@ vi.mock("@prelude.so/js-sdk/session", () => ({
 
 const HINT = "lyrics:session";
 
-/** An SDK error as the session domain's 401 throws it. */
 function unauthorized(): Error {
   const error = new Error("Unauthorized");
   error.name = "UnauthorizedError";
   return error;
 }
 
-// Every spec but the guest's has signed in on this browser before.
 beforeEach(() => {
   localStorage.setItem(HINT, "");
   sdk.refreshes = 0;
@@ -50,8 +46,6 @@ afterEach(() => {
 });
 
 describe("auth/session", () => {
-  // Registering from an effect is too late: child queries fetch first, as a
-  // guest. Importing the module must be the whole registration — no React here.
   it("registers the token provider at import time", async () => {
     const seen: (string | null)[] = [];
     server.use(
@@ -61,26 +55,22 @@ describe("auth/session", () => {
       }),
     );
 
-    // Nothing has registered yet, so this is the module default talking.
     await apiFetch("/api/v1/me");
     expect(seen).toEqual([null]);
 
     await import("./session");
-    // Registered, but nothing built yet: a server imports this too.
     expect(sdk.built).toBe(0);
 
     await apiFetch("/api/v1/me");
     expect(seen).toEqual([null, "Bearer token-0"]);
   });
 
-  // Two clients would disagree about the session.
   it("builds one SDK client however often it is asked for", async () => {
     const { sessionClient } = await import("./session");
 
     expect(await sessionClient()).toBe(await sessionClient());
   });
 
-  // A 401 retry's forceRefresh must reach the SDK, or it resends the dead token.
   it("drops the SDK's cached token before a forced refresh", async () => {
     const { getAccessToken } = await import("./session");
 
@@ -88,7 +78,6 @@ describe("auth/session", () => {
     expect(await getAccessToken(true)).toBe("token-1");
   });
 
-  // A kept rejection would refuse every later call for the life of the page.
   it("builds the client again after a failed construction", async () => {
     vi.resetModules();
     const { sessionClient } = await import("./session");
@@ -98,7 +87,6 @@ describe("auth/session", () => {
     await expect(sessionClient()).resolves.toBeDefined();
   });
 
-  // Not a guest: read as one, a signed-in visitor would lose their session.
   it("fails the token rather than reporting no session when the SDK cannot load", async () => {
     vi.resetModules();
     const { getAccessToken } = await import("./session");
@@ -115,7 +103,6 @@ describe("auth/session", () => {
     expect(await getAccessToken()).toBeNull();
   });
 
-  // A guest's refresh is a 401 the browser logs on every page.
   it("answers a guest without asking the session domain", async () => {
     const { getAccessToken } = await import("./session");
     localStorage.removeItem(HINT);
@@ -133,7 +120,6 @@ describe("auth/session", () => {
     expect(localStorage.getItem(HINT)).toBeNull();
   });
 
-  // Read as signed out for good, a dropped connection would end the session.
   it("keeps the session through a failure that is not a refusal", async () => {
     const { getAccessToken, sessionClient } = await import("./session");
     vi.spyOn(await sessionClient(), "refresh").mockRejectedValueOnce(new TypeError("offline"));
@@ -142,7 +128,6 @@ describe("auth/session", () => {
     expect(await getAccessToken()).not.toBeNull();
   });
 
-  // Signed in before the hint shipped: only the profile snapshot says so.
   it("takes a profile snapshot as a session to restore", async () => {
     vi.resetModules();
     localStorage.removeItem(HINT);
@@ -153,7 +138,6 @@ describe("auth/session", () => {
     expect(await getAccessToken()).not.toBeNull();
   });
 
-  // A full quota reads but refuses writes; the session just opened is still one.
   it("keeps a session it could not record", async () => {
     const { getAccessToken, markSession } = await import("./session");
     localStorage.removeItem(HINT);

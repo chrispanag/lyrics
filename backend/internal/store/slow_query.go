@@ -11,8 +11,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/httpx"
 )
 
-// Measure through Rows.Close, including result consumption. Never log SQL,
-// arguments, error text or returned data. Request IDs link back to HTTP logs.
 type (
 	slowQueryTracer struct{ threshold time.Duration }
 	queryStartKey   struct{}

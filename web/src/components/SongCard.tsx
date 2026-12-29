@@ -10,17 +10,6 @@ import { Link, usePathname, useRouter } from "@/lib/navigation";
 import { useIntentPrefetch } from "@/lib/useIntentPrefetch";
 import type { CatalogSong } from "@/lib/types";
 
-/**
- * Memoized: browse re-renders on every keystroke, and song objects from the
- * query cache have stable identity.
- *
- * `listId` (passed by list rows only) keeps `?list=` on the song's address.
- *
- * A row of a song list rather than a card: no border and no box until the
- * pointer or the open song gives it a fill. Its height follows its content, so
- * a song with nobody credited and no genres is a title and a year. Separated
- * from its neighbors by spacing alone, which the list sets.
- */
 export const SongCard = memo(function SongCard({
   song,
   listId,
@@ -28,14 +17,11 @@ export const SongCard = memo(function SongCard({
 }: {
   song: CatalogSong;
   listId?: string;
-  /** Catalog filters to keep on the song's address, as a query string. */
   search?: string;
 }) {
   const open = songRefFromPath(usePathname());
   const current = open !== null && songMatchesRef(song, open);
 
-  // The prefetched route already hands the song to React Query. A separate
-  // client prefetch would race the same read and transfer the lyrics twice.
   const router = useRouter();
   const href = songHref(song, listId, search);
   const prefetch = useCallback(() => {
@@ -65,8 +51,6 @@ export const SongCard = memo(function SongCard({
           />
         )}
 
-        {/* A chip is drawn on `subtle`, the row's own fill under the pointer,
-            so there the chips step up a shade to keep their shape. */}
         {song.genres.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1.5 group-hover:*:bg-muted">
             {song.genres.map((genre) => (
@@ -76,9 +60,6 @@ export const SongCard = memo(function SongCard({
         )}
       </div>
 
-      {/* A column of its own, as wide with a year as without, so years line
-          up down the list and every title has the same room. On the title's
-          baseline: `items-baseline` takes the left column's first line. */}
       <span className="w-[4ch] shrink-0 text-right text-sm tabular-nums text-fg-tertiary">
         {song.release_year ?? ""}
       </span>

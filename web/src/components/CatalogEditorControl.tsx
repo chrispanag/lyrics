@@ -95,7 +95,6 @@ function EditorSheet({ target, close }: { target: CatalogEditorTarget; close: ()
         });
         client.setQueryData(keys.person(person.id), updated);
         if (person.nicknames?.join("\n") !== updated.nicknames?.join("\n")) {
-          // A new alias can turn a cached empty search into a match.
           await Promise.all([
             client.invalidateQueries({ queryKey: ["people"] }),
             client.invalidateQueries({

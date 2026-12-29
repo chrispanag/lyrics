@@ -1,13 +1,3 @@
-/**
- * jsdom has `<dialog>` but no `showModal()` or `close()`, and parses `:modal`
- * without ever matching it. This is the part of a modal dialog the specs lean
- * on: the `open` attribute, `:modal` through `matches`, focus moved in and
- * handed back to the opener, Escape as a `cancel` then a `close`, and that
- * `close` event arriving a task later.
- *
- * Not modeled: the inert page and the top layer.
- */
-
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -39,7 +29,6 @@ export function installDialogStub() {
     openers.delete(this);
     this.removeAttribute("open");
     if (opener instanceof HTMLElement) opener.focus();
-    // A queued task, as in a browser: it arrives after the commit that closed it.
     setTimeout(() => this.dispatchEvent(new Event("close")));
   };
 

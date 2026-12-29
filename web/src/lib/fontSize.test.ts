@@ -13,16 +13,8 @@ import {
   storedFontSize,
 } from "./fontSize";
 
-/**
- * Holds the inline boot script to `storedFontSize()`, which the size buttons'
- * limits read; a divergence shows as lyrics at one size beside buttons that
- * think it is another. Indirect eval, so it runs in global scope like a real
- * `<script>`.
- */
-// biome-ignore lint/security/noGlobalEval: runs our own constant, and global scope is the point.
 const runBootScript = () => globalThis.eval(FONT_SIZE_BOOT_SCRIPT);
 
-/** The step the lyrics are drawn at: the attribute, or the default without one. */
 const drawnStep = () => {
   const attribute = document.documentElement.getAttribute(FONT_SIZE_ATTRIBUTE);
   return attribute === null ? DEFAULT_FONT_SIZE : Number(attribute);
@@ -36,29 +28,16 @@ afterEach(() => {
 });
 
 describe("FONT_SIZE_BOOT_SCRIPT", () => {
-  it.each([
-    null,
-    "0",
-    "1",
-    "2",
-    "3",
-    // Blank is not refused: `Number("")` is 0, in both. Neither is ever written.
-    "",
-    " ",
-    // Everything `storedFontSize` refuses, each of which must leave the default.
-    "4",
-    "-1",
-    "1.5",
-    "abc",
-    "Infinity",
-    "NaN",
-  ])("draws stored %j at the step storedFontSize() answers", (stored) => {
-    if (stored !== null) localStorage.setItem(KEY, stored);
+  it.each([null, "0", "1", "2", "3", "", " ", "4", "-1", "1.5", "abc", "Infinity", "NaN"])(
+    "draws stored %j at the step storedFontSize() answers",
+    (stored) => {
+      if (stored !== null) localStorage.setItem(KEY, stored);
 
-    runBootScript();
+      runBootScript();
 
-    expect(drawnStep()).toBe(storedFontSize());
-  });
+      expect(drawnStep()).toBe(storedFontSize());
+    },
+  );
 
   it("leaves the default to the stylesheet rather than writing it", () => {
     runBootScript();
@@ -112,7 +91,6 @@ describe("drawnFontSize", () => {
 });
 
 describe("the stylesheet", () => {
-  // jsdom applies no Tailwind, so the rules themselves are what can be read.
   const css = readFileSync(path.join(import.meta.dirname, "../styles/index.css"), "utf8");
 
   it("sizes the lyrics for every step, with the default step when there is no attribute", () => {

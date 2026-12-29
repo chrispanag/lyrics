@@ -23,8 +23,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
 
-// harness is a full API server wired to a real database, a locally served key
-// set, and a fake Prelude.
 type harness struct {
 	t       *testing.T
 	server  *httptest.Server
@@ -62,16 +60,12 @@ func newHarness(t *testing.T, adminEmails ...string) *harness {
 	return &harness{t: t, server: httpServer, store: st, prelude: fake, issuer: issuer}
 }
 
-// sign mints a bearer token for a stored user; every test principal goes
-// through it so token claims cannot drift.
 func (h *harness) sign(u *store.User) string {
 	h.t.Helper()
 
 	return h.issuer.Sign(h.t, testutil.TokenOptions{UserID: u.PreludeUserID, Email: u.Email})
 }
 
-// userAndToken provisions a verified user at the given role and returns both
-// the stored record and a bearer token for it.
 func (h *harness) userAndToken(email string, role store.Role) (*store.User, string) {
 	h.t.Helper()
 
@@ -79,7 +73,6 @@ func (h *harness) userAndToken(email string, role store.Role) (*store.User, stri
 	return u, h.sign(u)
 }
 
-// tokenFor provisions a user at the given role and returns a bearer token.
 func (h *harness) tokenFor(email string, role store.Role) string {
 	h.t.Helper()
 
@@ -100,7 +93,6 @@ func (h *harness) do(method, path, token string, body any) *http.Response {
 	return h.doRaw(method, path, token, "application/json", payload)
 }
 
-// doRaw sends a non-JSON body, such as an avatar upload. `do` builds on it.
 func (h *harness) doRaw(method, path, token, contentType string, body []byte) *http.Response {
 	h.t.Helper()
 
@@ -122,7 +114,6 @@ func (h *harness) doRaw(method, path, token, contentType string, body []byte) *h
 	return h.send(req)
 }
 
-// doConditional sends a GET with If-None-Match.
 func (h *harness) doConditional(path, etag string) *http.Response {
 	h.t.Helper()
 
@@ -154,7 +145,6 @@ func decode[T any](t *testing.T, resp *http.Response) T {
 	return out
 }
 
-// seedSong inserts a song owned by the given user and returns its ID.
 func (h *harness) seedSong(owner *store.User, title string) string {
 	h.t.Helper()
 
@@ -171,7 +161,6 @@ func (h *harness) seedSong(owner *store.User, title string) string {
 	return song.ID.String()
 }
 
-// seedList creates a list over the API and returns it.
 func (h *harness) seedList(token string, body map[string]any) store.List {
 	h.t.Helper()
 
@@ -182,8 +171,6 @@ func (h *harness) seedList(token string, body map[string]any) store.List {
 	return decode[store.List](h.t, resp)
 }
 
-// user provisions a verified account; unverified ones are refused almost
-// everywhere.
 func (h *harness) user(email string, role store.Role) *store.User {
 	h.t.Helper()
 
@@ -195,7 +182,6 @@ func (h *harness) user(email string, role store.Role) *store.User {
 	return verified
 }
 
-// unverifiedUser provisions an account that has not confirmed its address.
 func (h *harness) unverifiedUser(email string, role store.Role) *store.User {
 	h.t.Helper()
 
@@ -206,8 +192,6 @@ func (h *harness) unverifiedUser(email string, role store.Role) *store.User {
 	return u
 }
 
-// TestRBACMatrix walks every protected route at every role, which is the only
-// way to be sure a route was not accidentally mounted in the wrong group.
 func TestRBACMatrix(t *testing.T) {
 	h := newHarness(t)
 
@@ -218,7 +202,6 @@ func TestRBACMatrix(t *testing.T) {
 
 	songID := h.seedSong(nil, "Existing Song")
 
-	// Owned by a separate user, so every role copies it as a stranger.
 	sharerTok := h.tokenFor("sharer@example.com", store.RoleUser)
 	sharedListID := h.seedList(sharerTok,
 		map[string]any{"name": "Shared Picks", "is_public": true}).ID.String()
@@ -226,11 +209,10 @@ func TestRBACMatrix(t *testing.T) {
 	newSong := map[string]any{"title": "New Song", "lyrics": "la la", "language": "el"}
 
 	tests := []struct {
-		name   string
-		method string
-		path   string
-		body   any
-		// expected status per role: guest, user, contributor, admin
+		name                            string
+		method                          string
+		path                            string
+		body                            any
 		guest, user, contributor, admin int
 	}{
 		{
@@ -268,13 +250,11 @@ func TestRBACMatrix(t *testing.T) {
 		},
 		{
 			name: "delete a song", method: "DELETE", path: "/api/v1/songs/" + songID,
-			// Only the admin case actually deletes; it runs last.
 			guest: 401, user: 403, contributor: 403, admin: 204,
 		},
 		{
 			name: "copy a public list", method: "POST", path: "/api/v1/lists/" + sharedListID + "/copy",
-			body: map[string]any{},
-			// Each role copies it as a stranger, under its own name.
+			body:  map[string]any{},
 			guest: 401, user: 201, contributor: 201, admin: 201,
 		},
 		{
@@ -283,9 +263,7 @@ func TestRBACMatrix(t *testing.T) {
 		},
 		{
 			name: "read a profile picture", method: "GET",
-			path: "/api/v1/users/" + uuid.NewString() + "/avatar",
-			// Public (an <img> sends no token): nobody has a picture, so every
-			// role gets 404. A guest 401 would mean it was mounted behind auth.
+			path:  "/api/v1/users/" + uuid.NewString() + "/avatar",
 			guest: 404, user: 404, contributor: 404, admin: 404,
 		},
 	}
@@ -313,8 +291,6 @@ func TestRBACMatrix(t *testing.T) {
 	}
 }
 
-// The contributor role exists to let trusted users grow the catalog, not to let
-// any one of them rewrite another's work.
 func TestContributorCanEditOnlyOwnSongs(t *testing.T) {
 	h := newHarness(t)
 
@@ -345,9 +321,6 @@ func TestContributorCanEditOnlyOwnSongs(t *testing.T) {
 	})
 }
 
-// A present-but-invalid token must be rejected rather than silently downgraded
-// to guest, so the client knows to refresh instead of rendering signed-out
-// content to someone who is signed in.
 func TestInvalidTokenRejectedOnPublicRoute(t *testing.T) {
 	h := newHarness(t)
 
@@ -356,15 +329,11 @@ func TestInvalidTokenRejectedOnPublicRoute(t *testing.T) {
 		t.Errorf("status = %d, want 401", resp.StatusCode)
 	}
 
-	// The same route with no header at all must succeed as a guest.
 	if resp := h.do("GET", "/api/v1/songs", "", nil); resp.StatusCode != http.StatusOK {
 		t.Errorf("guest status = %d, want 200", resp.StatusCode)
 	}
 }
 
-// A path no route matches answers `no_route`, never `not_found`: the web app
-// 404s a song page on `not_found`, so an ingress that drops the /api prefix
-// would otherwise read as every song being missing, and deindex the catalog.
 func TestUnmatchedPathIsNotAMissingRecord(t *testing.T) {
 	h := newHarness(t)
 
@@ -390,8 +359,6 @@ func TestUnmatchedPathIsNotAMissingRecord(t *testing.T) {
 	}
 }
 
-// Roles live in this database, not in the token, so a promotion must take
-// effect on the very next request with the same unchanged token.
 func TestRoleChangeTakesEffectWithoutNewToken(t *testing.T) {
 	h := newHarness(t)
 
@@ -406,14 +373,11 @@ func TestRoleChangeTakesEffectWithoutNewToken(t *testing.T) {
 		t.Fatalf("SetRole: %v", err)
 	}
 
-	// Same token, no re-login.
 	if resp := h.do("POST", "/api/v1/songs", token, newSong); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("status after promotion = %d, want 201", resp.StatusCode)
 	}
 }
 
-// A valid token for an account this database has never seen must provision it
-// rather than fail, which is what keeps the two systems from drifting apart.
 func TestJustInTimeProvisioning(t *testing.T) {
 	h := newHarness(t, "boss@example.com")
 
@@ -459,8 +423,6 @@ func TestJustInTimeProvisioning(t *testing.T) {
 	})
 }
 
-// Lists are private by default; a private list must be indistinguishable from a
-// nonexistent one so identifiers cannot be probed.
 func TestListVisibility(t *testing.T) {
 	h := newHarness(t)
 
@@ -488,13 +450,11 @@ func TestListVisibility(t *testing.T) {
 		t.Errorf("guest read of public list = %d, want 200", resp.StatusCode)
 	}
 
-	// Another user still may not modify it.
 	if resp := h.do("PATCH", path, strangerTok, map[string]any{"name": "Hijacked"}); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("stranger write = %d, want 404", resp.StatusCode)
 	}
 }
 
-// Pins how reorder treats partial, unknown and repeated ids.
 func TestReorderList(t *testing.T) {
 	h := newHarness(t)
 	token := h.tokenFor("curator@example.com", store.RoleUser)
@@ -509,7 +469,6 @@ func TestReorderList(t *testing.T) {
 		}
 	}
 
-	// order reads back the list's current sequence as indices into `songs`.
 	order := func() []int {
 		t.Helper()
 		resp := h.do("GET", path, token, nil)
@@ -538,7 +497,6 @@ func TestReorderList(t *testing.T) {
 		}
 	})
 
-	// A stale client cannot drop songs it never knew about.
 	t.Run("songs left out keep their relative order at the end", func(t *testing.T) {
 		if resp := reorder(songs[2], songs[0]); resp.StatusCode != http.StatusOK {
 			t.Fatalf("status = %d, want 200", resp.StatusCode)
@@ -555,7 +513,6 @@ func TestReorderList(t *testing.T) {
 		if resp := reorder(songs[0], stranger, songs[1]); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("status = %d, want 404", resp.StatusCode)
 		}
-		// One transaction: the valid ids must not have been written either.
 		if got := order(); !slices.Equal(got, before) {
 			t.Errorf("order = %v, want %v unchanged", got, before)
 		}
@@ -628,7 +585,6 @@ func TestReorderList(t *testing.T) {
 	})
 }
 
-// A copy belongs to whoever took it, keeps the curated order, and starts private.
 func TestCopyPublicList(t *testing.T) {
 	h := newHarness(t)
 
@@ -647,7 +603,6 @@ func TestCopyPublicList(t *testing.T) {
 			t.Fatalf("add song status = %d, want 204", resp.StatusCode)
 		}
 	}
-	// Reordered first, so the copy must carry positions, not insertion order.
 	if resp := h.do("POST", path+"/reorder", ownerTok, map[string]any{
 		"song_ids": []string{second, first},
 	}); resp.StatusCode != http.StatusOK {
@@ -694,7 +649,6 @@ func TestCopyPublicList(t *testing.T) {
 		t.Errorf("copy order = %v, want the source's curated order", []uuid.UUID{full.Songs[0].ID, full.Songs[1].ID})
 	}
 
-	// A second copy collides on the per-owner name index.
 	resp = h.do("POST", path+"/copy", strangerTok, map[string]any{})
 	if resp.StatusCode != http.StatusConflict {
 		t.Errorf("second copy status = %d, want 409", resp.StatusCode)
@@ -704,7 +658,6 @@ func TestCopyPublicList(t *testing.T) {
 		t.Errorf("renamed copy status = %d, want 201", resp.StatusCode)
 	}
 
-	// Editing the copy leaves the original alone.
 	if resp := h.do("DELETE", "/api/v1/lists/"+copied.ID.String()+"/songs/"+first, strangerTok, nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("remove from copy status = %d, want 204", resp.StatusCode)
 	}
@@ -713,7 +666,6 @@ func TestCopyPublicList(t *testing.T) {
 	}
 }
 
-// Copying a private list is 404, like reading it, so ids cannot be probed.
 func TestCopyPrivateListIsNotFound(t *testing.T) {
 	h := newHarness(t)
 
@@ -728,7 +680,6 @@ func TestCopyPrivateListIsNotFound(t *testing.T) {
 	if resp := h.do("POST", path, "", map[string]any{}); resp.StatusCode != http.StatusUnauthorized {
 		t.Errorf("guest copy = %d, want 401", resp.StatusCode)
 	}
-	// The owner duplicating their own list needs a free name, but is allowed.
 	if resp := h.do("POST", path, ownerTok, map[string]any{"name": "Private Picks Copy"}); resp.StatusCode != http.StatusCreated {
 		t.Errorf("owner copy of own list = %d, want 201", resp.StatusCode)
 	}
@@ -753,7 +704,6 @@ func TestDefaultListCannotBeDeleted(t *testing.T) {
 	}
 }
 
-// The last admin cannot be demoted or deleted.
 func TestLastAdminIsProtected(t *testing.T) {
 	h := newHarness(t)
 
@@ -765,7 +715,6 @@ func TestLastAdminIsProtected(t *testing.T) {
 		t.Errorf("self-demotion status = %d, want 409", resp.StatusCode)
 	}
 
-	// With a second admin present the demotion is allowed.
 	h.user("second-admin@example.com", store.RoleAdmin)
 	resp = h.do("PATCH", path, token, map[string]any{"role": "user"})
 	if resp.StatusCode != http.StatusOK {
@@ -774,7 +723,6 @@ func TestLastAdminIsProtected(t *testing.T) {
 	}
 }
 
-// manyRecordings and manyPerformers build oversized payloads for the cap cases.
 func manyRecordings(n int) []map[string]any {
 	out := make([]map[string]any, n)
 	for i := range out {
@@ -815,7 +763,6 @@ func TestSongValidation(t *testing.T) {
 			"title":   "T",
 			"credits": []map[string]any{{"name": "X", "role": "producer"}},
 		}, 422},
-		// Performing is not a credit role; performers belong on recordings.
 		{"a performing role on a credit", map[string]any{
 			"title":   "T",
 			"credits": []map[string]any{{"name": "X", "role": "artist"}},
@@ -831,8 +778,6 @@ func TestSongValidation(t *testing.T) {
 			"title":      "T",
 			"recordings": []map[string]any{{"performers": []map[string]any{{"position": 0}}}},
 		}, 422},
-		// One over maxRecordings and maxPerformers, spelled out because this
-		// external test package cannot read them; change both together.
 		{"too many recordings", map[string]any{
 			"title":      "T",
 			"recordings": manyRecordings(17),
@@ -841,7 +786,6 @@ func TestSongValidation(t *testing.T) {
 			"title":      "T",
 			"recordings": []map[string]any{{"performers": manyPerformers(65)}},
 		}, 422},
-		// The link and year belong to recordings; at song level they are refused.
 		{"a song-level youtube url", map[string]any{
 			"title":       "T",
 			"youtube_url": "https://youtu.be/dQw4w9WgXcQ",
@@ -873,8 +817,6 @@ func TestSongValidation(t *testing.T) {
 	}
 }
 
-// A YouTube link is stored canonically. Asserted on the recording (handler
-// canonicalizes) and on the song's copy (trigger copies).
 func TestYouTubeURLIsCanonicalized(t *testing.T) {
 	h := newHarness(t)
 	token := h.tokenFor("contrib@example.com", store.RoleContributor)
@@ -911,8 +853,6 @@ func TestYouTubeURLIsCanonicalized(t *testing.T) {
 	}
 }
 
-// The song's year and link follow the first recording, down to null when the
-// last one goes. Only the trigger writes them.
 func TestSongColumnsFollowRecordingEdits(t *testing.T) {
 	h := newHarness(t)
 	_, token := h.userAndToken("contrib@example.com", store.RoleContributor)
@@ -943,7 +883,6 @@ func TestSongColumnsFollowRecordingEdits(t *testing.T) {
 		}
 	})
 
-	// An explicit [] removes them all, and the song's copies go null.
 	t.Run("clearing the recordings clears the copies", func(t *testing.T) {
 		resp := h.do("PATCH", path, token, map[string]any{"recordings": []map[string]any{}})
 		if resp.StatusCode != http.StatusOK {
@@ -960,14 +899,10 @@ func TestSongColumnsFollowRecordingEdits(t *testing.T) {
 	})
 }
 
-// The importer can store links this API refuses; a PATCH that sends such a link
-// back unchanged must still succeed. See CLAUDE.md "Recordings".
 func TestPatchKeepsAnUnparseableStoredYouTubeURL(t *testing.T) {
 	h := newHarness(t)
 	owner, token := h.userAndToken("contrib@example.com", store.RoleContributor)
 
-	// Stand in for the importer: the store validates neither column, so it can
-	// plant an unparseable URL with no id.
 	const stored = "https://youtube.com/watch?feature=share"
 	song, err := h.store.CreateSong(context.Background(), store.SongInput{
 		Title: "Imported", Lyrics: "first take", Language: "el",
@@ -978,8 +913,6 @@ func TestPatchKeepsAnUnparseableStoredYouTubeURL(t *testing.T) {
 	}
 	path := "/api/v1/songs/" + song.ID.String()
 
-	// Omitted recordings stay untouched; the editor resends the whole
-	// record. The second also shows the match is on the URL string.
 	for _, tc := range []struct {
 		name string
 		body map[string]any
@@ -998,14 +931,12 @@ func TestPatchKeepsAnUnparseableStoredYouTubeURL(t *testing.T) {
 			}
 
 			patched := decode[store.Song](t, resp)
-			// A distinct title per case shows the write landed.
 			if want, _ := tc.body["title"].(string); patched.Title != want {
 				t.Errorf("title = %q, want %q", patched.Title, want)
 			}
 			if len(patched.Recordings) != 1 {
 				t.Fatalf("recordings = %v, want the one that was there", patched.Recordings)
 			}
-			// Carried through exactly as stored.
 			rec := patched.Recordings[0]
 			if rec.YouTubeURL == nil || *rec.YouTubeURL != stored {
 				t.Errorf("youtube_url = %v, want it left at %q", rec.YouTubeURL, stored)
@@ -1016,7 +947,6 @@ func TestPatchKeepsAnUnparseableStoredYouTubeURL(t *testing.T) {
 		})
 	}
 
-	// The exemption covers only the stored value.
 	t.Run("a different unrecognizable link is still refused", func(t *testing.T) {
 		resp := h.do("PATCH", path, token, map[string]any{
 			"recordings": []map[string]any{{"youtube_url": "https://vimeo.com/123"}},
@@ -1026,7 +956,6 @@ func TestPatchKeepsAnUnparseableStoredYouTubeURL(t *testing.T) {
 		}
 	})
 
-	// A create is never exempted.
 	t.Run("the same link is refused on a create", func(t *testing.T) {
 		resp := h.do("POST", "/api/v1/songs", token, map[string]any{
 			"title":      "Fresh",
@@ -1110,8 +1039,6 @@ func TestRegistration(t *testing.T) {
 	})
 }
 
-// If setting the password fails, the half-created Prelude account is removed,
-// or the address is burned.
 func TestRegistrationRollsBackOrphanedAccount(t *testing.T) {
 	h := newHarness(t)
 	h.prelude.FailSetPassword = prelude.ErrUpstream
@@ -1130,7 +1057,6 @@ func TestRegistrationRollsBackOrphanedAccount(t *testing.T) {
 		t.Errorf("orphaned accounts remain: %v", orphans)
 	}
 
-	// The address must be usable again once the rollback has run.
 	h.prelude.FailSetPassword = nil
 	resp = h.do("POST", "/api/v1/auth/register", "", map[string]any{
 		"email": "doomed@example.com", "password": "s3cret-password",
@@ -1141,16 +1067,12 @@ func TestRegistrationRollsBackOrphanedAccount(t *testing.T) {
 	}
 }
 
-// A local row holding the address under another Prelude id is a violation
-// provisioning can never absorb, so the new Prelude account is rolled back.
 func TestRegisteringAnAddressHeldByAnotherAccount(t *testing.T) {
 	h := newHarness(t)
 
-	// The stale row.
 	h.user("taken@example.com", store.RoleUser)
 	before := len(h.prelude.Users)
 
-	// Mixed case: normalization is what makes this collide.
 	resp := h.do("POST", "/api/v1/auth/register", "", map[string]any{
 		"email": "Taken@Example.com", "password": "s3cret-password",
 	})
@@ -1164,8 +1086,6 @@ func TestRegisteringAnAddressHeldByAnotherAccount(t *testing.T) {
 	}
 }
 
-// The same collision on sign-in: JIT provisioning answers 409 naming the cause,
-// not a generic provisioning failure.
 func TestSignInWhenAnotherAccountHoldsTheAddress(t *testing.T) {
 	h := newHarness(t)
 	h.user("taken@example.com", store.RoleUser)
@@ -1203,8 +1123,6 @@ func TestRegistrationRateLimited(t *testing.T) {
 	}
 }
 
-// signUp registers an account over the API and returns it with a bearer token.
-// Pass EmailVerifyScope to simulate a completed step-up challenge.
 func (h *harness) signUp(scopes ...string) (*store.User, string) {
 	h.t.Helper()
 
@@ -1217,7 +1135,6 @@ func (h *harness) signUp(scopes ...string) (*store.User, string) {
 	}
 	created := decode[store.User](h.t, resp)
 
-	// The Prelude id is not serialized, so read the stored record.
 	user, err := h.store.GetUser(context.Background(), created.ID)
 	if err != nil {
 		h.t.Fatalf("load registered user: %v", err)
@@ -1237,7 +1154,6 @@ func TestEmailVerification(t *testing.T) {
 		}
 	})
 
-	// The signed scope is the whole proof; there is no code in the request.
 	t.Run("a granted scope confirms the address and opens the account", func(t *testing.T) {
 		h := newHarness(t)
 		_, token := h.signUp(api.EmailVerifyScope)
@@ -1257,7 +1173,6 @@ func TestEmailVerification(t *testing.T) {
 		}
 	})
 
-	// 403, not 401: a 401 makes the client refresh a token that is fine.
 	t.Run("a token without the scope cannot verify", func(t *testing.T) {
 		h := newHarness(t)
 		_, token := h.signUp()
@@ -1298,7 +1213,6 @@ func TestEmailVerification(t *testing.T) {
 		_ = user
 	})
 
-	// The code is between the browser and Prelude, never this API.
 	t.Run("registration does not talk to prelude about codes", func(t *testing.T) {
 		h := newHarness(t)
 		h.signUp()
@@ -1311,9 +1225,6 @@ func TestEmailVerification(t *testing.T) {
 	})
 }
 
-// TestUnverifiedAccountIsGated walks refusals and exemptions with an admin
-// principal: the gate is not a role check. A route mounted in the wrong group
-// silently stops needing verification.
 func TestUnverifiedAccountIsGated(t *testing.T) {
 	h := newHarness(t)
 
@@ -1334,13 +1245,11 @@ func TestUnverifiedAccountIsGated(t *testing.T) {
 		{"GET", "/api/v1/admin/users", nil},
 	}
 	for _, tt := range refused {
-		// 403, not 401.
 		if resp := h.do(tt.method, tt.path, token, tt.body); resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s %s unverified = %d, want 403", tt.method, tt.path, resp.StatusCode)
 		}
 	}
 
-	// The exemptions: GET /me and POST /auth/verify-email.
 	if resp := h.do("GET", "/api/v1/me", token, nil); resp.StatusCode != http.StatusOK {
 		t.Errorf("GET /me unverified = %d, want 200", resp.StatusCode)
 	}
@@ -1353,7 +1262,6 @@ func TestUnverifiedAccountIsGated(t *testing.T) {
 	}
 }
 
-// Guests are unaffected: verification gates an account, not the catalog.
 func TestGuestBrowsingIsUnaffectedByVerification(t *testing.T) {
 	h := newHarness(t)
 	h.seedSong(nil, "Public Song")
@@ -1392,7 +1300,6 @@ func TestSearchEndpointReturnsSnippets(t *testing.T) {
 	}
 }
 
-// PATCH treats an omitted field as unchanged and an explicit null as clear.
 func TestPatchSemanticsPreserveOmittedFields(t *testing.T) {
 	h := newHarness(t)
 	token := h.tokenFor("patcher@example.com", store.RoleUser)
@@ -1423,7 +1330,6 @@ func TestPatchSemanticsPreserveOmittedFields(t *testing.T) {
 	})
 }
 
-// A song PATCH carrying one field must not blank the rest.
 func TestSongPatchPreservesOmittedFields(t *testing.T) {
 	h := newHarness(t)
 	author, token := h.userAndToken("author@example.com", store.RoleContributor)
@@ -1470,7 +1376,6 @@ func TestSongPatchPreservesOmittedFields(t *testing.T) {
 	if patched.Title != "Θάλασσα Πλατιά (edit)" {
 		t.Errorf("title = %q, want the patched value", patched.Title)
 	}
-	// The response includes lyrics: the client caches it as the song.
 	if patched.Lyrics == nil || *patched.Lyrics != "Μια μέρα στη θάλασσα" {
 		t.Errorf("lyrics = %v, want them untouched", patched.Lyrics)
 	}
@@ -1483,7 +1388,6 @@ func TestSongPatchPreservesOmittedFields(t *testing.T) {
 	if len(patched.Genres) != 1 {
 		t.Errorf("genres = %d, want the original 1 preserved", len(patched.Genres))
 	}
-	// merge must restate recordings with their performers.
 	if len(patched.Recordings) != 1 {
 		t.Fatalf("recordings = %d, want the original 1 preserved", len(patched.Recordings))
 	}
@@ -1495,7 +1399,6 @@ func TestSongPatchPreservesOmittedFields(t *testing.T) {
 		t.Errorf("recording year = %v, want it untouched", patched.Recordings[0].ReleaseYear)
 	}
 
-	// An explicit [] removes them all, unlike omitting the key.
 	for _, tc := range []struct {
 		field string
 		count func(store.Song) int
@@ -1515,7 +1418,6 @@ func TestSongPatchPreservesOmittedFields(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// An omitted is_public must not republish or unpublish a list on a rename.
 func TestListPatchPreservesOmittedFields(t *testing.T) {
 	h := newHarness(t)
 	token := h.tokenFor("listpatcher@example.com", store.RoleUser)
@@ -1542,8 +1444,6 @@ func TestListPatchPreservesOmittedFields(t *testing.T) {
 	}
 }
 
-// A whitespace-only rename is a 422. It spans optionalString (trims "   " to
-// nil) and the handler (a nil name is an error).
 func TestWhitespaceRenameIsRejected(t *testing.T) {
 	h := newHarness(t)
 	token := h.tokenFor("blanknamer@example.com", store.RoleUser)
@@ -1556,7 +1456,6 @@ func TestWhitespaceRenameIsRejected(t *testing.T) {
 	}
 }
 
-// Above the array limit, a drag sends only the song and destination.
 func TestMoveOnLongList(t *testing.T) {
 	h := newHarness(t)
 	token := h.tokenFor("owner@example.com", store.RoleUser)

@@ -7,10 +7,6 @@ import { API, list, makeGenre, makeUser } from "@/test/handlers";
 
 const admin = makeUser({ id: "admin-1", display_name: "Christos", role: "admin" });
 
-/*
- * The console's two screens, each inside the shell the `/admin` layout renders
- * around it, so the heading and tabs are the ones the reader sees.
- */
 const meta = {
   title: "Pages/Admin",
   component: AdminUsersPage,
@@ -63,7 +59,6 @@ export const Genres: Story = {
           list([
             makeGenre({ song_count: 42 }),
             makeGenre({ id: "genre-2", name: "Έντεχνο", slug: "entechno", song_count: 17 }),
-            // The API omits a count of zero.
             makeGenre({ id: "genre-3", name: "Λαϊκό", slug: "laiko" }),
           ]),
         ),

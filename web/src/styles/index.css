@@ -1,35 +1,17 @@
-/* Keep test assertions and build tooling out of the shared stylesheet.
-   Storybook uses the same CSS, so its examples stay in the scan. */
 @import "tailwindcss" source("../");
 @source "../../.storybook/preview.tsx";
 @source not "../**/*.test.{ts,tsx}";
 @source not "../test";
 
-/* Dark mode follows an explicit `class` on <html> rather than the media query
-   alone, so the in-app toggle can override the system preference. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* A phone's chrome while tucked away (`lib/scrollChrome` sets the attribute),
-   except a bar holding visible focus: a control reached by Tab must be on
-   screen. `:focus-visible`, not `:focus-within`: Chrome on Android focuses a
-   tapped button or link, and that focus outlives the tap, so a bar would stay
-   out until the reader tapped elsewhere. A text field always matches
-   `:focus-visible`, so typing in a bar holds it too, and so does a menu opened
-   from it, whose trigger a tap leaves without visible focus: tucked, the bar
-   would slide away from under the open panel. The same hold draws a bar out
-   in `chrome-follows`, which repeats the selector: the two must agree. */
 @custom-variant chrome-tucked (
   :root[data-chrome-tucked]
     &:not(:has(:focus-visible, [aria-haspopup="menu"][aria-expanded="true"]))
 );
 
-/* A reader who asks the system for less transparency: the app's see-through
-   surfaces (the sticky headers, the bottom bar, the swipe hint) are drawn
-   solid for them, and a modal's dim is not blurred. */
 @custom-variant reduced-transparency (@media (prefers-reduced-transparency: reduce));
 
-/* `inline` because `--font-inter` is set by next/font on <html>; see
-   app/layout.tsx. */
 @theme inline {
   --font-sans:
     var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
@@ -37,24 +19,11 @@
 }
 
 @theme {
-  /* Lyrics are read as a body of text, not as UI chrome, so they get a
-     serif face at a comfortable reading size. */
   --font-lyrics:
     "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
 
-  /* How a phone's chrome moves as it tucks and comes back: the top bars'
-     slide and the bottom bar's shrink, so they move as one. Fast off the mark
-     and a long, soft settle, as iOS moves its own bars; `ease-out` stops dead
-     by comparison. `ease-chrome` as a utility. The bottom bar's fades are
-     timed against the duration. */
   --ease-chrome: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-chrome: 250ms;
-  /* While the reader's scroll moves the chrome: short, so the bars keep up
-     with the finger, but eased, so a step between scroll events is not
-     drawn as a jump. A phone's browser sends scroll events at 60Hz while it
-     scrolls at 120Hz, and a flick covers the bars' whole 40px stretch in a
-     frame or two; drawn as is, the bars stepped behind the page, and popped
-     from one end to the other on a flick. */
   --duration-chrome-follow: 100ms;
 
   --color-brand-50: oklch(0.97 0.02 45);
@@ -63,36 +32,12 @@
   --color-brand-300: oklch(0.8 0.11 45);
   --color-brand-400: oklch(0.72 0.15 42);
   --color-brand-500: oklch(0.65 0.18 40);
-  /* Changing this one also means re-converting it by hand into the four icon
-     sources listed under "Head assets" in CLAUDE.md — an icon renders with no
-     access to page CSS, and nothing processes those files. The inventory lives
-     there rather than here so there is one list to keep right; it started as
-     just `favicon.svg` and was wrong within a release. Nothing warns on drift. */
   --color-brand-600: oklch(0.57 0.17 38);
-  /* brand-700 is the second half of the og card's gradient, hand-converted the
-     same way. */
   --color-brand-700: oklch(0.48 0.14 36);
   --color-brand-800: oklch(0.4 0.11 35);
   --color-brand-900: oklch(0.33 0.08 34);
 }
 
-/* What each color is *for*. Components use these — `bg-surface`,
-   `text-fg-muted`, `border-line` — and never a stone shade with a `dark:` twin
-   beside it: the pair is written here once, rather than at every call site
-   where it can drift (it had, five ways, for muted text alone).
-   `src/styles/tokens.test.ts` holds both halves of that, refusing a token
-   defined for one theme only and a neutral shade written into a component.
-
-   The dark values are keyed on the `.dark` class, the same class the `dark`
-   variant reads, and not on `light-dark()`: that would be one line per token,
-   but a browser without it (Safari before 17.5) drops the whole declaration
-   and the page renders with no colors at all.
-
-   Naming: a bare name is a background, `fg-` is text and icons, `line-` is a
-   border. `fg-accent-subtle` is the text that sits on `accent-subtle`, and so
-   on. Hard-copied elsewhere, because nothing there can read a variable:
-   `surface` as THEME_COLORS in lib/theme.ts, and `accent` as the icon sources'
-   brand-600 (see the note on it above). */
 @layer base {
   :root {
     --canvas: var(--color-stone-50);
@@ -106,16 +51,10 @@
 
     --fg: var(--color-stone-900);
     --fg-secondary: var(--color-stone-700);
-    /* A step below `fg-secondary`: quiet text that is still read, such as nav
-       links, body copy in a dialog or a card, and labels on a chip or a panel.
-       That last group is why it is not `fg-muted`, which measures 3.8–4.4:1 on
-       a fill and so fails AA there; on plain surface the two are a matter of
-       weight. They are the same shade in the dark theme. */
     --fg-tertiary: var(--color-stone-600);
     --fg-muted: var(--color-stone-500);
     --fg-subtle: var(--color-stone-400);
     --fg-inverse: var(--color-stone-100);
-    /* Text and icons on a saturated fill, `accent` or `danger`. */
     --fg-on-fill: var(--color-white);
 
     --line: var(--color-stone-200);
@@ -143,8 +82,6 @@
   .dark {
     --canvas: var(--color-stone-950);
     --surface: var(--color-stone-900);
-    /* A step off `surface`, which every screen's sheet is at a desk, or a
-       panel on one would not show. */
     --panel: color-mix(in oklab, var(--color-stone-900), var(--color-stone-800));
     --subtle: var(--color-stone-800);
     --muted: var(--color-stone-800);
@@ -183,8 +120,6 @@
   }
 }
 
-/* `inline`, so a utility reads the variable where it is used rather than once
-   on :root — which is what lets `.dark` on <html> change it. */
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -205,11 +140,6 @@
 
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
-  /* The dimming behind a modal sheet. A literal, not a
-     `var()` of a token on :root, because it is painted on `::backdrop`, which
-     inherits nothing before Safari 17.4 — a variable there resolves to
-     nothing and the sheet loses its dim. `inline` writes the value itself
-     into `backdrop:bg-scrim`. It is the same in both themes. */
   --color-scrim: rgb(0 0 0 / 0.4);
 
   --color-accent: var(--accent);
@@ -231,80 +161,35 @@
   --color-line-danger: var(--line-danger);
 }
 
-/* Shape, depth and stacking, named by role like the colors and for the same
-   reason: the two dropdowns had already disagreed, one `shadow-lg` at `z-20`
-   and the other `shadow-xl` at `z-10`. These do not change with the theme, so
-   they are plain theme values. `rounded-full` stays as it is — fully round is
-   the role — and the guard in tokens.test.ts refuses the sized scales. */
 @theme {
-  /* A highlight inside running text: a search match. */
   --radius-inline: 0.25rem;
-  /* Icon buttons, and pieces nested inside a control (a segmented thumb). */
   --radius-compact: 0.5rem;
-  /* Buttons, fields, rows in a menu or sheet, popovers, and the inline
-     messages that sit among fields. */
   --radius-control: 0.75rem;
-  /* Cards, panels, and the large search field with the panel it opens. */
   --radius-card: 1rem;
   --radius-sheet: 1.5rem;
 
-  /* Tailwind's sm, xl and 2xl, by what they lift. */
   --shadow-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
   --shadow-popover: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
   --shadow-sheet: 0 25px 50px -12px rgb(0 0 0 / 0.25);
 
-  /* Lowest first. A dialog needs none of these: it is in the top layer. */
-  --z-index-raised: 10; /* above its siblings, such as a row being dragged */
+  --z-index-raised: 10;
   --z-index-dropdown: 20;
   --z-index-sticky: 30;
-  --z-index-floating: 40; /* over everything on the page, such as the swipe hint */
+  --z-index-floating: 40;
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
-    /* The gutter is reserved whether or not the page is long enough to need a
-       scrollbar, which is what keeps a centered column still across a
-       navigation. Where a scrollbar takes layout width — Windows and Linux,
-       Chrome most of all — a catalog of a thousand songs has one and a short
-       song page does not, so the whole column, search box included, slid
-       sideways by half a scrollbar on the way in and back on the way out. It is
-       the one movement `SearchHeader` cannot hold, since the box it hands both
-       pages is already identical. Invisible on a Mac, where scrollbars overlay
-       the content and reserve nothing. */
     scrollbar-gutter: stable;
-    /* What the browser draws for itself — that scrollbar, the canvas behind
-       the page, native controls, autofill — reads this, not the `.dark` class.
-       Keyed on the class, through the same `dark` variant as every color,
-       because the in-app toggle can override the system. With no script there
-       is no class and the page is light, so light is the right answer there
-       too. */
     @apply scheme-light dark:scheme-dark;
-    /* Keeps a control reached by Tab from landing under the sticky header,
-       whose height `useStickyBar` measures into this property; screens without
-       one leave it unset. Below `md` as well, although the header hides on the
-       way down and the padding then leaves a gap above the target: Shift+Tab
-       scrolls up, which brings the header back over it, and a gap is cosmetic
-       where that is the failure. */
     scroll-padding-top: var(--sticky-header-height, 0px);
   }
 
-  /* The padding's other half. A control inside the stuck header sits in the
-     padded band by definition, so focusing it reads as obscured and the page
-     scrolls — Chromium centers it, half a viewport up — while the header stays
-     put. That is every Shift+Tab into the search box and every modal handing
-     focus back to the button that opened it (the filter sheet). A
-     negative margin as deep as the padding moves the target out of the band.
-     `:focus` only, so the search panel's rows keep their own `scrollIntoView`
-     inside the listbox. */
   [data-sticky-header] :focus {
     scroll-margin-top: calc(-1 * var(--sticky-header-height, 0px));
   }
-  /* A song's tools bar is stuck on a phone and is the reading pane's own
-     header beside the list, but in between it is an ordinary row under the
-     sticky search header, and a control in it must clear that header like
-     any other. */
   @media (width >= 48rem) {
     @container app (width < 48rem) {
       [data-sticky-header="phone"] :focus {
@@ -321,30 +206,18 @@
     *::before,
     *::after,
     *::backdrop {
-      /* biome-ignore-start lint/complexity/noImportantStyles: a reduced-motion override has to beat every animation, whatever its specificity. */
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
-      /* A delay would hold a closing column in the tab order after it had snapped shut. */
       transition-delay: 0s !important;
-      /* biome-ignore-end lint/complexity/noImportantStyles: see above. */
     }
   }
 
-  /* The surface below `md`, where the screen is the sheet (`Layout`), so the
-     notch and the overscroll match it; the canvas around the rail and the
-     sheets from there up. */
   body {
     @apply bg-surface text-fg antialiased md:bg-canvas;
-    /* Prevents the whole page from bouncing on iOS while inner regions scroll. */
     overscroll-behavior-y: none;
   }
 
-  /* Where the page is, and which toggles are on: a lit tab, the rail's
-     current entry, the song open in the list, a filter chip that is set. Each
-     draws it with a background, which forced colors paints over, so there it
-     is an outline. Placed before the focus ring, so the ring wins while the
-     same control has focus. */
   @media (forced-colors: active) {
     [aria-current="page"],
     [aria-pressed="true"] {
@@ -353,9 +226,6 @@
     }
   }
 
-  /* A visible focus ring is the only affordance keyboard users have. A control
-     drawn by its label, its own input visually hidden (the theme switch's
-     radios), takes the ring on the label, the one part anyone can see. */
   :focus-visible,
   label:has(> .sr-only:focus-visible) {
     @apply outline-2 outline-offset-2 outline-focus;
@@ -366,26 +236,6 @@
   }
 }
 
-/* What keeps the page still under a modal `<dialog>`, in every engine, with no
-   lock on `<body>`. `inert` stops presses, not scrolling: a wheel, drag or key
-   over the page's side of a modal still scrolls the page.
-
-   The containment the platform offers for that — `overscroll-behavior` on the
-   dialog and on a `::backdrop` given `overflow: hidden` — only holds in Safari
-   on a container that *really* scrolls, so these three make one that always
-   does. The dialog covers the viewport, transparent, and is the scroll
-   container; its track is a pixel taller than it, so it can always scroll and
-   `overscroll-behavior: none` always applies, and nothing a gesture starts
-   inside the dialog reaches the page. The `::backdrop` is still what draws the
-   dimming, but it is behind the dialog now and never touched. The panel is the
-   caller's, inside the track and positioned (so it stacks above the dismiss
-   layer); `sticky bottom-0` keeps a bottom sheet on the viewport's edge rather
-   than the track's, a pixel below it.
-
-   `[data-dialog-dismiss]` is the dimmed area as an element: a pan that starts
-   on it is not a scroll at all (`touch-action`, which still allows a pinch),
-   and a press and release on it is light dismiss, which `useDialog` reads off
-   the attribute. */
 @utility dialog-viewport {
   inset: 0;
   width: auto;
@@ -407,29 +257,16 @@
   display: flex;
   flex-direction: column;
   min-height: calc(100% + 1px);
-  /* A panel translated below the viewport as it opens would otherwise add its
-     travel to the dialog's scroll height, and `showModal()` focusing Close
-     scrolls the dialog that far, so the sheet sits in place while it "rises". */
   overflow-y: clip;
 }
 @layer base {
   [data-dialog-dismiss] {
     position: absolute;
     inset: 0;
-    /* Not `none`: a reader who needs to zoom must still be able to. */
     touch-action: pinch-zoom;
   }
 }
 
-/* For a search field that draws its own clear button — see `SearchField`.
-   WebKit and Chromium put a cancel button inside `type="search"` themselves,
-   landing right where the component renders its own: two crosses side by side,
-   the native one a 14px target that ignores the field's padding. Given up the
-   same way `<Select>` gives up the native arrow.
-
-   By class rather than for every `type="search"` in the app, because the admin
-   console's box has no button of its own and that native cross is the only way
-   to clear it. */
 @utility search-own-clear {
   &::-webkit-search-cancel-button {
     -webkit-appearance: none;
@@ -437,12 +274,6 @@
   }
 }
 
-/* The panel of a `MoreActionsMenu`, a popover in the top layer. Below its
-   trigger with their right edges level, so it grows back across the bar it sits
-   at the end of and never past a narrow pane; above it where there is no room
-   below. The anchor is named by the component, per menu. Without anchor
-   positioning, the component sets `top` and `right` itself on opening; `inset:
-   auto` is what lets those two stand alone in place of the UA's centering. */
 @layer components {
   .action-menu {
     inset: auto;
@@ -456,7 +287,6 @@
   }
 }
 
-/* Touch keeps the sliders shifted while the filter sheet is open. */
 @custom-variant filter-shift {
   @media (prefers-reduced-motion: no-preference) {
     @media (hover: hover) {
@@ -472,7 +302,6 @@
   }
 }
 
-/* Keep labels and hit areas still. The search lens has its own vertical offset. */
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
     .search-lens {
@@ -489,8 +318,6 @@
     }
   }
 
-  /* Only the press follows the finger. A scroll cancels it, and only the
-     browser's confirmed click starts the longer feedback in animateTap. */
   @media (hover: none) and (prefers-reduced-motion: no-preference) {
     :is(.tab-icon, .turn-icon, .browse-arrow, .catalog-icon, .filter-button > svg) {
       scale: 1;
@@ -593,7 +420,6 @@
   }
 }
 
-/* Start with the bar already in view, even if the browser suspends motion. */
 @media (prefers-reduced-motion: no-preference) {
   .navigation-progress > div {
     animation: slide-progress 1.3s ease-in-out -360ms infinite;
@@ -609,11 +435,6 @@
   }
 }
 
-/* What the bottom bar takes from the foot of a phone's screen. The gap under
-   it is the home indicator, or a small margin where there is none; the pill
-   hangs from the same line. The clearance is the expanded bar (58px) with
-   room to spare, plus that gap: what a control reached by Tab, the swipe hint
-   and the end of a page keep clear of. */
 @layer base {
   :root {
     --bottom-bar-gap: max(--spacing(2), env(safe-area-inset-bottom));
@@ -621,29 +442,6 @@
   }
 }
 
-/* A phone's chrome following the scroll (`lib/scrollChrome`), on each bar
-   that moves with it: `--chrome-progress`, 0 out to 1 tucked, from the
-   `--chrome-scroll-progress` the store writes on the bar's own style as the
-   page scrolls, pixel for pixel, and moves to 0 or 1 once the scroll comes to
-   rest. A bar draws its own motion from it: the bottom bar's shrink, a top
-   bar's slide (`chrome-slides-up`).
-
-   A typed number (`@property`), so the settle at rest is eased like any
-   transform, and every value drawn from it moves in step. Neither property
-   inherits, so a frame of the scroll restyles a top bar alone, not
-   everything inside it (a header's search results, say). A part of a bar
-   that draws from it reads an inherited copy the bar sets, as the bottom
-   bar's parts read `--bar-progress`, never `--chrome-progress: inherit`:
-   WebKit does not always restyle such an `inherit` when the bar's value
-   changes, and drew the bottom bar left halfway, its pill over its tabs on
-   a see-through surface. While the reader's scroll moves it
-   (`data-chrome-scrubbing`) it follows on a short ease
-   (`--duration-chrome-follow`), each scroll event taking the ease up from
-   wherever it has the bar. Under reduced motion it does not follow the
-   scroll: out or tucked, at once, as `data-chrome-tucked` says. A bar holding
-   visible focus or an open menu is drawn out whatever the scroll says, by the
-   selector `chrome-tucked` holds it with: a control reached by Tab must be on
-   screen, and a menu must not lose its trigger. */
 @property --chrome-scroll-progress {
   syntax: "<number>";
   inherits: false;
@@ -673,61 +471,17 @@
   }
 }
 
-/* A top bar's slide out of the way, as far as the chrome is tucked. Its own
-   layer from the start (`will-change`), so the first frame of a scroll moves
-   it rather than first promoting it, and the end does not drop the layer
-   only to build it again on the next scroll. */
 @utility chrome-slides-up {
   translate: 0 calc(-100% * var(--chrome-progress));
   will-change: translate;
 }
 
-/* A phone's bottom bar — see `BottomBar`. Expanded it is the tabs; tucked it
-   is a small pill, and in between it is wherever the reader's scroll has put
-   it: everything here is drawn from `--chrome-progress` (`chrome-follows`),
-   through the copy its parts inherit, `--bar-progress`.
-
-   The tabs' surface shrinks, from its bottom edge, to the pill's face, by the
-   scale `BottomBar` measures into `--pill-sx` and `--pill-sy`. The tabs fade
-   in the first stretch of the shrink, and the pill's words fade in through
-   the middle of it, held in the middle of the shrinking surface, so the
-   surface is never an empty capsule while a slow scroll holds it halfway. In
-   the last stretch the face's own surface, border and shadow, drawn at full
-   size, fade in, and the shrunk one fades out under it: scaled, its 1px
-   border and its shadow were thinner than any other in the app. Only there,
-   where the two are close in size, so a ring inside a ring shows only for
-   that last stretch, and only while a scroll holds it there. Growing, the
-   same in reverse.
-
-   Scaled unevenly, a round end turns oval, so the surface's horizontal radius
-   is divided by the scale it has at that moment, from its measured
-   `--bar-height`: its ends are round at every size.
-
-   Tucked is only how it looks. The tabs stay focusable and in the
-   accessibility tree, and the bar is drawn expanded while it holds visible
-   focus or an open menu. Which of tabs and pill takes presses is `data-chrome-tucked`, which
-   the progress settles with.
-
-   While the reader types in a field anywhere on the page (`:read-write`,
-   which a checkbox or a button never is) on a touch screen, the bar is out of
-   the way altogether: a phone's keyboard pushes it up to sit on top of the
-   keys, over what the field finds. */
 @property --bar-progress {
   syntax: "<number>";
   inherits: true;
   initial-value: 0;
 }
 @layer components {
-  /* The bar's `--chrome-progress`, inherited the ordinary way by its parts
-     (see `chrome-follows`). Its subtree is a few dozen elements, so restyling
-     it with each frame of a scroll costs little. The surface's scale is worked
-     out here too, from the measures `BottomBar` writes on the bar, so the
-     pill's words beside the surface can follow it.
-
-     A press is answered by the bar's own shading and scale, so not also by a
-     long press's link preview or a selection of a tab's label, neither of
-     which a phone's own tab bar draws. (Tailwind's preflight already turns the
-     tap highlight off on <html>.) */
   .bottom-bar {
     --bar-progress: var(--chrome-progress);
     --bar-sx: calc(1 + (var(--pill-sx, 0.4) - 1) * var(--bar-progress));
@@ -735,16 +489,10 @@
     -webkit-touch-callout: none;
     @apply select-none;
   }
-  /* The bar's surface, which the pill's face draws too, on its `::before`:
-     one fades into the other, so they are one rule. Each has its own shadow,
-     sized to it. Drawn on the canvas, as a desk's rail is, over a screen that
-     is the surface: the navigation sits apart from the content it leads to. */
   .bottom-bar-tabs,
   .bottom-bar-pill-face::before {
     @apply border border-line bg-canvas/95 reduced-transparency:bg-canvas;
   }
-  /* Each part that moves is its own layer from the start, as a top bar is
-     (`chrome-slides-up`). */
   .bottom-bar-tabs {
     will-change: scale, opacity;
     scale: var(--bar-sx) var(--bar-sy);
@@ -760,20 +508,11 @@
   .bottom-bar-pill {
     pointer-events: none;
   }
-  /* The pill's words, in the vertical middle of the shrinking surface: the
-     face hangs from the surface's bottom edge, and the surface comes down to
-     the face's height only at the end. */
   .bottom-bar-pill-words {
     will-change: opacity, translate;
-    /* From where the tabs' row has faded (`.bottom-bar-row`, 0.3), so no stretch
-       of the shrink is an empty capsule. */
     opacity: clamp(0, (var(--bar-progress) - 0.3) / 0.35, 1);
     translate: 0 calc((var(--bar-height, 3.625rem) * var(--bar-sy) - 100%) / -2);
   }
-  /* The face's own surface, in all the way (by 0.98) before the shrunk one
-     (`.bottom-bar-tabs`) starts to go, so the page never shows through the
-     pill as it settles. The cost is a faint ring inside the shrunk surface
-     for those few percent, where the two are all but one size. */
   .bottom-bar-pill-face::before {
     content: "";
     @apply absolute inset-0 rounded-full shadow-raised;
@@ -791,19 +530,12 @@
       }
     }
   }
-  /* Only where a touch screen means an on-screen keyboard: in a narrow window
-     with a real keyboard nothing covers the field, and a hidden bar would drop
-     out of the Tab order while the field has focus. */
   @media (pointer: coarse) {
     :root:has(:read-write:focus) .bottom-bar {
       visibility: hidden;
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    /* Coming back, the tabs take no presses until they start to show, so a
-       second tap on the pill does not land on a tab the reader cannot see
-       yet; they stay in the tab order and the accessibility tree throughout.
-       Where `allow-discrete` is unsupported the presses come back at once. */
     .bottom-bar-row {
       transition: pointer-events 0s 100ms;
       transition-behavior: allow-discrete;
@@ -818,28 +550,17 @@
   }
 }
 
-/* Below `md` the bottom bar floats over the page's foot. A control reached by
-   Tab scrolls clear of it, as `scroll-padding-top` keeps one clear of a sticky
-   header. */
 @media (width < 48rem) {
   html {
     scroll-padding-bottom: var(--bottom-bar-clearance);
   }
 }
 
-/* The look every sticky top bar shares (`stickyBarClasses`): a page's header,
-   and a song's tools bar on a phone. A utility, so the song's can be applied
-   under `max-md:` alone. The slide out of the way is `chrome-slides-up`. */
 @utility sticky-bar {
   @apply sticky top-0 z-sticky border-b border-line pt-safe backdrop-blur;
   @apply bg-(--sticky-bar-bg)/90 reduced-transparency:bg-(--sticky-bar-bg) reduced-transparency:backdrop-blur-none;
 }
 
-/* A pane's sticky bar while its masthead shows above it (`Masthead` in
-   ReaderSplit), until the panes split. It keeps the status bar's room
-   (`pt-safe`) for when it sticks; until then that room lies over the
-   masthead's foot, so the bar draws it clear, with no fill and no blur,
-   rather than a band between the masthead and the bar's own row. */
 @container app (width < 48rem) {
   [data-masthead-showing] + * > [data-sticky-header],
   .reader-frame:has([data-home-intro][data-masthead-showing]) > section [data-sticky-header] {
@@ -848,26 +569,16 @@
   }
 }
 
-/* A sheet's color, and its sticky bars drawn on it: a desk's sheets
-   (`sheetChrome`) and the content column that is the sheet until there is
-   room for them (`Layout`). One utility, so the two cannot drift apart. */
 @utility sheet-surface {
   @apply bg-surface;
   --sticky-bar-bg: var(--color-surface);
 }
 
-/* What a sticky bar is drawn on: the canvas, unless the surface it sits on
-   sets its own (`sheet-surface`). */
 :root {
   --sticky-bar-bg: var(--color-canvas);
-  /* The room around a screen's sheets and between the reader's two
-     (`sheetFrame`, `ReaderSplit`), which the rail measures from too. */
   --sheet-inset: 0.5rem;
 }
 
-/* Safe-area helpers. Mobile Safari and Android gesture bars overlap the edges
-   of the viewport, so anything pinned to one of them needs the inset added:
-   the sheet's scrolling body, the sticky headers, and the bottom bar. */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -875,30 +586,15 @@
   padding-top: env(safe-area-inset-top);
 }
 
-/* `ReaderSplit` adds this while those panes are up. The frame is `h-dvh`, and
-   a fractional device pixel makes that a pixel taller than the window, which
-   paints a scrollbar down the screen, through both headers. The window does
-   not scroll then, so the reserved gutter would only leave an empty track
-   beside the lyrics. Unlayered so it wins over `scrollbar-gutter: stable`. */
 html.reader-panes {
   overflow: hidden;
   scrollbar-gutter: auto;
 }
 
-/* Guest chrome, hidden until hydration while the last session's profile is on
-   its way (`SESSION_BOOT_SCRIPT`, auth/storedUser.ts). Hidden rather than
-   removed, so the profile card takes the Sign in button's place without
-   shifting anything. */
 :root[data-session] [data-guest-only] {
   visibility: hidden;
 }
 
-/* The reader's lyrics size, from the attribute `FONT_SIZE_BOOT_SCRIPT` puts on
-   <html> before first paint (lib/fontSize.ts). Keyed on the attribute rather
-   than on a class React picks, so the server's markup is the same for everyone
-   and the first paint is already at the stored size. No attribute is the
-   default step. The four steps are `FONT_SIZES`, in order; change both. Size
-   only: the line height is the `leading-loose` beside it. */
 @layer components {
   .lyrics-size {
     font-size: --theme(--text-lg inline);
@@ -917,14 +613,11 @@ html.reader-panes {
   }
 }
 
-/* Only rows appended by infinite scrolling. Remember measured heights
-   when a row leaves the viewport, including wrapped snippets and tags. */
 .catalog-rows > a:nth-child(n + 21) {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 5rem;
 }
 
-/* Leave the server-rendered page usable without scripts, or if startup stalls. */
 .startup-splash {
   visibility: hidden;
   opacity: 0;
@@ -939,9 +632,6 @@ html.reader-panes {
   }
 }
 
-/* A streamed public page can be readable before the last HTML chunk.
-   Skip the splash and its transition as soon as the server content arrives.
-   Session-only screens still use the normal guard and timeout. */
 html:has([data-public-ready]) .startup-splash {
   visibility: hidden;
   display: none;
@@ -991,7 +681,6 @@ html:has([data-public-ready]) .startup-splash {
       animation-iteration-count: 5;
     }
 
-    /* Hold the current frame through the fade instead of snapping back. */
     html:not([data-starting]) & :is(svg, .startup-wave > span) {
       animation-play-state: paused;
     }

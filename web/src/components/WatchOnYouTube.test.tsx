@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { WatchOnYouTube } from "./WatchOnYouTube";
 
 describe("WatchOnYouTube", () => {
-  // Pins the built href: a prop renamed back to `href` would pass everything else.
   it("builds the watch link from the video id and opens it in a new tab", () => {
     render(<WatchOnYouTube videoId="dQw4w9WgXcQ" />);
 

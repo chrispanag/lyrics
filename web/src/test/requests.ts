@@ -1,10 +1,5 @@
 import { server } from "./server";
 
-/**
- * Records the path of every request that starts, or of those `match` accepts,
- * until `stop`. Stop it in a `finally`, so a failed assertion cannot leave it
- * recording the next spec.
- */
 export function recordRequests(match: (pathname: string) => boolean = () => true): {
   paths: string[];
   stop: () => void;

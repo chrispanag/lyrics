@@ -16,15 +16,8 @@ import { server } from "@/test/server";
 
 const photo = () => new File(["pretend jpeg"], "portrait.jpg", { type: "image/jpeg" });
 
-/**
- * Press the pencil on the picture: the single, named way into both controls.
- */
 const openPictureMenu = () => userEvent.click(screen.getByRole("button", { name: "Edit picture" }));
 
-/**
- * The page under an auth context whose account record really is replaced;
- * `renderWithProviders` stubs a fixed user, under which the bug cannot occur.
- */
 function LiveAccount({ start }: { start: User }) {
   const stub = useAuth();
   const [user, setUser] = useState(start);
@@ -45,7 +38,6 @@ function LiveAccount({ start }: { start: User }) {
 }
 
 describe("ProfilePage", () => {
-  // The theme switch lives here and nowhere else, so a guest must still reach it.
   it("offers a guest sign-in, sign-up and the theme switch", () => {
     renderWithProviders(<ProfilePage />, { user: null });
 
@@ -59,7 +51,6 @@ describe("ProfilePage", () => {
     expect(screen.getByRole("button", { name: "Install Songfolio" })).toBeVisible();
   });
 
-  // Until the restore settles, `user` may be null for someone who is signed in.
   it("does not show the guest page while the session is being restored", () => {
     renderWithProviders(<ProfilePage />, { user: null, auth: { loading: true } });
 
@@ -74,7 +65,6 @@ describe("ProfilePage", () => {
 
     expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
     expect(document.documentElement).toHaveClass("dark");
-    // The key app/layout.tsx's boot script reads before first paint.
     expect(localStorage.getItem("lyrics:theme")).toBe("dark");
 
     await userEvent.click(screen.getByRole("radio", { name: "Light" }));
@@ -83,7 +73,6 @@ describe("ProfilePage", () => {
     expect(localStorage.getItem("lyrics:theme")).toBe("light");
   });
 
-  /** Opens the name's editor, which stands in for the title until it closes. */
   const editName = () => userEvent.click(screen.getByRole("button", { name: "Edit name" }));
 
   it("saves a trimmed display name and hands the updated account back", async () => {
@@ -101,7 +90,6 @@ describe("ProfilePage", () => {
       user: makeUser({ display_name: null }),
       auth: { reload },
     });
-    // Not offered until asked for.
     expect(screen.queryByLabelText("Display name")).not.toBeInTheDocument();
     await editName();
     expect(screen.getByLabelText("Display name")).toHaveFocus();
@@ -113,13 +101,11 @@ describe("ProfilePage", () => {
 
     await waitFor(() => expect(sent).toBe("Μαρία"));
     expect(reload).toHaveBeenCalledWith(updated);
-    // The editor closes, says so, and hands focus back to what opened it.
     await waitFor(() => expect(screen.queryByLabelText("Display name")).not.toBeInTheDocument());
     expect(screen.getByRole("status")).toHaveTextContent("Name saved");
     expect(screen.getByRole("button", { name: "Edit name" })).toHaveFocus();
   });
 
-  // The title follows the stored name, so it shows what was kept, not what was typed.
   it("shows the name as stored once a save replaces the account", async () => {
     server.use(
       http.patch(`${API}/api/v1/me`, () =>
@@ -136,7 +122,6 @@ describe("ProfilePage", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Μαρία Κ." })).toBeVisible();
   });
 
-  // An emptied field means "show my email instead", which the API spells null.
   it("clears the display name with null rather than an empty string", async () => {
     let sent: unknown = "unset";
     server.use(
@@ -154,7 +139,6 @@ describe("ProfilePage", () => {
     await waitFor(() => expect(sent).toBeNull());
   });
 
-  // Compared as the save would send it, so padding alone changes nothing.
   it("offers a save only while the name differs from the stored one", async () => {
     renderWithProviders(<ProfilePage />, { user: makeUser({ display_name: "Μαρία" }) });
     await editName();
@@ -175,7 +159,6 @@ describe("ProfilePage", () => {
     expect(save).toBeDisabled();
   });
 
-  // Cancel and Escape let go of what was typed, and hand focus back.
   it.each([
     ["Cancel", () => userEvent.click(screen.getByRole("button", { name: "Cancel" }))],
     ["Escape", () => userEvent.keyboard("{Escape}")],
@@ -193,7 +176,6 @@ describe("ProfilePage", () => {
     expect(screen.getByLabelText("Display name")).toHaveValue("Μαρία");
   });
 
-  // A save in flight keeps the editor open, so its error has somewhere to go.
   it("holds the editor open while a save is in flight", async () => {
     let release = () => {};
     server.use(
@@ -234,8 +216,6 @@ describe("ProfilePage", () => {
     expect(screen.getByLabelText("Display name")).toHaveValue("Μαρία");
   });
 
-  // The button turns off once the name is back to the stored one, so an error
-  // left up would point at a save there is no way to retry.
   it("clears a failed save's error once the name is edited", async () => {
     server.use(
       http.patch(`${API}/api/v1/me`, () => apiError(500, "internal", "Something went wrong.")),
@@ -254,8 +234,6 @@ describe("ProfilePage", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
-  // The reader is the page's title, as a song is its own, and the account's
-  // facts sit on ruled rows with their changes as links at the row's end.
   it("titles the page with the reader, and sets out the account as facts", () => {
     renderWithProviders(<ProfilePage />, {
       user: makeUser({ display_name: "Μαρία", email: "maria@example.com", role: "contributor" }),
@@ -289,15 +267,11 @@ describe("ProfilePage", () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
-  // A phone's bottom bar has no Admin tab; the console is reached from here.
-  // jsdom has no breakpoints: `md:hidden` is what leaves it to the column at a
-  // desk.
   it("leads an admin to the console, on a phone", () => {
     renderWithProviders(<ProfilePage />, { user: makeUser({ role: "admin" }) });
 
     const link = screen.getByRole("link", { name: "Admin console" });
     expect(link).toHaveAttribute("href", "/admin");
-    // Its whole list, not the link: the row and its rule go at a desk.
     expect(link.closest("dl")).toHaveClass("md:hidden");
   });
 
@@ -332,11 +306,9 @@ describe("ProfilePage pictures", () => {
     await userEvent.upload(screen.getByLabelText("Add picture"), photo());
     await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
 
-    // The canvas's bytes, not the file's: the API caps the body size.
     await waitFor(() => expect(uploaded).not.toBeNull());
     expect(uploaded).toEqual({ bytes: pipeline.output.size, type: "image/jpeg" });
 
-    // The response is handed straight to the context, with no GET /me.
     await waitFor(() => expect(reload).toHaveBeenCalledWith(stored));
   });
 
@@ -370,8 +342,6 @@ describe("ProfilePage pictures", () => {
     expect(screen.getByRole("button", { name: "Remove picture" })).toBeInTheDocument();
   });
 
-  // The upload is held open so the close is observed mid-flight; an instant
-  // handler would also pass with the close moved after the await.
   it("closes the cropper as soon as a picture is confirmed, before the upload lands", async () => {
     const stored = makeUser({ avatar_updated_at: "2026-08-22T20:00:00Z" });
     const [landed, land] = deferred();
@@ -392,25 +362,19 @@ describe("ProfilePage pictures", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    // Reopened mid-request: the sheet refuses a second pick, not the trigger.
     await openPictureMenu();
     expect(screen.getByLabelText("Working…")).toBeDisabled();
 
     expect(screen.getByRole("status")).toHaveTextContent("Saving your picture…");
 
-    // Focus parked inside the open sheet must survive the re-render on landing;
-    // `useDialog` in lib/modal.ts opens the dialog once per `open`, not per render.
     screen.getByRole("button", { name: "Close" }).focus();
 
-    // Still "Add picture": the stubbed context holds a fixed record.
     land();
     await waitFor(() => expect(screen.getByLabelText("Add picture")).toBeEnabled());
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   });
 
-  // Closing unmounts the pressed control; `Sheet` returns focus to the trigger,
-  // which stays enabled while busy so it can take it.
   it("returns focus to the pencil when the menu closes", async () => {
     server.use(
       http.delete(`${API}/api/v1/me/avatar`, () =>
@@ -444,7 +408,6 @@ describe("ProfilePage pictures", () => {
     await waitFor(() => expect(reload).toHaveBeenCalledWith(cleared));
   });
 
-  // The failure shows on the page; the sheet has already closed.
   it("says so when the API refuses the picture", async () => {
     server.use(
       http.post(`${API}/api/v1/me/avatar`, () =>
@@ -459,7 +422,6 @@ describe("ProfilePage pictures", () => {
     await userEvent.upload(screen.getByLabelText("Add picture"), photo());
     await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
 
-    // Both halves: the message and the actionable detail.
     expect(
       await screen.findByText("That picture is too large. Use a picture under 1024 KB."),
     ).toBeInTheDocument();
@@ -484,7 +446,6 @@ describe("ProfilePage pictures", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  // A picture save replaces the user record; that must not reset a typed name.
   it("keeps an unsaved display name while a picture is uploaded", async () => {
     const stored = makeUser({ display_name: null });
     server.use(
@@ -501,14 +462,11 @@ describe("ProfilePage pictures", () => {
     await userEvent.upload(screen.getByLabelText("Add picture"), photo());
     await userEvent.click(await screen.findByRole("button", { name: "Use photo" }));
 
-    // Reopened to confirm the record was replaced ("Change picture" keys on
-    // `avatar_updated_at`). `findBy`: it reads "Working…" until the upload lands.
     await openPictureMenu();
     expect(await screen.findByLabelText("Change picture")).toBeInTheDocument();
     expect(field).toHaveValue("Μαρία Κ.");
   });
 
-  // A size refusal must not get the format message.
   it("names the size when the photo is too large to prepare", async () => {
     renderWithProviders(<ProfilePage />, { user: makeUser() });
     const huge = photo();
@@ -522,7 +480,6 @@ describe("ProfilePage pictures", () => {
     ).toBeInTheDocument();
   });
 
-  // A browser-side failure is recognized by name; it carries no API message.
   it("says so when the browser cannot read the file", async () => {
     vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("unsupported format")));
 

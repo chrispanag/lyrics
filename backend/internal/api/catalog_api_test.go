@@ -64,8 +64,6 @@ func TestAdminManagesPeople(t *testing.T) {
 		}
 	})
 
-	// recording_credits restricts deletes like song_credits does, so a person
-	// known only as a performer is just as undeletable as a composer.
 	t.Run("delete is refused while credited or performing", func(t *testing.T) {
 		composer := person("Credited Composer")
 		singer := person("Performing Singer")
@@ -120,7 +118,6 @@ func TestGenreLifecycle(t *testing.T) {
 		}
 	})
 
-	// The slug stays put so bookmarked filter links keep working.
 	t.Run("rename keeps the slug", func(t *testing.T) {
 		resp := h.do("PATCH", path, adminTok, map[string]any{"name": "Λαϊκό τραγούδι"})
 		if resp.StatusCode != http.StatusOK {
@@ -143,7 +140,6 @@ func TestGenreLifecycle(t *testing.T) {
 		}
 	})
 
-	// Unlike a person, a genre in use may be deleted: it only categorizes.
 	t.Run("delete detaches it from its songs", func(t *testing.T) {
 		song, err := h.store.CreateSong(t.Context(), store.SongInput{
 			Title: "Tagged", Lyrics: "words", Language: "el", GenreIDs: []uuid.UUID{genre.ID},
@@ -176,8 +172,6 @@ func TestDeleteList(t *testing.T) {
 	list := h.seedList(ownerTok, map[string]any{"name": "Disposable"})
 	path := "/api/v1/lists/" + list.ID.String()
 
-	// A private list answers a stranger 404 to a write as well as a read, so
-	// neither tells "exists" from "does not".
 	if resp := h.do("DELETE", path, strangerTok, nil); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("stranger delete = %d, want 404", resp.StatusCode)
 	}
@@ -191,8 +185,6 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("read after delete = %d, want 404", resp.StatusCode)
 	}
 
-	// A public list is readable by a stranger, which is exactly why being able
-	// to read it must not be mistaken for being allowed to delete it.
 	public := h.seedList(ownerTok, map[string]any{"name": "Shared", "is_public": true})
 	publicPath := "/api/v1/lists/" + public.ID.String()
 	if resp := h.do("DELETE", publicPath, strangerTok, nil); resp.StatusCode != http.StatusNotFound {

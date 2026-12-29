@@ -3,19 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import { verticalWithinList } from "./dragBounds";
 
-// dnd-kit declares the modifier argument inline; each case casts the rest away.
 type ModifierArgs = Parameters<Modifier>[0];
 
-/** A rect in the shape dnd-kit measures, positioned by its top edge. */
 function rect(top: number, height: number) {
   return { top, bottom: top + height, left: 0, right: 300, width: 300, height };
 }
 
-/**
- * A list of three 100px rows starting at y=0, with the second row dragged by
- * `y`. The row can travel from -100 (against the top) to +100 (against the
- * bottom).
- */
 function drag(y: number, x = 0) {
   return verticalWithinList({
     transform: { x, y, scaleX: 1, scaleY: 1 },

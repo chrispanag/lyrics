@@ -7,11 +7,6 @@ import { type NavigationBackend, NavigationProvider } from "@/lib/navigation";
 import { recordingBackend } from "@/test/backend";
 import { makeSong } from "@/test/handlers";
 
-/*
- * What a list position loads ahead of a step, seen through a backend that
- * records it. The history the steps keep is pinned in SongDetailPage.test.tsx.
- */
-
 const atSong = { pathname: "/songs/b", search: "list=l" };
 
 const position: ListPosition = {
@@ -35,7 +30,6 @@ describe("ListSongNav", () => {
     const backend = recordingBackend(atSong);
     renderPaging(backend, position);
 
-    // `?list=` included: a step is answered only from an entry for its own href.
     expect(backend.prefetch.mock.calls.map(([href]) => href).sort()).toEqual([
       "/songs/a?list=l",
       "/songs/c?list=l",
