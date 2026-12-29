@@ -42,19 +42,19 @@ describe("parseSegments", () => {
 });
 
 describe("Snippet", () => {
-  it("anchors on the strongest line and keeps adjacent matches in reading order", () => {
+  it("shows only the strongest line in both search views", () => {
     const text = "intro\ncontext\n⟦bright⟧ ⟦night⟧\n⟦river⟧ bank\noutro";
     const { container, rerender } = render(<Snippet text={text} />);
-    expect(container).toHaveTextContent("bright night river bank");
-    expect(container.querySelectorAll("mark")).toHaveLength(3);
+    expect(container.textContent).toBe("bright night");
+    expect(container.querySelectorAll("mark")).toHaveLength(2);
 
     rerender(<Snippet text={text} compact />);
     expect(container.textContent).toBe("bright night");
   });
 
-  it("retains the preceding line for a late match, even with CRLF verse breaks", () => {
+  it("finds a late match across CRLF verse breaks", () => {
     const { container } = render(<Snippet text={"first\r\nsecond\r\n\r\nlast ⟦word⟧"} />);
-    expect(container).toHaveTextContent("second last word");
+    expect(container).toHaveTextContent(/^last word$/);
   });
 
   it("marks matched terms", () => {

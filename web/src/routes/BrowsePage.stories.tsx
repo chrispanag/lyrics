@@ -3,6 +3,7 @@ import { HttpResponse, delay, http } from "msw";
 import { expect } from "storybook/test";
 import { phoneGlobals, phoneParameters } from "@/test/viewport";
 
+import { songByline } from "@/lib/credits";
 import { HomeIntro } from "@/components/HomeIntro";
 import { BrowsePage } from "./BrowsePage";
 import type { Song } from "@/lib/types";
@@ -75,14 +76,17 @@ export const SearchResults: Story = {
   beforeEach({ msw }) {
     msw.use(
       ...serveCatalog(
-        catalogSongs
-          .slice(0, 2)
-          .map((song) => ({ ...song, snippet: "Στης ⟦θάλασσας⟧ τα βάθη\nη αγάπη μου κοιμάται" })),
+        catalogSongs.slice(0, 2).map((song, index) => ({
+          ...song,
+          byline: songByline(song),
+          matched_title: index === 0,
+          snippet: "Στης ⟦θάλασσας⟧ τα βάθη\nη αγάπη μου κοιμάται",
+        })),
       ),
     );
   },
   play: async ({ canvas }) => {
-    await expect((await canvas.findAllByText("θάλασσας"))[0]?.tagName).toBe("MARK");
+    await expect((await canvas.findByText("θάλασσας")).tagName).toBe("MARK");
   },
 };
 

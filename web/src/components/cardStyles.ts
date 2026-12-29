@@ -15,6 +15,8 @@
  */
 export const songStack = "space-y-1";
 
+export const searchMatch = "bg-transparent font-semibold text-fg-accent-subtle";
+
 /**
  * A song row's inset (`SongCard`), and the stack pulled out by it, so that the
  * rows' titles line up with the text above the list while the fill keeps its
