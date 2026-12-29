@@ -16,9 +16,6 @@ type nameRequest struct {
 	Name string `json:"name"`
 }
 
-// nameProblem returns the field-level message for a trimmed display name, or ""
-// if the name is acceptable. Shared with the list handlers, which accumulate
-// field problems and so cannot call validateName.
 func nameProblem(name string) string {
 	switch {
 	case name == "":
@@ -30,7 +27,6 @@ func nameProblem(name string) string {
 	}
 }
 
-// validateName applies the shared rules for a person or genre name.
 func validateName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
 	switch problem := nameProblem(name); {
@@ -45,7 +41,6 @@ func validateName(raw string) (string, error) {
 	}
 }
 
-// decodeName reads the shared { "name": ... } body and validates it.
 func decodeName(w http.ResponseWriter, r *http.Request) (string, error) {
 	var req nameRequest
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
@@ -63,8 +58,6 @@ func (s *Server) handleListPeople(w http.ResponseWriter, r *http.Request) error 
 		Limit:  limit,
 		Offset: offset,
 	}
-	// composer/lyricist match song_credits; performer (and its alias artist)
-	// match recording performers, a different table.
 	if role := strings.TrimSpace(q.Get("role")); role != "" {
 		switch lowered := strings.ToLower(role); lowered {
 		case "performer", "artist":
@@ -80,7 +73,6 @@ func (s *Server) handleListPeople(w http.ResponseWriter, r *http.Request) error 
 
 	directory := q.Get("directory") == "1" && filter.Query == ""
 	key := ""
-	// Directory walks use 100 rows. Bound the number of cached pages per role.
 	if filter.Query == "" && limit == 100 && offset%100 == 0 && offset < 2000 {
 		key = fmt.Sprintf("people/%s/%t/%d/%t", filter.Role, filter.Performs, offset, directory)
 	}
@@ -107,10 +99,6 @@ func (s *Server) handleListPeople(w http.ResponseWriter, r *http.Request) error 
 	})
 }
 
-// handleCreditedPeople enumerates the id and slug of every person on at least one song,
-// for the sitemap's catalog pages. Guest-readable, paginated, oldest first.
-// Its own route rather than a mode of /people because the walk wants addresses
-// alone, without the per-row song count every /people row computes.
 func (s *Server) handleCreditedPeople(w http.ResponseWriter, r *http.Request) error {
 	limit, offset := httpx.Pagination(r.URL.Query())
 
@@ -144,9 +132,6 @@ func (s *Server) handleGetPerson(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// handleCreatePerson is an upsert: posting an existing name returns that
-// person rather than a conflict, because the editor's autocomplete cannot
-// guarantee the client knew about them.
 func (s *Server) handleCreatePerson(w http.ResponseWriter, r *http.Request) error {
 	name, err := decodeName(w, r)
 	if err != nil {
@@ -217,8 +202,6 @@ func (s *Server) handleCreateGenre(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	// Greek names transliterate to Latin, but a name of only punctuation or an
-	// unsupported script yields nothing usable.
 	if store.Slugify(name) == "" {
 		return httpx.Validation("The genre could not be saved.").WithDetails(
 			validationErrors{"name": "Name must contain letters or numbers."})
@@ -248,7 +231,6 @@ func (s *Server) handleUpdateGenre(w http.ResponseWriter, r *http.Request) error
 
 	genre, err := s.store.UpdateGenre(r.Context(), id, name)
 	if err != nil {
-		// Not the generic "Genre already exists.", which misreads a rename.
 		if store.IsConflict(err) {
 			return httpx.Conflict("Another genre already uses that name.").WithCause(err)
 		}

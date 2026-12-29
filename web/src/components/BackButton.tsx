@@ -7,15 +7,6 @@ import { useAuth } from "@/auth/useAuth";
 import { cn } from "@/lib/cn";
 import { upHref } from "@/lib/listContext";
 
-/**
- * Returns to the previous screen, or, where nothing in the app is behind this
- * one, to the screen above it (`Router.back`).
- *
- * Not in ui.tsx, which stays router-free so its primitives work outside a route.
- * `cn` is a plain join: `className` may only add non-colliding utilities.
- * `children` replaces the word "Back", for a Back that says where it leads,
- * and `label` is then its name, which must still start with "Back".
- */
 export function BackButton({
   className,
   children,

@@ -11,25 +11,17 @@ import { renderWithProviders } from "@/test/render";
 import { CurrentAddress } from "@/test/routes";
 import { server } from "@/test/server";
 
-/*
- * Rendered in a `ReaderSplit` rather than through `TestApp`, which mounts each
- * address fresh: on a soft navigation the router keeps whichever `@catalog`
- * page last matched, so the list's own page stays in the slot on any song
- * opened from it. The pane must follow the address, not that page.
- */
 describe("SongsPane", () => {
   it("shows the catalog beside a song opened from search, which is in no list", async () => {
     server.use(listById(catalogList(3)));
     const user = userEvent.setup();
     renderWithProviders(
       <ReaderSplit catalog={<SongsPane />}>
-        {/* A song as the song page's search links it: no `?list=`. */}
         <Link href="/songs/thalassa-platia">Open a song</Link>
         <CurrentAddress />
       </ReaderSplit>,
       { route: "/lists/list-1" },
     );
-    // The module the pane's `lazy` names, so the list waits on its own import.
     await import("@/routes/ListDetailPage");
     expect(await screen.findByRole("heading", { name: "Ρεμπέτικα" })).toBeInTheDocument();
 

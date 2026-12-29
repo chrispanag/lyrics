@@ -26,7 +26,6 @@ func TestSongClicksAreCountedApartAndARepeatIsOneVisit(t *testing.T) {
 	if got := decode[store.SongPopularity](t, first); got.AnonymousClicks != 1 || got.Score != 1 {
 		t.Fatalf("click response = %+v, want the anonymous click counted", got)
 	}
-	// A repeat inside the window answers 200 as well, and does not move the tally.
 	repeat := h.do("POST", path, "", body)
 	if repeat.StatusCode != http.StatusOK {
 		t.Fatalf("repeat click = %d, want 200", repeat.StatusCode)
@@ -34,11 +33,9 @@ func TestSongClicksAreCountedApartAndARepeatIsOneVisit(t *testing.T) {
 	if got := decode[store.SongPopularity](t, repeat); got.AnonymousClicks != 1 {
 		t.Fatalf("repeat response = %+v, want the tally unchanged", got)
 	}
-	// A session counts as signed in even when the body also names a visitor.
 	if resp := h.do("POST", path, token, body); resp.StatusCode != http.StatusOK {
 		t.Fatalf("signed-in click = %d, want 200", resp.StatusCode)
 	}
-	// And a signed-in caller needs no visitor id.
 	if resp := h.do("POST", "/api/v1/songs/"+id+"/clicks", token, map[string]any{}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("signed-in click without a visitor = %d, want 200", resp.StatusCode)
 	}
@@ -146,10 +143,6 @@ func TestSongClicksAreRateLimited(t *testing.T) {
 	}
 }
 
-// clickAttemptsBeyondTheLimit is one more POST than the handler allows. The
-// limit itself is unexported; 61 is clickRateLimit + 1, and a change that
-// raises the limit without moving this fails the test closed (it errors)
-// rather than passing a limiter that no longer bounds anything.
 func clickAttemptsBeyondTheLimit() int { return 61 }
 
 func (h *harness) songByID(id string) store.Song {

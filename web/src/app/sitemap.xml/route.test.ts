@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { expect, it, vi } from "vitest";
 import { SITE_ORIGIN } from "@/lib/site";
 import { GET } from "./route";

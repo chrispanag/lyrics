@@ -11,7 +11,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 	"github.com/christos/lyrics/backend/internal/testutil"
 
-	// Registers the JPEG decoder to check the re-encoded output.
 	_ "image/jpeg"
 )
 
@@ -34,7 +33,6 @@ func TestProfilePictureLifecycle(t *testing.T) {
 		t.Fatal("the upload response must carry the version the client caches against")
 	}
 
-	// Fetched as a guest: an <img> sends no token.
 	served := h.do("GET", path, "", nil)
 	if served.StatusCode != http.StatusOK {
 		t.Fatalf("guest GET picture = %d, want 200", served.StatusCode)
@@ -42,7 +40,6 @@ func TestProfilePictureLifecycle(t *testing.T) {
 	if got := served.Header.Get("Content-Type"); got != "image/jpeg" {
 		t.Errorf("Content-Type = %q, want image/jpeg", got)
 	}
-	// Pinned as a literal: max-age is a removal's latency.
 	if got := served.Header.Get("Cache-Control"); got != "public, max-age=300" {
 		t.Errorf("Cache-Control = %q, want public, max-age=300", got)
 	}
@@ -51,7 +48,6 @@ func TestProfilePictureLifecycle(t *testing.T) {
 		t.Error("a picture must be served with an ETag, or every page load re-downloads it")
 	}
 
-	// PNG in, JPEG out: the stored bytes are the encoder's output.
 	body, err := io.ReadAll(served.Body)
 	if err != nil {
 		t.Fatalf("read served picture: %v", err)
@@ -64,7 +60,6 @@ func TestProfilePictureLifecycle(t *testing.T) {
 		t.Errorf("conditional GET = %d, want 304", again.StatusCode)
 	}
 
-	// Replacing must move the version, or the ?v= keeps the old image.
 	replaced := decode[store.User](t, h.doRaw("POST", "/api/v1/me/avatar", token, "image/png",
 		testutil.SolidPNG(t, 32, 32, testutil.Opaque)))
 	if replaced.AvatarUpdatedAt == nil || !replaced.AvatarUpdatedAt.After(*uploaded.AvatarUpdatedAt) {
@@ -83,7 +78,6 @@ func TestProfilePictureLifecycle(t *testing.T) {
 		t.Errorf("GET a removed picture = %d, want 404", gone.StatusCode)
 	}
 
-	// Removing twice is not an error.
 	if second := h.do("DELETE", "/api/v1/me/avatar", token, nil); second.StatusCode != http.StatusOK {
 		t.Errorf("second removal = %d, want 200", second.StatusCode)
 	}
@@ -109,7 +103,6 @@ func TestProfilePictureRefusals(t *testing.T) {
 			want: http.StatusUnprocessableEntity,
 		},
 		{
-			// Refused on the declared dimensions alone, before any decode.
 			name: "a header declaring 20000x20000",
 			body: func(testing.TB) []byte { return testutil.PNGHeader(20000, 20000) },
 			want: http.StatusUnprocessableEntity,
@@ -123,7 +116,6 @@ func TestProfilePictureRefusals(t *testing.T) {
 			want: http.StatusUnprocessableEntity,
 		},
 		{
-			// Caught by the reader, answered like the decoder's size refusal.
 			name: "more bytes than the cap",
 			body: func(testing.TB) []byte { return make([]byte, imaging.MaxBytes*2) },
 			want: http.StatusUnprocessableEntity,
@@ -157,8 +149,6 @@ func TestProfilePictureRefusals(t *testing.T) {
 	})
 }
 
-// Pins the route, not the limiter, and the key: one account runs out while
-// another (same address) does not.
 func TestProfilePictureUploadsAreRateLimited(t *testing.T) {
 	h := newHarness(t)
 	token := h.tokenFor("picture.flood@example.com", store.RoleUser)
@@ -181,7 +171,6 @@ func TestProfilePictureUploadsAreRateLimited(t *testing.T) {
 		t.Error("uploading in a loop must start being refused: a decode and a re-encode is the most any single request in this API costs")
 	}
 
-	// Removal is outside the limit.
 	if removed := h.do("DELETE", "/api/v1/me/avatar", token, nil); removed.StatusCode != http.StatusOK {
 		t.Errorf("removal while uploads are limited = %d, want 200", removed.StatusCode)
 	}

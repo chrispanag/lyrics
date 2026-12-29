@@ -16,10 +16,6 @@ type Story = StoryObj<typeof meta>;
 
 export const Highlighted: Story = {};
 
-/**
- * Lyrics are contributor-typed and come back from `ts_headline` verbatim, so
- * markup in them must be shown, never parsed. See "Search" in CLAUDE.md.
- */
 export const MarkupInLyrics: Story = {
   args: { text: "<b>bold</b> and ⟦<img src=x onerror=alert(1)>⟧" },
   play: async ({ canvas, canvasElement }) => {

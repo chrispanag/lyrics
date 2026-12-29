@@ -1,6 +1,3 @@
--- Exact totals for unfiltered pages, maintained in the writer's transaction.
--- Take the same lock as CREATE TRIGGER before the initial count so concurrent
--- writes cannot fall between the snapshot and trigger installation.
 LOCK TABLE songs IN SHARE ROW EXCLUSIVE MODE;
 CREATE TABLE catalog_song_count (
     singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
@@ -8,8 +5,6 @@ CREATE TABLE catalog_song_count (
 );
 INSERT INTO catalog_song_count (total) SELECT count(*) FROM songs;
 
--- One update per statement, even for a bulk import. UPDATE never changes
--- cardinality, including the denormalization triggers on song relations.
 CREATE FUNCTION adjust_catalog_song_count() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE

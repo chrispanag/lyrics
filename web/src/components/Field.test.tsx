@@ -3,10 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { Described, Field, FieldError, Input, Select, Textarea } from "./ui";
 
-/*
- * Field points its control at the text it shows, so no caller has to: wired by
- * hand, nothing failed when a caller forgot, and several did.
- */
 describe("Field", () => {
   it("describes its control by the hint while there is no error", () => {
     render(
@@ -86,8 +82,6 @@ describe("Field", () => {
   });
 });
 
-// A row of controls with no Field around it: only the control the text is
-// about is wrapped, so its neighbors are not described by an error not theirs.
 describe("Described", () => {
   it("describes the control it wraps and not its neighbors", () => {
     render(

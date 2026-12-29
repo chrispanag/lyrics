@@ -1,4 +1,3 @@
--- Restore the ordered, non-deduplicated aggregation.
 CREATE OR REPLACE FUNCTION refresh_songs_denorm(p_song_ids uuid[]) RETURNS void
 LANGUAGE sql AS $$
   UPDATE songs s SET

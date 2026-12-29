@@ -31,7 +31,6 @@ describe("FactList", () => {
     expect(screen.getByText("3 by signed-in readers")).toHaveClass("block");
   });
 
-  // jsdom draws nothing, so the classes are the layout.
   it("runs inline facts on as one band that wraps between them", () => {
     render(
       <FactList layout="inline">

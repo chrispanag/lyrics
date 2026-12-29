@@ -32,32 +32,21 @@ import {
 } from "@/test/scroll";
 import { server } from "@/test/server";
 
-// The chrome's scroll state reads the offset when its first bar mounts.
 beforeEach(() => setScrollY(0));
 
-/*
- * jsdom has no breakpoints, so the rail and the bottom bar are both in the
- * document; each is asserted separately. See `identityCard` in navItems.ts.
- */
 const rail = () => screen.getByRole("complementary");
 const bar = () => screen.getByRole("navigation", { name: "Navigation" });
 
-/**
- * The links a navigation lights, by their names: a signed-in Profile tab
- * holds the reader's initials too, which are hidden from that name.
- */
 const lit = (navigation: HTMLElement) => {
   const links = within(navigation).queryAllByRole("link", { current: "page" });
   const names = ["Browse", "Catalog", "Lists", "Profile", "Admin"].filter((name) =>
     links.includes(within(navigation).queryByRole("link", { name }) as HTMLElement),
   );
-  // Every lit link is one of the entries.
   expect(names).toHaveLength(links.length);
   return names;
 };
 
 describe("Layout navigation", () => {
-  // By destination, not label, so a renamed entry is still caught.
   const routesToProfile = (navigation: HTMLElement) =>
     within(navigation)
       .getAllByRole("link")
@@ -66,13 +55,11 @@ describe("Layout navigation", () => {
   it("reaches the profile from the rail's picture rather than a link", () => {
     renderWithProviders(<Layout />, { user: makeUser({ display_name: "Christos" }) });
 
-    // Inside the `<nav>`, pinning the picture as part of the landmark.
     const nav = within(rail()).getByRole("navigation");
     expect(routesToProfile(nav)).toHaveLength(1);
     expect(routesToProfile(nav)[0]).toBe(within(nav).getByRole("link", { name: /Christos/ }));
   });
 
-  // The rail draws icons alone; each link's label is its accessible name.
   it("names every link on the rail, the brand's mark leading home", () => {
     renderWithProviders(<Layout />, {
       user: makeUser({ display_name: "Christos", role: "admin" }),
@@ -88,7 +75,6 @@ describe("Layout navigation", () => {
       "/profile",
     ]);
     expect(links[0]).toHaveAccessibleName("Songfolio");
-    // Named once each, though a touch screen's caption repeats the name on screen.
     for (const [index, name] of ["Browse", "Catalog", "Lists", "Admin"].entries()) {
       expect(links[index + 1]).toHaveAccessibleName(name);
     }
@@ -101,23 +87,17 @@ describe("Layout navigation", () => {
     expect(within(rail()).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  // jsdom matches no media, so the classes are the touch screen's layout: a
-  // name under each entry's icon, where nothing hovers to show it beside.
   it("names its entries under their icons on a touch screen, but not the brand or the picture", () => {
     renderWithProviders(<Layout />, {
       user: makeUser({ display_name: "Christos", role: "admin" }),
     });
 
-    // The caption is hidden from assistive tech: the hover label stays the
-    // name, so each is named once.
     const caption = (name: string | RegExp) =>
       within(rail()).getByRole("link", { name }).querySelector(".pointer-coarse\\:block");
     for (const name of ["Browse", "Catalog", "Lists", "Admin"]) {
       expect(caption(name)).toHaveClass("hidden", "pointer-coarse:block");
       expect(caption(name)).toHaveAttribute("aria-hidden", "true");
       expect(caption(name)).toHaveTextContent(name);
-      // And the floating label, which still names the link, stays unseen
-      // there even under keyboard focus, so the name is not shown twice.
       const label = within(rail())
         .getByRole("link", { name })
         .querySelector<HTMLElement>(":scope > span:not([aria-hidden])");
@@ -135,8 +115,6 @@ describe("Layout navigation", () => {
     expect(within(rail()).getByRole("link", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  // A song has no entry of its own. It belongs to the list beside it: the one
-  // its `?list=` names, or else the catalog.
   it.each([
     { route: "/", entry: "Browse" },
     { route: "/catalog", entry: "Catalog" },
@@ -216,7 +194,6 @@ describe("Lists link prefetch", () => {
     }
   });
 
-  // A guest has no Lists link; what is left must not ask for lists either.
   it("loads nothing for a guest", async () => {
     const requests = recordRequests((path) => path === "/api/v1/lists");
     try {
@@ -238,13 +215,11 @@ describe("Lists link prefetch", () => {
 describe("Bottom bar", () => {
   const tabs = () => within(bar()).getAllByRole("link");
   const searchButton = () => within(bar()).getByRole("button", { name: "Search" });
-  /** Tucked is an attribute on <html>; index.css draws it. */
   const tucked = () => document.documentElement.hasAttribute(CHROME_TUCKED_ATTRIBUTE);
 
   it("offers a reader Browse, Catalog, Lists and their Profile, and Search", () => {
     renderWithProviders(<Layout />, { user: makeUser({ display_name: "Christos" }) });
 
-    // By name: the Profile tab holds the reader's initials too, hidden from it.
     for (const [index, name] of ["Browse", "Catalog", "Lists", "Profile"].entries()) {
       expect(tabs()[index]).toBe(within(bar()).getByRole("link", { name }));
     }
@@ -257,15 +232,12 @@ describe("Bottom bar", () => {
     expect(searchButton()).toBeInTheDocument();
   });
 
-  // The theme switch lives on Profile, and so does the way in.
   it("offers a guest Browse, Catalog and Profile, and no Lists", () => {
     renderWithProviders(<Layout />, { user: null });
 
     expect(tabs().map((tab) => tab.textContent)).toEqual(["Browse", "Catalog", "Profile"]);
   });
 
-  // A phone reaches the console from Profile (ProfilePage's spec holds the
-  // link there), which stays lit across it. The rail keeps its own entry.
   it("leaves Admin to Profile, lit across the console", () => {
     renderWithProviders(<Layout />, {
       route: "/admin/genres",
@@ -300,7 +272,6 @@ describe("Bottom bar", () => {
     expect(tucked()).toBe(false);
   });
 
-  // Collapsed is only how it looks: a screen reader still reaches every tab.
   it("keeps its tabs in the accessibility tree while tucked", () => {
     renderWithProviders(<Layout />, { user: makeUser() });
 
@@ -311,12 +282,10 @@ describe("Bottom bar", () => {
     expect(within(bar()).getByRole("link", { name: "Lists" })).toBeInTheDocument();
   });
 
-  /** The bar's own box, which `lib/scrollChrome` writes the progress on. */
   const shell = () => bar().parentElement as HTMLElement;
   const progress = () => Number(shell().style.getPropertyValue(CHROME_PROGRESS_PROPERTY));
   const scrubbing = () => shell().hasAttribute(CHROME_SCRUBBING_ATTRIBUTE);
 
-  // Momentum scrolling jitters by a few pixels either way.
   it("stays tucked through a little jitter up", () => {
     renderWithProviders(<Layout />);
 
@@ -324,7 +293,6 @@ describe("Bottom bar", () => {
     expect(tucked()).toBe(true);
     expect(progress()).toBe(1);
 
-    // Back up, but by less than the jitter.
     scrollToY(295);
     expect(tucked()).toBe(true);
     scrollEnd();
@@ -332,8 +300,6 @@ describe("Bottom bar", () => {
     expect(progress()).toBe(1);
   });
 
-  // A scroll only reads, and leaves its writes for the frame: a write would
-  // make the next scroll's read of the page's height force a layout.
   it("draws a scroll in the frame after it, once", () => {
     renderWithProviders(<Layout />);
     const frames: FrameRequestCallback[] = [];
@@ -353,7 +319,6 @@ describe("Bottom bar", () => {
       expect(progress()).toBe(0.5);
       expect(scrubbing()).toBe(true);
 
-      // The attribute on <html> waits for the frame too.
       for (const y of [30, 40]) {
         setScrollY(y);
         fireEvent.scroll(window);
@@ -366,8 +331,6 @@ describe("Bottom bar", () => {
     }
   });
 
-  // As Safari's toolbar: the bar shrinks with the scroll itself, from the
-  // first pixel down, and grows with it on the way back.
   it("follows the scroll pixel for pixel, scrubbing while it does", () => {
     renderWithProviders(<Layout />);
     expect(scrubbing()).toBe(false);
@@ -379,14 +342,11 @@ describe("Bottom bar", () => {
     expect(progress()).toBe(0.25);
     scrollToY(20);
     expect(progress()).toBe(0.5);
-    // Not yet tucked: that waits for the whole stretch.
     expect(tucked()).toBe(false);
     scrollToY(40);
     expect(progress()).toBe(1);
     expect(tucked()).toBe(true);
 
-    // Further down holds it at the end; the way back counts from wherever the
-    // reader turned.
     scrollToY(400);
     scrollToY(390);
     expect(progress()).toBe(0.75);
@@ -395,8 +355,6 @@ describe("Bottom bar", () => {
     expect(progress()).toBe(0.875);
   });
 
-  // Settled tucked within the first stretch, the way up shares out what is
-  // left, so it is out by the top without a jump.
   it("comes out by the top without a jump", () => {
     renderWithProviders(<Layout />);
 
@@ -412,33 +370,26 @@ describe("Bottom bar", () => {
     expect(progress()).toBe(0);
   });
 
-  // Once the scroll rests it finishes the way the reader went: tucked from
-  // halfway down, out after a touch up.
   it("settles at one end when the scroll comes to rest", () => {
     renderWithProviders(<Layout />);
 
-    // Less than halfway down: back out.
     scrollToY(15);
     scrollEnd();
     expect(progress()).toBe(0);
     expect(tucked()).toBe(false);
     expect(scrubbing()).toBe(false);
 
-    // Halfway down: the rest of the way.
     scrollToY(35);
     scrollEnd();
     expect(progress()).toBe(1);
     expect(tucked()).toBe(true);
 
-    // A touch up: out.
     scrollToY(25);
     scrollEnd();
     expect(progress()).toBe(0);
     expect(tucked()).toBe(false);
   });
 
-  // iOS's bounce above the top: letting go there reads as a scroll down on
-  // the way back, which must not tuck the chrome.
   it("stays out through the bounce at the top", () => {
     renderWithProviders(<Layout />);
 
@@ -451,8 +402,6 @@ describe("Bottom bar", () => {
     expect(tucked()).toBe(false);
   });
 
-  // Brought out mid-bounce (a tap on the tab), the way back to the top is no
-  // stretch down either.
   it("stays out at the top when brought out in the bounce", () => {
     renderWithProviders(<Layout />);
 
@@ -465,7 +414,6 @@ describe("Bottom bar", () => {
     expect(tucked()).toBe(false);
   });
 
-  // Jitter up at the end of a scroll down is no turn: it settles as down.
   it("settles by the way the reader went, not by the jitter", () => {
     renderWithProviders(<Layout />);
 
@@ -476,9 +424,6 @@ describe("Bottom bar", () => {
     expect(tucked()).toBe(true);
   });
 
-  // A finger held on the screen leaves the bar where the scroll put it;
-  // where the browser has no `scrollend`, a pause in the scroll events after
-  // the finger lifts is the rest.
   it("waits for the finger to lift before it settles", () => {
     vi.useFakeTimers();
     try {
@@ -502,9 +447,6 @@ describe("Bottom bar", () => {
     }
   });
 
-  // A flick that tucks it on the way down must not bring it straight back on
-  // arrival, nor iOS's bounce past the end, whose way back reads as a scroll
-  // up. A touch up brings it out there as anywhere.
   it("stays as it is at the end of the page, through the bounce", () => {
     renderWithProviders(<Layout />);
     setPageLength(1000);
@@ -512,7 +454,6 @@ describe("Bottom bar", () => {
     scrollToY(500);
     expect(tucked()).toBe(true);
 
-    // At the very end, then a bounce past it and back.
     scrollToY(1000);
     expect(tucked()).toBe(true);
     scrollToY(1040);
@@ -525,8 +466,6 @@ describe("Bottom bar", () => {
     expect(progress()).toBe(0);
   });
 
-  // Brought out at the end (a tap on the pill), the bounce's way out is no
-  // stretch down either.
   it("stays out at the end of the page, through the bounce", () => {
     renderWithProviders(<Layout />);
     setPageLength(1000);
@@ -542,9 +481,6 @@ describe("Bottom bar", () => {
     expect(progress()).toBe(0);
   });
 
-  // The offset does not move here, so no scroll event brings it back. A link
-  // on the page, not a tab: focus arriving in the bar would bring it back
-  // whatever the navigation did.
   it("comes back on a new screen", async () => {
     const user = userEvent.setup();
     renderWithProviders(
@@ -570,13 +506,10 @@ describe("Bottom bar", () => {
         { route, user: makeUser() },
       );
 
-    // As a phone's own apps do, and with the bars out at once. Smooth, or a
-    // jump under reduced motion, is the root's `scroll-behavior` (index.css).
     it("goes back to the top of its screen rather than reloading it", async () => {
       const user = userEvent.setup();
       renderAt("/lists");
       scrollDown();
-      // The shell's own scroll to the top of a new screen, on mount.
       vi.mocked(window.scrollTo).mockClear();
 
       await user.click(within(bar()).getByRole("link", { name: "Lists" }));
@@ -586,7 +519,6 @@ describe("Bottom bar", () => {
       expect(screen.getByTestId("location")).toHaveTextContent(/^Now at \/lists$/);
     });
 
-    // Lit on a list, Lists still leads back to the reader's lists.
     it("still leads to its screen from one below it", async () => {
       const user = userEvent.setup();
       server.use(listById(makeList()));
@@ -601,8 +533,6 @@ describe("Bottom bar", () => {
       expect(window.scrollTo).not.toHaveBeenCalledWith({ top: 0 });
     });
 
-    // Lit with filters set, Browse still clears them: the plain catalog is
-    // another address.
     it("still leads to its screen from the same one filtered", async () => {
       const user = userEvent.setup();
       renderAt("/?q=thalassa");
@@ -624,8 +554,6 @@ describe("Bottom bar", () => {
     expect(tucked()).toBe(false);
   });
 
-  // The pill is for the eye and the thumb: hidden from a screen reader, which
-  // has the tabs, and out of the tab order.
   it("comes back on a tap on the pill", async () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<Layout />);
@@ -645,8 +573,6 @@ describe("Bottom bar", () => {
     it("names the song being read", async () => {
       const { queryClient } = renderWithProviders(<Layout />, { route: "/songs/thalassa-platia" });
       const key = keys.song("thalassa-platia");
-      // The test client normally collects inactive entries immediately.
-      // Keep the song cached while the pill loads, as the reader does.
       queryClient.setQueryDefaults(key, { gcTime: Infinity });
       expect(queryClient.getQueryState(key)).toBeUndefined();
       act(() => {
@@ -664,7 +590,6 @@ describe("Bottom bar", () => {
       );
       renderWithProviders(<Layout />, { route: "/songs/frangosyriani?list=list-1" });
 
-      // Spans a flex gap apart, so no spaces between them in the text.
       await waitFor(() => expect(pill()).toHaveTextContent(/^Ρεμπέτικα\s*·\s*2 of 3$/));
     });
 
@@ -674,9 +599,6 @@ describe("Bottom bar", () => {
       expect(pill()).toHaveTextContent("Profile");
     });
 
-    // One rule (`currentEntry`) for both, so the pill never names a tab other
-    // than the one lit: an address no entry claims is the catalog's, and the
-    // console is Profile's on a phone.
     it.each([
       { route: "/people/x", role: "user" as const, entry: "Browse" },
       { route: "/admin", role: "admin" as const, entry: "Profile" },
@@ -687,8 +609,6 @@ describe("Bottom bar", () => {
       expect(pill()).toHaveTextContent(entry);
     });
 
-    // A guest has no Lists tab, so on a song read from a shared list the pill
-    // names the list and no tab claims it: Browse lit would contradict it.
     it("lights no tab for a guest reading a song from a list", async () => {
       server.use(
         listById(catalogList(3)),
@@ -702,11 +622,6 @@ describe("Bottom bar", () => {
       expect(lit(bar())).toEqual([]);
     });
 
-    /**
-     * Swaps in an observer that reports the bottom bar's boxes as soon as they
-     * are watched, and hands back the setup file's. Only the bar's: the other
-     * observers in the shell read entries this one does not make.
-     */
     function observeTheBarAtOnce(): () => void {
       const setupStub = globalThis.ResizeObserver;
       globalThis.ResizeObserver = class {
@@ -725,15 +640,12 @@ describe("Bottom bar", () => {
       };
     }
 
-    // On the whole bar, which the pill's words read the surface's scale from too.
     const measuredBar = () => {
       const measured = bar().closest<HTMLElement>(".bottom-bar");
       if (!measured) throw new Error("The bottom bar is missing.");
       return measured;
     };
 
-    // index.css shrinks the tabs' surface by these to the pill's face; the
-    // stories measure the result in a real browser.
     it("measures the shrink from the face to the bar", () => {
       const face = (element: HTMLElement) => element.classList.contains("bottom-bar-pill-face");
       vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
@@ -758,7 +670,6 @@ describe("Bottom bar", () => {
       }
     });
 
-    // From `md` up the bar is `display: none`, with nothing to measure.
     it("leaves the shrink alone while the bar is not laid out", () => {
       const restore = observeTheBarAtOnce();
       try {
@@ -781,7 +692,6 @@ describe("Search sheet", () => {
     makeSong({ id: "song-2", slug: "to-tragoydi-tis-limnis", title: "Το Τραγούδι της Λίμνης" }),
   ];
 
-  /** The shell on a song, with the address beside it. */
   const renderShell = () =>
     renderWithProviders(
       <Layout>
@@ -814,8 +724,6 @@ describe("Search sheet", () => {
     expect(modalIsOpen()).toBe(false);
   });
 
-  // The sheet is all search, so a press inside it that is not on a result
-  // leaves the results up.
   it("keeps the results up for a press elsewhere in the sheet", async () => {
     const user = userEvent.setup();
     server.use(http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list(matches))));
@@ -841,8 +749,6 @@ describe("Search sheet", () => {
     await waitFor(() => expect(searchButton()).toHaveFocus());
   });
 
-  // Browse is the search: its own field, filters and every match. The button
-  // goes there rather than putting a second search over it.
   it("goes to the catalog's own field on Browse, opening nothing", async () => {
     const user = userEvent.setup();
     renderWithProviders(
@@ -857,26 +763,13 @@ describe("Search sheet", () => {
 
     expect(screen.getByRole("searchbox", { name: /search songs/i })).toHaveFocus();
     expect(modalIsOpen()).toBe(false);
-    // And the chrome is out, the header holding that field with it.
     expect(document.documentElement).not.toHaveAttribute(CHROME_TUCKED_ATTRIBUTE);
   });
 });
 
-/*
- * jsdom has no breakpoints and no style sheet, so the tucked attribute on
- * <html> and the class that slides the header by it are the readable form of
- * "hides on a phone, sticky at a desk". Pinned on the shared component rather
- * than through either page.
- */
 describe("StickyHeader", () => {
-  // Use `toHaveClass`, so negative assertions fail on a missing element and
-  // whole class names are matched.
   const header = () => screen.getByText("Search").closest("header");
   const tucked = () => document.documentElement.hasAttribute(CHROME_TUCKED_ATTRIBUTE);
-  /**
-   * The slide, under `max-md:` only, following the scroll's progress and held
-   * while the header has focus (index.css).
-   */
   const TUCKS = "max-md:chrome-follows max-md:chrome-slides-up";
 
   it("gets out of the way on the way down, and only on a phone", () => {
@@ -898,8 +791,6 @@ describe("StickyHeader", () => {
     expect(tucked()).toBe(false);
   });
 
-  // As the bottom bar does: partway out of sight while the scroll is partway,
-  // scrubbing while the reader moves it.
   it("follows the scroll", () => {
     render(<StickyHeader>Search</StickyHeader>);
     const progress = () => header()?.style.getPropertyValue(CHROME_PROGRESS_PROPERTY);
@@ -913,7 +804,6 @@ describe("StickyHeader", () => {
   });
 
   it("stays put while it is pinned", () => {
-    // Beside a bar that tucks, so the page's tucking is running.
     render(
       <>
         <StickyHeader pinned>Search</StickyHeader>
@@ -922,9 +812,7 @@ describe("StickyHeader", () => {
     );
 
     expect(header()).toHaveClass("sticky-bar");
-    // One at a time: a negated `toHaveClass` of several passes when any is missing.
     for (const name of TUCKS.split(" ")) expect(header()).not.toHaveClass(name);
-    // Nothing reads the progress there, so none is written.
     scrollToY(20);
     expect(
       screen.getByText("Tools").closest("header")?.style.getPropertyValue(CHROME_PROGRESS_PROPERTY),
@@ -932,7 +820,6 @@ describe("StickyHeader", () => {
     expect(header()?.style.getPropertyValue(CHROME_PROGRESS_PROPERTY)).toBe("");
   });
 
-  // A header pinned partway through a scroll keeps nothing the slide drew from.
   it("lets go of the progress once it is pinned", () => {
     const { rerender } = render(<StickyHeader>Search</StickyHeader>);
     scrollToY(20);
@@ -944,7 +831,6 @@ describe("StickyHeader", () => {
     expect(header()).not.toHaveAttribute(CHROME_SCRUBBING_ATTRIBUTE);
   });
 
-  // Nothing is left behind for the next page, whose bars start out.
   it("takes the attribute away with the last bar", () => {
     const { unmount } = render(<StickyHeader>Search</StickyHeader>);
     scrollDown();
@@ -955,8 +841,6 @@ describe("StickyHeader", () => {
     expect(tucked()).toBe(false);
   });
 
-  // One scroll moves every bar: each reads the page's one answer, rather than
-  // counting from wherever the page was when it mounted.
   it("moves with the bottom bar", () => {
     renderWithProviders(
       <Layout>
@@ -970,8 +854,6 @@ describe("StickyHeader", () => {
     expect(tucked()).toBe(true);
   });
 
-  // A tuck is drawn by CSS from the attribute: neither the header nor the
-  // bar, nor anything under them, renders for it.
   it("renders nothing for a tuck", () => {
     const commits = vi.fn();
     renderWithProviders(
@@ -991,11 +873,6 @@ describe("StickyHeader", () => {
     expect(commits).not.toHaveBeenCalled();
   });
 
-  /*
-   * The suite-wide ResizeObserver never calls back, so this one answers on
-   * `observe`, the way a browser's first notification does, and jsdom's
-   * `offsetHeight` (always 0) is given a height to report.
-   */
   it("publishes its height for the root's scroll padding, and withdraws it", () => {
     class AnsweringResizeObserver {
       private readonly callback: ResizeObserverCallback;
@@ -1018,7 +895,6 @@ describe("StickyHeader", () => {
       const { unmount } = render(<StickyHeader>Search</StickyHeader>);
 
       expect(published()).toBe("57px");
-      // What index.css keys the in-header focus rule on.
       expect(header()).toHaveAttribute("data-sticky-header");
 
       unmount();

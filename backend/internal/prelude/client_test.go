@@ -54,8 +54,6 @@ func TestCreateUser(t *testing.T) {
 	}
 }
 
-// A create that returns 200 with no id would otherwise be reported as success,
-// and registration would continue with an empty user identifier.
 func TestCreateUserRejectsEmptyID(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{})
@@ -67,8 +65,6 @@ func TestCreateUserRejectsEmptyID(t *testing.T) {
 	}
 }
 
-// A duplicate email must be distinguishable from a generic upstream failure
-// whichever status Prelude reports it with.
 func TestCreateUserClassifiesErrors(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -145,8 +141,6 @@ func TestDeleteUser(t *testing.T) {
 	}
 }
 
-// A user ID containing path separators must not be able to redirect the request
-// to a different Management API resource.
 func TestUserIDIsPathEscaped(t *testing.T) {
 	var gotPath string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +156,6 @@ func TestUserIDIsPathEscaped(t *testing.T) {
 }
 
 func TestNetworkFailureIsUpstream(t *testing.T) {
-	// A server that is closed immediately refuses connections.
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	url := server.URL
 	server.Close()

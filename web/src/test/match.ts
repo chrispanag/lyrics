@@ -1,10 +1,3 @@
-/* Route-pattern matching for the harness (`./routes.tsx`, `./app.tsx`). */
-
-/**
- * Matches `pathname` against a pattern whose dynamic segments are `:name`,
- * answering the params and a rank: static segments outrank dynamic ones, as
- * they do in Next and did in react-router, so `/songs/new` beats `/songs/:id`.
- */
 function matchPattern(
   pattern: string,
   pathname: string,
@@ -33,7 +26,6 @@ function segments(path: string): string[] {
   return path.split("/").filter(Boolean);
 }
 
-/** The best-ranked of `patterns` matching `pathname`, if any does. */
 export function bestMatch<T extends string>(
   patterns: readonly T[],
   pathname: string,

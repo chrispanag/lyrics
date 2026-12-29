@@ -11,15 +11,9 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// clickRateLimit is how many openings one caller may record per minute.
-// Signed-in callers are keyed on their account, so a shared address does not
-// spend a household's budget; guests are keyed on the address.
 const clickRateLimit = 60
 
 type clickRequest struct {
-	// VisitorID identifies a signed-out browser. Ignored when a session is
-	// present: the account is the actor, and a client-chosen id must not be
-	// able to split one person's clicks across many tallies.
 	VisitorID string `json:"visitor_id"`
 }
 
@@ -52,8 +46,6 @@ func (s *Server) handleRecordSongClick(w http.ResponseWriter, r *http.Request) e
 	if _, err := s.store.RecordSongClick(r.Context(), songID, actor, authenticated); err != nil {
 		return storeError(err, "Song")
 	}
-	// The tally after this call, so the page can show it without a second read.
-	// A repeat inside the visit window comes back unchanged.
 	popularity, err := s.store.SongPopularity(r.Context(), songID)
 	if err != nil {
 		return storeError(err, "Song")
@@ -62,8 +54,6 @@ func (s *Server) handleRecordSongClick(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
-// clickActor decides who an opening counts as. A session wins over any
-// visitor id the body carries.
 func clickActor(user *store.User, visitorID string) (string, bool, error) {
 	if user != nil {
 		return store.UserClickActor(user.ID), true, nil

@@ -1,5 +1,3 @@
-// Run against a local production build with /api mounted on the same origin.
-// Browser writes (including song tallies) are never forwarded.
 import { chromium } from "@playwright/test";
 import { markWhenVisible, visibilitySelector } from "./visibility.mjs";
 
@@ -71,7 +69,6 @@ async function load(path) {
   } catch (cause) {
     throw new Error(`No visible, populated content for ${path} matching ${selector}`, { cause });
   }
-  // Give the router the same observation window on every cold load.
   await page.waitForTimeout(1250);
   if (errors.length) throw new Error(errors.join("\n"));
   const { metrics } = await client.send("Performance.getMetrics");
@@ -142,7 +139,6 @@ async function longList() {
   const samples = [];
   for (let i = 0; i < 5; i++) {
     const before = await layout();
-    // Stress layout independently of keyboard, scrolling and network latency.
     await page.evaluate(() => {
       const container = document.querySelector('a[href^="/songs/"] h2').closest("a").parentElement;
       for (let j = 0; j < 20; j++) {
@@ -162,8 +158,6 @@ async function longList() {
   return result;
 }
 
-// Requires the Greek scale fixture. Wait for the matching highlight so the
-// previous page retained during a fetch cannot count as a successful search.
 async function searchAndNavigate(songPath, tap) {
   const { page, details } = await openPage(true);
   try {

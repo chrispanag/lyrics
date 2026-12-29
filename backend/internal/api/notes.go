@@ -12,8 +12,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// The path owner is a precondition, never authority. A tab replaying a queue
-// after another tab switches accounts must neither read nor write that account.
 func (s *Server) handlePersonalNotes(w http.ResponseWriter, r *http.Request) error {
 	owner := auth.MustFromContext(r.Context()).ID
 	w.Header().Set("Cache-Control", "private, no-store")

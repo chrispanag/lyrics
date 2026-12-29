@@ -8,16 +8,6 @@ import { ToolbarHeader } from "./SearchHeader";
 import { Skeleton } from "./ui";
 import { useSongOpen } from "@/lib/catalogPane";
 
-/*
- * A list's pane chrome, apart from the list itself: `SongsPane` shows it while
- * the list's own module loads, so it cannot live there.
- */
-
-/**
- * The list's bar, with `actions` opposite the way back. Back is hidden beside
- * the lyrics once they share the screen, as it is on the song: the rail is
- * the way out. On the list's own page there are no lyrics, so it stays.
- */
 export function ListBar({ actions }: { actions?: ReactNode }) {
   const songOpen = useSongOpen();
   return (
@@ -28,7 +18,6 @@ export function ListBar({ actions }: { actions?: ReactNode }) {
   );
 }
 
-/** The list's pane while there is no list to show yet. Nameless in the tab. */
 export function ListSkeleton() {
   return (
     <ReaderPane header={<ListBar />}>

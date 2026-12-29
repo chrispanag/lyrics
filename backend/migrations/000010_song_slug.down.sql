@@ -1,8 +1,3 @@
--- Drop the song address. Lossy: every `/songs/<slug>` link stops resolving, and
--- re-applying the up migration may assign different suffixes.
---
--- Nothing else uses these functions; genres slugify in Go.
-
 DROP TRIGGER IF EXISTS songs_set_slug ON songs;
 DROP FUNCTION IF EXISTS songs_assign_slug();
 

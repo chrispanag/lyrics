@@ -19,7 +19,6 @@ func scanUser(row pgx.Row, u *User) error {
 		&u.EmailVerifiedAt, &u.AvatarUpdatedAt, &u.CreatedAt, &u.UpdatedAt)
 }
 
-// GetUserByPreludeID looks up the local record for an authenticated principal.
 func (s *Store) GetUserByPreludeID(ctx context.Context, preludeID string) (*User, error) {
 	var u User
 	query := "SELECT " + userColumns + " FROM users WHERE prelude_user_id = $1"
@@ -29,7 +28,6 @@ func (s *Store) GetUserByPreludeID(ctx context.Context, preludeID string) (*User
 	return &u, nil
 }
 
-// GetUser loads a user by local ID.
 func (s *Store) GetUser(ctx context.Context, id uuid.UUID) (*User, error) {
 	var u User
 	query := "SELECT " + userColumns + " FROM users WHERE id = $1"
@@ -39,13 +37,6 @@ func (s *Store) GetUser(ctx context.Context, id uuid.UUID) (*User, error) {
 	return &u, nil
 }
 
-// ProvisionUser returns the local record for a Prelude principal, creating it
-// and its default list if absent. It runs for any unknown principal, so an
-// account present in Prelude but not here heals itself.
-//
-// Idempotent on prelude_user_id only. A row holding this email under another
-// Prelude id is ErrEmailTaken, which never heals. That row is never re-keyed:
-// the address would inherit its lists and role.
 func (s *Store) ProvisionUser(ctx context.Context, preludeID, email string, role Role) (*User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if role == "" {
@@ -67,8 +58,6 @@ func (s *Store) ProvisionUser(ctx context.Context, preludeID, email string, role
 			return fmt.Errorf("provision user: %w", translateErr(err))
 		}
 
-		// Every user gets one list up front, so "save this song" works without a
-		// create-a-list detour the first time.
 		_, err = tx.Exec(ctx, `
 			INSERT INTO lists (owner_id, name, is_default)
 			VALUES ($1, 'Favorites', true)
@@ -84,7 +73,6 @@ func (s *Store) ProvisionUser(ctx context.Context, preludeID, email string, role
 	return &user, nil
 }
 
-// CreateUserRecord inserts the local half of a newly registered account.
 func (s *Store) CreateUserRecord(ctx context.Context, preludeID, email string, displayName *string, role Role) (*User, error) {
 	user, err := s.ProvisionUser(ctx, preludeID, email, role)
 	if err != nil {
@@ -96,7 +84,6 @@ func (s *Store) CreateUserRecord(ctx context.Context, preludeID, email string, d
 	return user, nil
 }
 
-// UpdateProfile changes a user's own editable fields.
 func (s *Store) UpdateProfile(ctx context.Context, id uuid.UUID, displayName *string) (*User, error) {
 	var u User
 	err := scanUser(s.pool.QueryRow(ctx, `
@@ -108,8 +95,6 @@ func (s *Store) UpdateProfile(ctx context.Context, id uuid.UUID, displayName *st
 	return &u, nil
 }
 
-// SetAvatar stores a user's profile picture, replacing any previous one. The
-// picture and avatar_updated_at, its only version, are written together.
 func (s *Store) SetAvatar(ctx context.Context, id uuid.UUID, contentType string, image []byte) (*User, error) {
 	var u User
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
@@ -131,7 +116,6 @@ func (s *Store) SetAvatar(ctx context.Context, id uuid.UUID, contentType string,
 	return &u, nil
 }
 
-// ClearAvatar removes a user's profile picture. Idempotent.
 func (s *Store) ClearAvatar(ctx context.Context, id uuid.UUID) (*User, error) {
 	var u User
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
@@ -149,12 +133,8 @@ func (s *Store) ClearAvatar(ctx context.Context, id uuid.UUID) (*User, error) {
 	return &u, nil
 }
 
-// Avatar loads a user's profile picture. No picture and no user are the same
-// ErrNotFound, so the endpoint cannot confirm an identifier is an account.
 func (s *Store) Avatar(ctx context.Context, id uuid.UUID) (*Avatar, error) {
 	var a Avatar
-	// A pointer: the schema does not enforce the pairing, and scanning NULL into
-	// a time.Time would be a 500 on a route meant to answer only 404.
 	var updatedAt *time.Time
 	err := s.pool.QueryRow(ctx, `
 		SELECT a.content_type, a.image, u.avatar_updated_at
@@ -171,7 +151,6 @@ func (s *Store) Avatar(ctx context.Context, id uuid.UUID) (*Avatar, error) {
 	return &a, nil
 }
 
-// SetRole changes a user's authorization level.
 func (s *Store) SetRole(ctx context.Context, id uuid.UUID, role Role) (*User, error) {
 	if !role.Valid() {
 		return nil, fmt.Errorf("%w: invalid role %q", ErrInvalid, role)
@@ -186,13 +165,10 @@ func (s *Store) SetRole(ctx context.Context, id uuid.UUID, role Role) (*User, er
 	return &u, nil
 }
 
-// CountAdmins reports how many admins exist. Used to refuse the demotion or
-// deletion that would leave the platform with nobody able to administer it.
 func (s *Store) CountAdmins(ctx context.Context) (int, error) {
 	return s.count(ctx, "count admins", `SELECT count(*) FROM users WHERE role = 'admin'`)
 }
 
-// UserFilter narrows an admin user listing.
 type UserFilter struct {
 	Query  string
 	Role   Role
@@ -200,14 +176,12 @@ type UserFilter struct {
 	Offset int
 }
 
-// ListUsers returns a page of users for the admin console.
 func (s *Store) ListUsers(ctx context.Context, f UserFilter) ([]User, int, error) {
 	f.Limit = clampLimit(f.Limit)
 
 	a := &args{}
 	conds := []string{"TRUE"}
 	if q := strings.TrimSpace(f.Query); q != "" {
-		// Escaped before adding the wildcards, so a typed `%` or `_` is literal.
 		p := a.next("%" + escapeLike(strings.ToLower(q)) + "%")
 		conds = append(conds, fmt.Sprintf(
 			"(email LIKE %[1]s ESCAPE '%[2]s' OR lower(coalesce(display_name, '')) LIKE %[1]s ESCAPE '%[2]s')",
@@ -218,8 +192,6 @@ func (s *Store) ListUsers(ctx context.Context, f UserFilter) ([]User, int, error
 	}
 	where := strings.Join(conds, " AND ")
 
-	// Counted first so both statements can share `a` — the limit and offset
-	// placeholders below append to a.values.
 	total, err := s.count(ctx, "count users", "SELECT count(*) FROM users WHERE "+where, a.values...)
 	if err != nil {
 		return nil, 0, err
@@ -233,25 +205,16 @@ func (s *Store) ListUsers(ctx context.Context, f UserFilter) ([]User, int, error
 	return users, total, err
 }
 
-// DeleteUser removes the local record. Lists cascade; authored songs survive
-// with a null created_by, because deleting an account must not delete catalog
-// content other people rely on.
 func (s *Store) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	return s.execExpectingRow(ctx, "delete user", `DELETE FROM users WHERE id = $1`, id)
 }
 
-// IsNotFound reports whether an error is (or wraps) ErrNotFound.
 func IsNotFound(err error) bool { return errors.Is(err, ErrNotFound) }
 
-// IsConflict reports whether an error is (or wraps) ErrConflict.
 func IsConflict(err error) bool { return errors.Is(err, ErrConflict) }
 
-// IsInUse reports whether an error is (or wraps) ErrInUse.
 func IsInUse(err error) bool { return errors.Is(err, ErrInUse) }
 
-// IsInvalid reports whether an error is (or wraps) ErrInvalid.
 func IsInvalid(err error) bool { return errors.Is(err, ErrInvalid) }
 
-// IsEmailTaken reports whether an error is (or wraps) ErrEmailTaken, which
-// callers must ask separately from IsConflict.
 func IsEmailTaken(err error) bool { return errors.Is(err, ErrEmailTaken) }

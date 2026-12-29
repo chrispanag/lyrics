@@ -42,7 +42,6 @@ export async function directoryMetadata({ title, href }: Directory, props?: Dire
 
 const alphabet = new Intl.Collator("el", { sensitivity: "base" });
 
-/** Group Ά with Α and É with E, even when the accent is a separate character. */
 function initial(name: string) {
   return name.normalize("NFD").match(/\p{L}/u)?.[0].toLocaleUpperCase("el") ?? "#";
 }
@@ -58,8 +57,6 @@ async function readDirectory(role: string, offset: number) {
   if (result.letters)
     return { people: result.data, letters: result.letters, total: result.meta.total };
 
-  // During a rolling upgrade the old API ignores directory and includes
-  // uncredited people. Group before slicing so page boundaries stay valid.
   const all =
     result.meta.total > result.data.length || offset
       ? await guestPages<Person>(path, { role })
@@ -88,7 +85,6 @@ export async function renderDirectory({ title, role, href }: Directory, props?: 
   const previewTitle = t.directories[title].title;
   const { people, letters, total } = await readDirectory(role, offset);
   if (page > 1 && offset >= total) notFound();
-  // Group by the server's counts, including a letter split across pages.
   let start = 0;
   const groups = letters.map(({ letter, count }) => {
     const first = start;

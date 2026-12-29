@@ -10,25 +10,15 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Search Greeklish from the first keystroke. A limit on matching dictionary
-// words can hide a whole title until the user types more letters. Instead,
-// collapse words sharing a Greek prefix into one :* query. Extend a prefix
-// until it represents the sound typed (e.g. "d" can start δ or ντ).
-// Keep the separate spelling corrections bounded.
 const spellingSQL = `
 	WITH input AS MATERIALIZED (
 		SELECT ord, app_norm(term) AS term, app_search_sound(spelling || extra) AS k, ending
 		FROM unnest($1::text[]) WITH ORDINALITY AS t(term, ord)
-		-- Also try visual Greeklish (x for χ, h for η, w for ω).
-		-- The primary reading keeps x for ξ in e.g. Alexiou.
 		CROSS JOIN LATERAL (
 			SELECT term AS spelling
 			UNION ALL SELECT translate(replace(lower(term), 'th', 'θ'), 'xhw', 'χηω')
 			WHERE replace(lower(term), 'th', '') ~ '[xhw]'
 		) spellings
-		-- A final letter can be half of a digraph that changes the sound
-		-- key. Probe the completed key too, only for Greek prefixes. Require
-		-- the corresponding spelling so e.g. "n" sees ντ but not δ.
 		CROSS JOIN LATERAL (
 			SELECT '' AS extra, NULL::text AS ending
 			UNION ALL
@@ -50,8 +40,6 @@ const spellingSQL = `
 		   WHERE term COLLATE "C" ~ '^[a-z]+$' AND word COLLATE "C" ~ '^[α-ω]+$'
 		     AND sound >= k AND sound < k || '{'
 		 ), prefixes(prefix) AS (
-		   -- One Greek letter can represent two sound characters (θ, ψ).
-		   -- Start at the shortest possible length to find the boundary.
 		   SELECT DISTINCT left(word, (length(k) + 1) / 2) FROM greek
 		   UNION
 		   SELECT left(g.word, length(p.prefix) + 1)
@@ -77,8 +65,6 @@ const spellingSQL = `
 	) alternatives
 	WHERE k COLLATE "C" ~ '^[a-z]{1,32}$'`
 
-// oneEdit verifies the candidates that share a deletion. A shared key alone
-// also admits moving a letter arbitrarily far. Sound keys are ASCII.
 func oneEdit(a, b string) bool {
 	if len(a) < len(b) {
 		a, b = b, a
@@ -99,8 +85,6 @@ func oneEdit(a, b string) bool {
 	return len(a) != len(b)
 }
 
-// A Greek keyboard left on English: "ualassa" is "θαλασσα". Short English
-// words have too many accidental matches to try this on every keystroke.
 func greekKeyboard(term string) string {
 	if len(term) < 4 || len(term) > 32 {
 		return ""
@@ -117,9 +101,9 @@ func greekKeyboard(term string) string {
 }
 
 type searchTerm struct {
-	prefixes  []string // original and keyboard readings
-	spellings []string // equivalent words from the vocabulary
-	typos     []string // whole words only, with optional weight restrictions
+	prefixes  []string
+	spellings []string
+	typos     []string
 }
 
 func anyForm(forms []string) string {
@@ -139,8 +123,6 @@ type songQuery struct {
 	clues       []searchClue
 }
 
-// Expand a term at a time: an artist, title fragment and lyric can match
-// different fields, in any order. Keep the unexpanded query for scoring.
 func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	raw = norm.NFC.String(raw)
 	literal := BuildTSQuery(raw)
@@ -148,8 +130,6 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 	words := strings.FieldsFunc(raw, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
-	// Bound expansion on the public search route. Pasted verses retain the
-	// original full-text query.
 	if len(words) == 0 || len(words) > 12 || literal == "" {
 		return q, nil
 	}
@@ -184,16 +164,12 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 			}
 			continue
 		}
-		// Folding double letters helps with Greeklish, but English words
-		// such as "god" and "good" must still obey the limits on typos.
 		phonetic := strings.HasPrefix(sound, key)
 		switch {
 		case phonetic && !bothLatin:
 			term.spellings = append(term.spellings, word)
 		case len(term.typos) < 6 && (phonetic || oneEdit(key, sound)):
 			lexeme := "'" + escapeLexeme(word) + "'"
-			// A typo in the lyrics needs another clue. Short corrections
-			// and searches with just one word stay in titles and credits.
 			if len(terms) == 1 || len(key) < 4 {
 				lexeme += ":AB"
 			}
@@ -223,8 +199,6 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 			allAllowTypos = false
 		}
 	}
-	// Keep word order and repetitions before collapsing independent clues.
-	// A guessed typo can retrieve a song but cannot prove a phrase.
 	if len(equiv) > 1 {
 		q.phrase = strings.Join(equiv, " <-> ")
 	}
@@ -234,11 +208,8 @@ func (s *Store) songQuery(ctx context.Context, raw string) (songQuery, error) {
 		q.greekPrefix = anyForm(greekPrefixes)
 	}
 	if allAllowTypos && len(terms) > 1 {
-		// At least one real clue must survive spelling correction.
 		q.match += " & " + anyForm(equiv)
 	}
-	// Punctuation can be part of a single indexed lexeme (a domain name,
-	// for example). Preserve that reading alongside the split words.
 	if literal != BuildTSQuery(strings.Join(words, " ")) {
 		q.match = anyForm([]string{literal, q.match})
 		q.equivalent = anyForm([]string{literal, q.equivalent})

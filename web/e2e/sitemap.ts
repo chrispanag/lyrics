@@ -1,6 +1,5 @@
 import { expect, type APIRequestContext } from "@playwright/test";
 
-// Keep all reads on the test host, including links in a sitemap index.
 export async function sitemapUrls(request: APIRequestContext): Promise<URL[]> {
   async function read(path: string) {
     const response = await request.get(path);

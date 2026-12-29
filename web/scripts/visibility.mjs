@@ -1,11 +1,9 @@
-// Use the same content markers on both builds, including the pre-optimization one.
 export function visibilitySelector(path) {
   return path === "/"
     ? 'a[href^="/songs/"] h2'
     : 'article[aria-busy="false"] section:is([aria-label="Lyrics"], [aria-label="Στίχοι"]) .lyrics-size > span:first-child';
 }
 
-// Playwright serializes this function into the document before navigation.
 export function markWhenVisible(selector) {
   function check() {
     const splash = document.querySelector(".startup-splash");

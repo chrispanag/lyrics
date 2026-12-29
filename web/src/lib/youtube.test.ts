@@ -4,7 +4,6 @@ import { extractVideoId } from "./youtube";
 import { embedUrl, watchUrl } from "./youtubeLinks";
 
 describe("extractVideoId", () => {
-  // Every shape here is one `parseYouTubeURL` accepts; the preview must agree.
   it.each([
     { what: "a watch link", pasted: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
     { what: "an uppercased host", pasted: "https://WWW.YOUTUBE.COM/watch?v=dQw4w9WgXcQ" },
@@ -23,7 +22,6 @@ describe("extractVideoId", () => {
     expect(extractVideoId(pasted)).toBe("dQw4w9WgXcQ");
   });
 
-  // Shapes the server refuses, including real ids behind a wrong host.
   it.each([
     {
       what: "a YouTube link carried inside another site's URL",
@@ -37,7 +35,6 @@ describe("extractVideoId", () => {
       what: "a playlist rather than a video",
       pasted: "https://www.youtube.com/playlist?list=PLdQw4w9WgXcQ",
     },
-    // Already contains `//`, so no scheme is prefixed and there is no host.
     {
       what: "a doubled slash where the scheme belongs",
       pasted: "youtube.com//watch?v=dQw4w9WgXcQ",
@@ -48,7 +45,6 @@ describe("extractVideoId", () => {
   });
 });
 
-// Written out once here, so the specs that render them can use the helpers.
 describe("a stored id's addresses", () => {
   it("points at YouTube's watch page and player", () => {
     expect(watchUrl("dQw4w9WgXcQ")).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
@@ -57,8 +53,6 @@ describe("a stored id's addresses", () => {
     );
   });
 
-  // An id is always eleven safe characters; encoded anyway, so none of them
-  // can step out of YouTube's path.
   it("encodes the id", () => {
     expect(embedUrl("../a?b")).toBe("https://www.youtube-nocookie.com/embed/..%2Fa%3Fb?autoplay=1");
   });

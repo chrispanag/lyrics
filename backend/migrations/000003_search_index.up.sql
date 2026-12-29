@@ -1,8 +1,3 @@
--- Weighted search index over songs, plus the triggers that keep the
--- denormalized credit and genre text in sync with the join tables.
-
--- Recomputes both denormalized columns for the given songs, always both, so
--- there is one path and nothing to drift.
 CREATE OR REPLACE FUNCTION refresh_songs_denorm(p_song_ids uuid[]) RETURNS void
 LANGUAGE sql AS $$
   UPDATE songs s SET
@@ -21,7 +16,6 @@ LANGUAGE sql AS $$
   WHERE s.id = ANY (p_song_ids);
 $$;
 
--- Credit added, removed, or moved to a different song.
 CREATE OR REPLACE FUNCTION songs_denorm_from_credits() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -46,8 +40,6 @@ BEGIN
 END;
 $$;
 
--- Renaming a person or genre must reindex every song that references it,
--- otherwise a corrected artist spelling would never become searchable.
 CREATE OR REPLACE FUNCTION songs_denorm_from_person_rename() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -88,14 +80,6 @@ CREATE TRIGGER genres_rename_denorm
   AFTER UPDATE ON genres
   FOR EACH ROW EXECUTE FUNCTION songs_denorm_from_genre_rename();
 
--- The weighted vector; ts_rank_cd is given {D,C,B,A} at query time.
---
---   A  title            the strongest possible signal
---   B  alt title, credits   searching an artist name should surface their work
---   C  genres           weak but useful
---   D  lyrics           the largest field, so the weakest per-hit weight
---
--- Schema-qualified: generated columns run under a restricted search_path.
 ALTER TABLE songs ADD COLUMN search_vector tsvector
 GENERATED ALWAYS AS (
   setweight(to_tsvector('public.app_simple', app_norm(coalesce(title,        ''))), 'A') ||
@@ -107,8 +91,6 @@ GENERATED ALWAYS AS (
 
 CREATE INDEX songs_search_vector_idx ON songs USING GIN (search_vector);
 
--- Trigram indexes carry the fuzzy half of search: full-text matching is exact
--- per token, so a misspelled artist name would otherwise return nothing.
 CREATE INDEX songs_title_trgm_idx   ON songs USING GIN (app_norm(title) gin_trgm_ops);
 CREATE INDEX songs_credits_trgm_idx ON songs USING GIN (app_norm(credits_text) gin_trgm_ops);
 CREATE INDEX people_name_trgm_idx   ON people USING GIN (normalized_name gin_trgm_ops);

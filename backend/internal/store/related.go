@@ -7,8 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// RelatedSong is a direct link and the strongest reason it matches. No lyrics
-// or nested song details are loaded for recommendations.
 type RelatedSong struct {
 	Slug        string `json:"slug"`
 	Title       string `json:"title"`
@@ -18,9 +16,6 @@ type RelatedSong struct {
 	Name        string `json:"name"`
 }
 
-// RelatedSongs counts each shared person in their strongest common role.
-// All genre matches share a NULL person key, so genre contributes at most one
-// point. The same deduplication handles performers on multiple recordings.
 func (s *Store) RelatedSongs(ctx context.Context, id uuid.UUID) ([]RelatedSong, error) {
 	return queryAll(ctx, s, "related songs", `
  WITH matches AS (

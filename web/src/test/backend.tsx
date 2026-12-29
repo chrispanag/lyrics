@@ -2,11 +2,6 @@ import { vi } from "vitest";
 
 import type { NavigationBackend } from "@/lib/navigation";
 
-/**
- * A router that records what it is asked to load ahead. The test router's
- * `prefetch` does nothing, so a backend like this is what can see it. Mount it
- * with `NavigationProvider`; every other method does nothing.
- */
 export function recordingBackend({ pathname = "/", search = "" } = {}) {
   return {
     pathname,

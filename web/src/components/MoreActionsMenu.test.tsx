@@ -28,8 +28,6 @@ function renderMenu({ onDelete = vi.fn(), renameDisabled = false } = {}) {
 const item = (name: string) => screen.getByRole("menuitem", { name });
 
 describe("MoreActionsMenu", () => {
-  // Each item is gated by its own condition; a reader none of them is for gets
-  // no menu, without the caller restating every condition.
   it("renders nothing when no item is present", () => {
     const { container } = render(<MoreActionsMenu>{false}</MoreActionsMenu>);
 
@@ -56,7 +54,6 @@ describe("MoreActionsMenu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  // As a native menu: a pointer open leaves focus on the trigger.
   it("opens on a press, keeps focus on the trigger, and enters on ArrowDown", async () => {
     const user = userEvent.setup();
     const { trigger } = renderMenu();
@@ -110,7 +107,6 @@ describe("MoreActionsMenu", () => {
     expect(item("Duplicate")).toHaveFocus();
     await user.keyboard("{End}");
     expect(item("Delete")).toHaveFocus();
-    // Still a single tab stop: the items are reached only by the arrows.
     expect(item("Rename")).toHaveAttribute("tabindex", "-1");
   });
 
@@ -157,7 +153,6 @@ describe("MoreActionsMenu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  // A press, so a tap on a phone closes it the same way.
   it("closes on a press outside, without choosing anything", async () => {
     const user = userEvent.setup();
     const { trigger, onDelete } = renderMenu();
@@ -184,7 +179,6 @@ describe("MoreActionsMenu", () => {
   it("closes on a choice, back on the trigger, before running it", async () => {
     const user = userEvent.setup();
     const onDelete = vi.fn(() => {
-      // What a confirmation records as its opener.
       expect(document.activeElement).toBe(
         screen.getByRole("button", { name: "Περισσότερες ενέργειες" }),
       );

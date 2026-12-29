@@ -4,17 +4,10 @@ import { apiFetch } from "./client";
 import { keys } from "./hooks";
 import type { Genre, Song, SongInput } from "@/lib/types";
 
-/** The chips themselves, which is all a brand new genre can be seen in. */
 function invalidateGenreList(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: keys.genres() });
 }
 
-/**
- * Unsettles everything a genre's name is visible through, for rename and delete.
- * `["list"]` is the easy one to forget: the genre sits in `songs[].genres`.
- * Creating needs only `invalidateGenreList`. Callers return the promise so the
- * mutation settles when the caches do.
- */
 function invalidateGenres(queryClient: QueryClient): Promise<unknown> {
   return Promise.all([
     invalidateGenreList(queryClient),
@@ -50,11 +43,6 @@ export function useDeleteGenre() {
   });
 }
 
-/**
- * Unsettles everything an edited song is visible through, including `["list"]`,
- * whose cached recordings feed each byline. Genre and artist pages carry
- * counts, so adding a song also invalidates them.
- */
 function invalidateCatalog(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ["songs"] }),
@@ -87,7 +75,6 @@ export function useUpdateSong(id: string) {
     mutationFn: (input: SongInput & { expected_updated_at: string }) =>
       apiFetch<Song>(`/api/v1/songs/${id}`, { method: "PATCH", body: input }),
     onSuccess: (song) => {
-      // Also refresh the other address when it was previously visited.
       queryClient.setQueryData(keys.song(id), song);
       queryClient.setQueriesData({ queryKey: keys.song(song.id) }, song);
       queryClient.setQueriesData({ queryKey: keys.song(song.slug) }, song);

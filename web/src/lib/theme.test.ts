@@ -5,13 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import manifest from "../../public/manifest.json";
 import { THEME_BOOT_SCRIPT, THEME_COLORS, applyTheme, storedTheme } from "./theme";
 
-/**
- * Holds the inline boot script to `applyTheme(storedTheme())`; a divergence shows
- * only as a white frame for dark-theme visitors.
- *
- * Indirect eval, so the script runs in global scope like a real `<script>`.
- */
-// biome-ignore lint/security/noGlobalEval: runs our own constant, and global scope is the point.
 const runBootScript = () => globalThis.eval(THEME_BOOT_SCRIPT);
 
 const prefersDark = (matches: boolean) =>
@@ -29,21 +22,15 @@ const prefersDark = (matches: boolean) =>
     })),
   );
 
-/**
- * The explicit theme's color, or null when the media-scoped pair decides. Folded
- * to lower case: the override spells its colors apart from the pair's on purpose.
- */
 const themeColorOverride = () =>
   document.head
     .querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])')
     ?.content.toLowerCase() ?? null;
 
-/** The media-scoped pair layout.tsx's `viewport` renders, as server HTML. */
 const mediaPairHtml =
   `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${THEME_COLORS.dark}">` +
   `<meta name="theme-color" media="(prefers-color-scheme: light)" content="${THEME_COLORS.light}">`;
 
-/** The same pair as React elements, to hydrate over that HTML. */
 const MediaPair = () =>
   createElement(
     Fragment,
@@ -60,7 +47,6 @@ const MediaPair = () =>
     }),
   );
 
-/** Undoes what either path writes, leaving storage alone. */
 const resetDom = () => {
   document.documentElement.classList.remove("dark");
   for (const meta of document.head.querySelectorAll('meta[name="theme-color"]')) meta.remove();
@@ -101,8 +87,6 @@ describe("THEME_BOOT_SCRIPT", () => {
     },
   );
 
-  // The browser reads the first matching meta in tree order, so ours must lead
-  // the media-scoped pair, and a switch must update it rather than add another.
   it("puts the explicit color ahead of the media-scoped pair, and hands back on system", () => {
     prefersDark(false);
     document.head.innerHTML = mediaPairHtml;
@@ -123,9 +107,6 @@ describe("THEME_BOOT_SCRIPT", () => {
     expect(document.head.querySelectorAll('meta[name="theme-color"]')).toHaveLength(2);
   });
 
-  // React hydrates a <meta> by adopting the first with the same name and content
-  // string, ignoring media and id. Adopted, the override is React's to remove,
-  // and removing it after "system" already has throws.
   it("is not adopted by React as one of the media-scoped pair", () => {
     prefersDark(false);
     document.head.innerHTML = mediaPairHtml;
@@ -143,7 +124,6 @@ describe("THEME_BOOT_SCRIPT", () => {
     container.remove();
   });
 
-  // A mismatched key would silently ignore every saved choice.
   it("reads the key applyTheme's own reader writes", () => {
     prefersDark(false);
     localStorage.setItem("lyrics:theme", "dark");
@@ -165,7 +145,6 @@ describe("THEME_BOOT_SCRIPT", () => {
     expect(themeColorOverride()).toBeNull();
   });
 
-  // A `var` in an inline script lands on `window`.
   it("leaves no globals behind", () => {
     prefersDark(false);
     localStorage.setItem("lyrics:theme", "dark");
@@ -179,7 +158,6 @@ describe("THEME_BOOT_SCRIPT", () => {
 });
 
 describe("THEME_COLORS", () => {
-  // The manifest cannot import a constant, and paints the launch splash dark.
   it("agrees with the manifest's dark ground", () => {
     expect(manifest.theme_color).toBe(THEME_COLORS.dark);
     expect(manifest.background_color).toBe(THEME_COLORS.dark);

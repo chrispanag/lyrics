@@ -1,6 +1,3 @@
-// Package prelude is a minimal client for the Prelude Auth Management API,
-// which registration needs server-side: the browser SDK cannot create users,
-// and the official Go SDK has no session/auth namespace.
 package prelude
 
 import (
@@ -16,31 +13,23 @@ import (
 	"time"
 )
 
-// Sentinel errors the registration flow branches on.
 var (
-	// ErrDuplicateIdentifier means the email is already registered.
 	ErrDuplicateIdentifier = errors.New("identifier already in use")
-	// ErrWeakPassword means the password failed the app's compliancy rules.
-	ErrWeakPassword = errors.New("password does not meet requirements")
-	// ErrUpstream is any other failure reaching or satisfying Prelude.
-	ErrUpstream = errors.New("prelude api error")
+	ErrWeakPassword        = errors.New("password does not meet requirements")
+	ErrUpstream            = errors.New("prelude api error")
 )
 
-// Client talks to the Prelude Management API. Email verification is absent: it
-// arrives only as a scope on a signed access token.
 type Client interface {
 	CreateUser(ctx context.Context, email string, profile *Profile) (userID string, err error)
 	SetPassword(ctx context.Context, userID, password string) error
 	DeleteUser(ctx context.Context, userID string) error
 }
 
-// Profile is the optional name information attached to a Prelude user.
 type Profile struct {
 	FirstName string `json:"first_name,omitempty"`
 	LastName  string `json:"last_name,omitempty"`
 }
 
-// HTTPClient is the live implementation.
 type HTTPClient struct {
 	baseURL string
 	appID   string
@@ -48,14 +37,12 @@ type HTTPClient struct {
 	http    *http.Client
 }
 
-// New builds a client against the given Management API base URL.
 func New(baseURL, appID, apiKey string) *HTTPClient {
 	return &HTTPClient{
 		baseURL: baseURL,
 		appID:   appID,
 		apiKey:  apiKey,
 		http: &http.Client{
-			// Registration blocks a user-facing request, so fail fast.
 			Timeout: 10 * time.Second,
 		},
 	}
@@ -75,16 +62,12 @@ type createUserResponse struct {
 	ID string `json:"id"`
 }
 
-// apiError is Prelude's error body. The field names are best-effort: the
-// documented responses vary by endpoint, so the code falls back to the HTTP
-// status when nothing parses.
 type apiError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Detail  string `json:"detail"`
 }
 
-// CreateUser registers an email identifier and returns the `usr_...` identifier.
 func (c *HTTPClient) CreateUser(ctx context.Context, email string, profile *Profile) (string, error) {
 	body := createUserRequest{
 		Identifiers: []identifier{{Type: "email_address", Value: email}},
@@ -103,7 +86,6 @@ func (c *HTTPClient) CreateUser(ctx context.Context, email string, profile *Prof
 	return out.ID, nil
 }
 
-// SetPassword sets the password for an existing user.
 func (c *HTTPClient) SetPassword(ctx context.Context, userID, password string) error {
 	body := struct {
 		Password string `json:"password"`
@@ -114,16 +96,12 @@ func (c *HTTPClient) SetPassword(ctx context.Context, userID, password string) e
 			url.PathEscape(c.appID), url.PathEscape(userID)), body, nil)
 }
 
-// DeleteUser removes a user. Used to compensate for a half-finished
-// registration, so the caller can retry with the same email.
 func (c *HTTPClient) DeleteUser(ctx context.Context, userID string) error {
 	return c.do(ctx, http.MethodDelete,
 		fmt.Sprintf("/v2/session/apps/%s/users/%s",
 			url.PathEscape(c.appID), url.PathEscape(userID)), nil, nil)
 }
 
-// maxErrorBody caps how much of an error response we read, so a misbehaving
-// upstream cannot exhaust memory.
 const maxErrorBody = 8 << 10
 
 func (c *HTTPClient) do(ctx context.Context, method, path string, in, out any) error {
@@ -167,9 +145,6 @@ func (c *HTTPClient) do(ctx context.Context, method, path string, in, out any) e
 	return nil
 }
 
-// Error is a classified failure from the Prelude API. Kind is one of the
-// sentinels above, for errors.Is; Detail is the upstream message, kept separate
-// so handlers can render it without parsing Error().
 type Error struct {
 	Kind   error
 	Detail string
@@ -185,16 +160,12 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Kind }
 
-// classify maps an error response onto a sentinel the handler can act on; a
-// duplicate email must surface as a 409, not a generic upstream failure.
 func (c *HTTPClient) classify(resp *http.Response) error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 
 	var body apiError
 	_ = json.Unmarshal(raw, &body)
 
-	// Detail is shown to the end user, so it carries only Prelude's message
-	// fields, never the raw body (which reaches only the logs).
 	detail := body.Message
 	if detail == "" {
 		detail = body.Detail
@@ -204,8 +175,6 @@ func (c *HTTPClient) classify(resp *http.Response) error {
 	case http.StatusConflict:
 		return &Error{Kind: ErrDuplicateIdentifier, Detail: detail, Status: resp.StatusCode}
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
-		// Prelude reports both duplicate email and weak password as 400s on some
-		// endpoints, distinguished only by the body, so match the raw body too.
 		if containsAny(detail+body.Code+string(raw), "already", "duplicate", "exists", "taken") {
 			return &Error{Kind: ErrDuplicateIdentifier, Detail: detail, Status: resp.StatusCode}
 		}
@@ -218,8 +187,6 @@ func (c *HTTPClient) classify(resp *http.Response) error {
 	}
 }
 
-// orRaw falls back to the unparsed body for the wrapped-error text, which is
-// logged as a cause rather than returned to the caller.
 func orRaw(detail string, raw []byte) string {
 	if detail != "" {
 		return detail

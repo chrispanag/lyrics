@@ -7,11 +7,8 @@ import { cn } from "@/lib/cn";
 import { songByline } from "@/lib/credits";
 import type { CatalogSong } from "@/lib/types";
 
-// The phone warms search on most pages. Only lyric hits need the renderer.
 const Snippet = lazy(() => import("./Snippet").then((m) => ({ default: m.Snippet })));
 
-/** Only mark fields the server matched. For spelling corrections and Greeklish
- * without a literal prefix, keep the server's whole-field indication. */
 function matchedText(text: string, query: string) {
   const terms = titleKey(query).split(" ").filter(Boolean);
   const words = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)];
@@ -37,7 +34,6 @@ function matchedText(text: string, query: string) {
   return [...parts, text.slice(start)];
 }
 
-/** Shared by the quick-search option and the full catalog search link. */
 export function SongSearchResult({
   song,
   query,

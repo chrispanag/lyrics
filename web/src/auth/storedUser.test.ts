@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SESSION_ATTRIBUTE, SESSION_BOOT_SCRIPT, storeUser } from "./storedUser";
 import { makeUser } from "@/test/handlers";
 
-// biome-ignore lint/security/noGlobalEval: runs our own constant, and global scope is the point.
 const runBootScript = () => globalThis.eval(SESSION_BOOT_SCRIPT);
 
 const hinted = () => document.documentElement.hasAttribute(SESSION_ATTRIBUTE);

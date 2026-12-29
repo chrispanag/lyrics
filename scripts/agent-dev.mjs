@@ -1,5 +1,3 @@
-// Run from the repository root via make agent-dev. No real Prelude keys are
-// accepted. The API still performs its normal startup fetch and verification.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";

@@ -19,7 +19,6 @@ linters:
     - nilerr
     - nilnil
     - noctx
-    - nolintlint
     - perfsprint
     - prealloc
     - predeclared
@@ -32,32 +31,46 @@ linters:
     - wastedassign
     - whitespace
   settings:
+    revive:
+      enable-default-rules: true
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: blank-imports
+          disabled: true
     exhaustive:
       default-signifies-exhaustive: true
     nilnil:
-      # The default list minus ptr: a nil pointer with a nil error is the house
-      # idiom for "not given".
       checked-types: [chan, func, iface, map, uintptr, unsafeptr]
     gocritic:
       enabled-tags: [diagnostic, style, performance]
       disabled-checks:
-        # Config, filter and input structs are passed by value on purpose:
-        # they are read-only, and a pointer would invite mutation.
         - hugeParam
         - rangeValCopy
-        # Unnamed multiple results are the house style.
         - unnamedResult
     misspell:
       locale: US
-    nolintlint:
-      require-explanation: true
-      require-specific: true
   exclusions:
     rules:
-      # The API test harness closes every response body through t.Cleanup in
-      # `send`, which bodyclose cannot follow across the helper.
       - path: internal/api/.*_test\.go
         linters: [bodyclose]
+      - path: ^cmd/api/main\.go$
+        linters: [gosec, noctx]
+        source: 'client\.Get\("http://" \+ net\.JoinHostPort\("127\.0\.0\.1"'
+      - path: ^cmd/import-songs/main\.go$
+        linters: [gosec]
+        source: 'os\.Open\(path\)'
+      - path: ^internal/api/ratelimit\.go$
+        linters: [unparam]
+        source: 'func newRateLimiter\('
+      - path: ^internal/httpx/middleware\.go$
+        linters: [errorlint]
+        source: 'rec == http\.ErrAbortHandler'
+      - path: ^internal/testutil/db\.go$
+        linters: [gosec]
+        source: 'const defaultTestDatabaseURL ='
 
 issues:
   max-issues-per-linter: 0

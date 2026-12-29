@@ -12,10 +12,6 @@ import { server } from "@/test/server";
 import { TestApp } from "@/test/app";
 import { CurrentAddress } from "@/test/routes";
 
-/**
- * Has the reader's frame answer as the panes do side by side. jsdom has no
- * container width, so without this the catalog beside a song stays unmounted.
- */
 function splitPanes(): void {
   const real = window.getComputedStyle.bind(window);
   vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
@@ -27,16 +23,9 @@ function splitPanes(): void {
   });
 }
 
-/*
- * Every screen inside the shell offers a phone's bottom bar and the desk's
- * rail. The shell supplies both, so only the app directory itself, composed by
- * position (`test/app.tsx`), can check that every screen sits inside it; a
- * miss leaves a reader on a screen they cannot navigate off.
- */
 describe("Reaching the navigation from every screen", () => {
   const admin = makeUser({ role: "admin" });
 
-  /** Each address a reader can be at inside the shell, and who is at it. */
   const SCREENS: { route: string; user?: User }[] = [
     { route: "/" },
     { route: "/songs/song-1" },
@@ -47,13 +36,10 @@ describe("Reaching the navigation from every screen", () => {
     { route: "/profile" },
     { route: "/admin", user: admin },
     { route: "/admin/genres", user: admin },
-    // The root not-found sits outside the route groups and mounts their
-    // layouts itself, so it needs the same way off it.
     { route: "/nowhere-at-all" },
   ];
 
   it.each(SCREENS)("offers the navigation at $route", async ({ route, user = null }) => {
-    // Not covered by the default handlers; they only have to answer.
     server.use(
       listById(makeList()),
       http.get(`${API}/api/v1/admin/users`, () => HttpResponse.json(list<User>([]))),
@@ -64,12 +50,10 @@ describe("Reaching the navigation from every screen", () => {
     const bar = await screen.findByRole("navigation", { name: "Navigation" });
     expect(within(bar).getByRole("link", { name: "Browse" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Search" })).toBeInTheDocument();
-    // The desk's rail: jsdom has no breakpoints, so it is here beside the bar.
     const rail = screen.getByRole("link", { name: "Songfolio" }).closest("aside")!;
     expect(within(rail).getByRole("link", { name: "Browse" })).toBeInTheDocument();
   });
 
-  // The credential screens have no navigation by design.
   it.each(["/login", "/register", "/forgot-password"])("offers none at %s", async (route) => {
     renderWithProviders(<TestApp />, { route });
 
@@ -111,11 +95,7 @@ describe("Reaching the navigation from every screen", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Θάλασσα Πλατιά" }),
     ).toBeInTheDocument();
-    // The list is still there: its search box, with the open song marked in it.
     expect(await screen.findByRole("searchbox", { name: /search songs/i })).toBeInTheDocument();
-    // jsdom has no container width; the class is what makes the list a sheet
-    // once the panes sit side by side. The region itself does not scroll: the
-    // scrollbar belongs to the songs under the search.
     const songs = screen.getByRole("region", { name: "Songs" });
     expect(songs).toHaveClass("@3xl/app:rounded-card", "@3xl/app:sheet-surface");
     expect(songs).not.toHaveClass("@3xl/app:overflow-y-auto");
@@ -126,7 +106,6 @@ describe("Reaching the navigation from every screen", () => {
     expect(screen.queryByRole("heading", { name: "Select a song" })).not.toBeInTheDocument();
   });
 
-  // The slot stays empty until the phone's reader opens the catalog.
   it("reads no catalog for the list hidden beside a song", async () => {
     const catalog = recordRequests(
       (pathname) => pathname === "/api/v1/songs" || pathname === "/api/v1/genres",
@@ -150,7 +129,6 @@ describe("Reaching the navigation from every screen", () => {
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
   });
 
-  // The section has no screen of its own; its page redirects to the first tab.
   it("opens the admin console on its first tab", async () => {
     server.use(http.get(`${API}/api/v1/admin/users`, () => HttpResponse.json(list<User>([]))));
 
@@ -166,10 +144,6 @@ describe("Reaching the navigation from every screen", () => {
   });
 });
 
-/*
- * A list takes the catalog's place beside the lyrics: on its own page, and
- * beside a song read from it, however the reader arrived at the song.
- */
 describe("A list beside the lyrics", () => {
   it("puts a list where the catalog goes, and an empty pane beside it", async () => {
     server.use(listById(catalogList(3)));
@@ -187,8 +161,6 @@ describe("A list beside the lyrics", () => {
     expect(screen.getByRole("heading", { name: "Select a song" })).toBeInTheDocument();
   });
 
-  // Loaded or reloaded at its own address, a song has no list to keep: the
-  // slot's default reads `?list=` and builds the list, not the catalog.
   it("puts the list a song is read from beside it, the song marked", async () => {
     server.use(listById(catalogList(3)));
     splitPanes();
@@ -211,8 +183,6 @@ describe("A list beside the lyrics", () => {
     );
   });
 
-  // `TestApp` mounts each address fresh, so this is where the click lands;
-  // `ReaderSplit.test.tsx` pins that the list the router keeps is the same one.
   it("follows a song opened from the list with the list beside it", async () => {
     server.use(listById(catalogList(3)));
     splitPanes();
@@ -235,8 +205,6 @@ describe("A list beside the lyrics", () => {
     expect(within(songs).getByRole("heading", { level: 2, name: "Ρεμπέτικα" })).toBeInTheDocument();
   });
 
-  // Below the split the address picks one pane, as it always has: the list on
-  // its own page, and the song, with a Back that names the list.
   it("keeps one pane at a time below the split", async () => {
     server.use(listById(catalogList(3)));
     const { unmount } = renderWithProviders(<TestApp />, { route: "/lists/list-1" });
@@ -254,8 +222,6 @@ describe("A list beside the lyrics", () => {
       await screen.findByRole("heading", { level: 1, name: "Θάλασσα Πλατιά" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Songs" })).toHaveClass("@max-3xl/app:hidden");
-    // Back names the list and the place in it, hidden only once the list is
-    // beside the song, which then says the same.
     expect(await screen.findByRole("button", { name: "Back to Ρεμπέτικα, 1 of 3" })).toHaveClass(
       "@3xl/app:hidden",
     );

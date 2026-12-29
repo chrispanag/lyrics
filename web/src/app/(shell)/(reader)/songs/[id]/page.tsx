@@ -17,31 +17,10 @@ import { OG_BASE, SITE_ORIGIN } from "@/lib/site";
 import type { Song } from "@/lib/types";
 import { SongDetailPage } from "@/routes/SongDetailPage";
 
-/*
- * The song page, rendered on the server from the song this module reads, plus
- * what only a server can say: metadata, JSON-LD, a real redirect from the id
- * form to the slug, and a real 404 (`./not-found.tsx`).
- */
-
-/** The API's address for a song, by either of its addresses. */
 function songApiPath(ref: string): string {
   return `/api/v1/songs/${encodeURIComponent(ref)}`;
 }
 
-/**
- * The song at an address, or null if it could not be read. Throws `notFound()`
- * when the API says no song has the address.
- *
- * `cache` shares one request, and that throw, between `generateMetadata` and
- * the render. Only the API's own `not_found` 404s (`isNotFound`): an outage
- * must not 404 a real song. An outage, a read past `guestRead`'s budget
- * included, renders the page with no song handed over, and the browser asks
- * again and says so in its own words.
- *
- * A song with no `slug` (an API older than migration 000010) is also null:
- * otherwise `songHref` builds `/songs/undefined` for the 308, the canonical and
- * the JSON-LD.
- */
 const loadSong = cache(async (ref: string): Promise<Song | null> => {
   try {
     const song = await apiFetch<Song>(songApiPath(ref), guestRead());
@@ -52,21 +31,12 @@ const loadSong = cache(async (ref: string): Promise<Song | null> => {
   }
 });
 
-// A fresh request-scoped read. Hydrate once, then let the client stale time
-// govern revisits, including routes that were prefetched before navigation.
 function cacheEntry(ref: string, song: Song): DehydratedState {
   const client = new QueryClient();
   client.setQueryData(keys.song(ref), song);
   return dehydrate(client);
 }
 
-/**
- * What a crawler and a link preview are told about the song.
- *
- * Never return a `title`: `PageTitle` names the tab, and a second <title> would
- * race it for `document.title` (CLAUDE.md, Head assets). Spreads
- * `OG_BASE` because a route's openGraph replaces the layout's wholesale.
- */
 export async function generateMetadata({
   params,
 }: {
@@ -74,18 +44,15 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const song = await loadSong(id);
-  // No song: the layout's description and card stand.
   if (!song) return {};
 
   const description = songPreviewDescription(song);
-  // Canonical is the slug, even when reached through the id.
   const path = songHref(song);
 
   return {
     description,
     alternates: {
       canonical: path,
-      // The same song as JSON, for agents; /api is same-origin in production.
       types: { "application/json": songApiPath(song.slug) },
     },
     openGraph: {
@@ -104,17 +71,11 @@ export default async function SongPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  // Awaited only on the redirect path: awaiting it opts the route out of caching.
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
   const song = await loadSong(id);
 
-  // The id form redirects to the slug. `songMatchesRef` must still accept both
-  // forms, since this needs the API to be up.
-  //
-  // `permanentRedirect` throws, so it must stay outside any `try` that swallows
-  // errors, or the redirect silently never happens.
   if (song && songRefIsId(id)) {
     permanentRedirect(songCanonicalHref(song.slug, await searchParams));
   }
@@ -124,13 +85,11 @@ export default async function SongPage({
       {song && (
         <script
           type="application/ld+json"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: contributor-typed text, which `songJsonLd` returns already escaped.
           dangerouslySetInnerHTML={{
             __html: songJsonLd(song, `${SITE_ORIGIN}${songHref(song)}`),
           }}
         />
       )}
-      {/* Share the server read with the browser under the same key. */}
       <HydrationBoundary state={song ? cacheEntry(id, song) : undefined}>
         <SongDetailPage />
       </HydrationBoundary>

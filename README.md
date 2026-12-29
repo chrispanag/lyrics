@@ -252,11 +252,17 @@ platform with no way to appoint another.
 ## Testing
 
 ```bash
-make test          # backend (race detector) + frontend
-make lint          # gofmt, golangci-lint, go vet, tsc, biome
-make format        # gofmt + biome, rewriting files
-make check         # both
+make test
+make lint
+make lint-comments
+make format
+make check
 ```
+
+`make check` runs lint and tests. `make lint` includes the repository-wide
+comment ban. Run `make lint-comments` separately with Python 3.11 or 3.12
+and venv installed. The first run installs the parsers in `.comment-lint/`.
+Keep essential contributor guidance in [AGENTS.md](AGENTS.md).
 
 Backend integration tests run against a real PostgreSQL, because everything
 they cover — the generated search vector, the denormalization triggers,

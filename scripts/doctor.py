@@ -1,4 +1,3 @@
-"""Read-only checks for local development. Run from the repository root."""
 import json
 import os
 from pathlib import Path
@@ -7,9 +6,7 @@ import shutil
 import subprocess
 import sys
 
-
 def probe(*args):
-    # Don't download a toolchain or expose diagnostics containing connection URLs.
     env = dict(os.environ, GOTOOLCHAIN="local", COREPACK_ENABLE_NETWORK="0")
     try:
         return subprocess.check_output(
@@ -18,7 +15,6 @@ def probe(*args):
     except (OSError, subprocess.SubprocessError):
         return ""
 
-
 def check(label, ready, remedy):
     if ready:
         print(f"OK    {label}")
@@ -26,10 +22,8 @@ def check(label, ready, remedy):
     print(f"FAIL  {label} — {remedy}")
     return 1
 
-
 def version_tuple(version):
     return tuple(map(int, version.split(".")))
-
 
 def main():
     package = json.loads(Path("web/package.json").read_text())
@@ -64,14 +58,12 @@ def main():
     tools = ("next", "vitest", "playwright", "tsc", "biome")
     failures += check("web dependencies", all((bins / name).is_file() for name in tools),
                       "cd web && pnpm install --frozen-lockfile")
-    # CI installs only the headless shell. Full Chromium alone has a different path.
     plan = probe(str(bins / "playwright"), "install", "--dry-run", "--only-shell", "chromium")
     locations = re.findall(r"Install location:\s*(.+)", plan, re.I)
     failures += check("Playwright Chromium headless shell",
                       any("headless" in path and Path(path).is_dir() for path in locations),
                       "cd web && pnpm exec playwright install --with-deps --only-shell chromium")
     return int(failures > 0)
-
 
 if __name__ == "__main__":
     sys.exit(main())

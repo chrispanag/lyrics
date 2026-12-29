@@ -2,8 +2,6 @@
 
 import { useReportWebVitals } from "next/web-vitals";
 
-// Send only measurements and a route category. Avoid raw URLs, Web Vitals
-// entries (which can include page text), identifying cookies and referrers.
 const report: Parameters<typeof useReportWebVitals>[0] = ({ name, value }) => {
   const path = location.pathname;
   const page =
@@ -19,9 +17,7 @@ const report: Parameters<typeof useReportWebVitals>[0] = ({ name, value }) => {
     referrerPolicy: "no-referrer",
     keepalive: true,
     body: JSON.stringify({ page, name, value }),
-  }).catch(() => {
-    // Best effort, including when a tab closes offline.
-  });
+  }).catch(() => {});
 };
 
 export default function Reporter() {

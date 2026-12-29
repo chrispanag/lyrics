@@ -64,7 +64,6 @@ export function ListsPage() {
 
       {isLoading && <Skeletons count={3} className="h-20 w-full" />}
 
-      {/* A failed refetch keeps the lists in hand and says nothing. */}
       {isError && !data && (
         <ErrorMessage>{errorMessage(t, loadError, t.loadListsFailed)}</ErrorMessage>
       )}
@@ -79,8 +78,6 @@ export function ListsPage() {
             >
               <span
                 aria-hidden
-                // Swaps to the surface under the pointer, where the card takes
-                // the tile's own tint and would swallow it.
                 className="flex size-11 shrink-0 items-center justify-center rounded-control bg-accent-subtle text-fg-accent-subtle transition-colors group-hover:bg-surface"
               >
                 {list.id === NOTES_LIST_ID ? (

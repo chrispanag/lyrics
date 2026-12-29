@@ -1,4 +1,3 @@
-// Command reconcile-words repairs the spelling vocabulary after bulk edits.
 package main
 
 import (

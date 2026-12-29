@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Bootstrap a Linux x86-64 Cloud checkout without changing system packages.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/agent-env.sh
@@ -12,7 +11,6 @@ fi
 docker compose version
 docker info >/dev/null
 
-# Keep archive checksums paired with the versions in go.mod and CI.
 go_version=1.27.0
 lint_version=2.16.0
 if ! grep -Fxq "go $go_version" backend/go.mod ||
@@ -31,7 +29,6 @@ download() {
 }
 
 if [[ $("$tools/go/bin/go" version 2>/dev/null || true) != "go version go$go_version linux/amd64" ]]; then
-  # Never unpack a new Go release over a previous toolchain.
   if [[ -e $tools/go ]]; then
     mv "$tools/go" "$(mktemp -d "$tools/old-go.XXXXXXXX")/"
   fi
@@ -58,7 +55,6 @@ if [[ -z $AGENT_CHROMIUM ]]; then
   (cd web && pnpm exec playwright install --only-shell chromium)
 fi
 
-# Use only the Compose database, regardless of DATABASE_URL in the user's .env.
 docker compose up -d --wait --wait-timeout 60 db
 psql_local() {
   docker compose exec -T db psql -X -U lyrics -v ON_ERROR_STOP=1 "$@"

@@ -9,13 +9,6 @@ import { AuthContext, UserContext, type AuthContextValue } from "@/auth/context"
 import { TestRouter } from "@/lib/navigation";
 import type { User } from "@/lib/types";
 
-/**
- * The query client, router and auth stub a component reaches for outside
- * the root layout, nested once for `renderWithProviders` and the Storybook preview.
- * The router is the seam's `TestRouter`, so moving routers changes nothing
- * here: it is the seam's in-memory backend, so nothing here mocks Next.
- * Pass `queryClient` to keep a handle on it; otherwise each mount makes its own.
- */
 export function TestProviders({
   locale = "en",
   user = null,
@@ -26,14 +19,12 @@ export function TestProviders({
 }: {
   locale?: Locale | undefined;
   user?: User | null | undefined;
-  /** The address to render at, or the history behind it (oldest first). */
   route?: string | string[] | undefined;
   auth?: Partial<AuthContextValue> | undefined;
   queryClient?: ReturnType<typeof testQueryClient> | undefined;
   children: ReactNode;
 }) {
   const [client] = useState(() => given ?? testQueryClient());
-  // Stable across re-renders, or every consumer of the context re-renders too.
   const authValue = useMemo(() => stubAuth(user, auth), [user, auth]);
 
   return (

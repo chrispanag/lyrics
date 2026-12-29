@@ -1,4 +1,3 @@
-"""Run an immutable reviewed batch through psql or DigitalOcean's authenticated CLI."""
 import argparse
 import base64
 import gzip
@@ -14,7 +13,6 @@ import time
 import tty
 
 APP = '73a07e31-e9ec-4960-ba85-2e1b43db88ce'
-# Current API image is unprivileged Alpine. No changes to the image or system packages.
 SETUP = """umask 077
 work=$(mktemp -d) || exit 1
 trap 'rm -rf -- "$work"' EXIT
@@ -28,7 +26,6 @@ for pkg in *.apk; do tar -xzf "$pkg" -C client 2>>unpack.log || exit 1; done
 pg=$(find client -name psql -type f | head -1)
 test -x "$pg" || exit 1
 fi"""
-
 
 def console(sql, digest, apply, context):
     master, slave = pty.openpty()
@@ -56,7 +53,6 @@ def console(sql, digest, apply, context):
         return buf.decode(errors='replace').replace('\r','')
 
     def ack(stage):
-        # Split the marker so an echoed command cannot impersonate completion.
         send(f"printf '\\n%s%s\\n' {marker} {stage}")
         return wait((marker+stage).encode())
 
@@ -75,7 +71,6 @@ def console(sql, digest, apply, context):
         send(f"echo '{digest}  batch.sql' | sha256sum -c - || exit 1")
         ack('verified')
         for mode in (['false','true'] if apply else ['false']):
-            # Never grant a live write until this same session's preflight succeeds.
             send('LD_LIBRARY_PATH="$work/client/usr/lib:$work/client/lib" "$pg" -X -w -q -A -P pager=off "$DATABASE_URL" -v apply='+mode+' -f batch.sql >results 2>&1; rc=$?')
             send('cat results')
             send('printf "\\n%s%s%s\\n" '+marker+' status "$rc"')
@@ -91,7 +86,6 @@ def console(sql, digest, apply, context):
         if proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=10)
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -114,7 +108,6 @@ def main():
         for mode in (['false','true'] if args.apply else ['false']):
             subprocess.run(['psql','-X','-q','-w','-P','pager=off','-d','service='+args.service,
                             '-v','apply='+mode,'-f','-'],input=sql,check=True)
-
 
 if __name__=='__main__':
     main()

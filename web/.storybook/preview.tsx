@@ -11,23 +11,6 @@ import { TestProviders } from "@/test/TestProviders";
 import "@fontsource-variable/inter";
 import "@/styles/index.css";
 
-/*
- * Stories render outside the root layout, so the providers a component reaches for
- * are supplied here, configured per story through parameters:
- *
- * - `user`: who is signed in, `null` (the default) for a guest.
- * - `route`: the address to render at, or the history behind it.
- * - `path`: a route pattern to mount the story under, for a page that reads
- *   `useParams` (`/songs/:id`).
- * - `sheet`: set the story on a sheet (`withSheet`), as the shell sets a page.
- *
- * `TestProviders` is the same nesting `renderWithProviders` uses, with a fresh
- * query client per story. Requests go to MSW with the specs' default handlers
- * (`src/test/handlers.ts`); a story adds its own in
- * `beforeEach({ msw }) { msw.use(...) }`, which take precedence and are reset
- * after the story.
- */
-
 const withProviders: Decorator = (Story, { parameters }) => {
   const path = parameters.path as string | undefined;
   return (
@@ -40,12 +23,6 @@ const withProviders: Decorator = (Story, { parameters }) => {
   );
 };
 
-/**
- * A page drawn without the shell around it, set on what the shell would put
- * under it: a sheet, so its sticky bars take the sheet's color as they do in
- * the app (`sheet-surface`), rather than the canvas they fall back to. A page
- * story asks for it (`sheet: true`); one that draws the shell itself does not.
- */
 const withSheet: Decorator = (Story, { parameters }) =>
   parameters.sheet ? (
     <div className="sheet-surface min-h-dvh">
@@ -55,18 +32,12 @@ const withSheet: Decorator = (Story, { parameters }) =>
     <Story />
   );
 
-/** Drives the same `.dark` class on <html> the app's theme switch does. */
 const withTheme: Decorator = (Story, context) => {
   const theme = context.globals.theme as Theme;
   useLayoutEffect(() => applyTheme(theme), [theme]);
   return <Story />;
 };
 
-/**
- * Started once for the whole run. A request to the API that no handler
- * answers is an error, as `onUnhandledFrame: "error"` makes it in the specs;
- * everything else (Vite's modules, fonts) passes through.
- */
 const msw = createPreviewAnnotations(async () => {
   const worker = setupWorker(...handlers);
   await worker.start({
@@ -81,7 +52,6 @@ const msw = createPreviewAnnotations(async () => {
 const preview: Preview = {
   decorators: [withSheet, withProviders, withTheme],
   beforeEach: msw.beforeEach,
-  // A docs page per component, built from its stories and props.
   tags: ["autodocs"],
   globalTypes: {
     theme: {
@@ -97,13 +67,9 @@ const preview: Preview = {
       },
     },
   },
-  // Dark for the `storybook-dark` test project (vitest.config.ts), whose axe
-  // checks then judge contrast on the dark ground; light everywhere else.
   initialGlobals: { theme: import.meta.env.STORY_THEME === "dark" ? "dark" : "light" },
   parameters: {
-    // The app paints its own ground on <body>; Storybook's would sit on top.
     backgrounds: { disable: true },
-    // Violations fail the story's test rather than only showing in the panel.
     a11y: { test: "error" },
   },
 };

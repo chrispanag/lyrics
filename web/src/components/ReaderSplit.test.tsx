@@ -26,12 +26,6 @@ function Reader() {
   );
 }
 
-/*
- * Rendered here rather than through `TestApp`, which mounts each address fresh:
- * the router keeps the catalog slot mounted across a soft navigation, and that
- * mounted list is what this is about. jsdom has no container width, so the
- * panes never split and the list beside a song is hidden, as on a phone.
- */
 describe("ReaderSplit", () => {
   it("keeps the list's query on once it has shown, so Back from a song refetches nothing", async () => {
     const user = userEvent.setup();
@@ -46,8 +40,6 @@ describe("ReaderSplit", () => {
     await user.click(screen.getByRole("link", { name: "Open the song" }));
     expect(screen.getByText("Now at /songs/a-song")).toBeInTheDocument();
 
-    // Long enough on the song for the list's pages to go stale. Only the clock
-    // React Query reads is faked: user-event and MSW keep their real timers.
     vi.useFakeTimers({ toFake: ["Date"] });
     const requests = recordRequests();
     try {
@@ -62,8 +54,6 @@ describe("ReaderSplit", () => {
     expect(requests.paths).toEqual([]);
   });
 
-  // A list's own page fills the same slot, so a song opened from it keeps the
-  // list on screen, scrolled where it was, with the song marked in it.
   it("keeps a list mounted beside the song opened from it", async () => {
     server.use(listById(catalogList(3)));
     const user = userEvent.setup();
@@ -82,10 +72,8 @@ describe("ReaderSplit", () => {
     try {
       await user.click(card);
       expect(screen.getByText("Now at /songs/frangosyriani?list=list-1")).toBeInTheDocument();
-      // The same card, not one rebuilt: the list was kept, not read again.
       expect(screen.getByRole("link", { name: /Φραγκοσυριανή/ })).toBe(card);
       expect(card).toHaveAttribute("aria-current", "page");
-      // Beside a song the song holds the page's h1; the list's name steps down.
       expect(screen.getByRole("heading", { level: 2, name: "Ρεμπέτικα" })).toBeInTheDocument();
     } finally {
       lists.stop();

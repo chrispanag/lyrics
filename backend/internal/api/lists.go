@@ -35,10 +35,6 @@ func (s *Server) handleListLists(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// handlePublicLists enumerates every public list's address, for the sitemap.
-// Guest-readable and identical for every caller: an owner's private lists are
-// no more in it than anyone else's. Not under /lists/, where `public` would be
-// read as a list's id by the app's /lists/[id] route.
 func (s *Server) handlePublicLists(w http.ResponseWriter, r *http.Request) error {
 	limit, offset := httpx.Pagination(r.URL.Query())
 
@@ -50,9 +46,6 @@ func (s *Server) handlePublicLists(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-// readableList loads a list the caller is allowed to see: a public one, or one
-// of their own. Anything else is 404, not 403, so private lists cannot be
-// probed. It checks the row alone, before loading the songs.
 func (s *Server) readableList(r *http.Request) (*store.List, error) {
 	id, err := urlUUID(r)
 	if err != nil {
@@ -64,7 +57,6 @@ func (s *Server) readableList(r *http.Request) (*store.List, error) {
 		return nil, storeError(err, "List")
 	}
 
-	// Nil-safe: guests reach this too.
 	user := auth.FromContext(r.Context())
 	if !list.IsPublic && (user == nil || user.ID != list.OwnerID) {
 		return nil, httpx.NotFound("List was not found.")
@@ -72,7 +64,6 @@ func (s *Server) readableList(r *http.Request) (*store.List, error) {
 	return list, nil
 }
 
-// handleGetList serves a single list with its songs.
 func (s *Server) handleGetList(w http.ResponseWriter, r *http.Request) error {
 	list, err := s.readableList(r)
 	if err != nil {
@@ -123,11 +114,7 @@ func (s *Server) handleCreateList(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-// handleCopyList duplicates a list the caller can read into an independent
-// list they own.
 func (s *Server) handleCopyList(w http.ResponseWriter, r *http.Request) error {
-	// Before decoding the body, so no reply distinguishes a private list from a
-	// missing one.
 	source, err := s.readableList(r)
 	if err != nil {
 		return err
@@ -141,7 +128,6 @@ func (s *Server) handleCopyList(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	// Names are unique per owner; omitting one keeps the original's.
 	name := source.Name
 	if req.Name != nil {
 		name = strings.TrimSpace(*req.Name)
@@ -163,7 +149,6 @@ func (s *Server) handleCopyList(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// ownedList loads a list and confirms the caller owns it.
 func (s *Server) ownedList(r *http.Request) (*store.List, error) {
 	id, err := urlUUID(r)
 	if err != nil {
@@ -198,7 +183,6 @@ func (s *Server) handleUpdateList(w http.ResponseWriter, r *http.Request) error 
 			WithDetails(validationErrors{field: message})
 	}
 
-	// A name may be changed but never cleared.
 	if req.Name.Set {
 		if req.Name.Value == nil {
 			return invalid("name", nameProblem(""))
@@ -212,10 +196,8 @@ func (s *Server) handleUpdateList(w http.ResponseWriter, r *http.Request) error 
 		return invalid("description", "Description is too long.")
 	}
 
-	// Name needs no Set guard: absent leaves Value nil, and null was rejected.
 	update := store.ListUpdate{Name: req.Name.Value, IsPublic: req.IsPublic.ptr()}
 	if req.Description.Set {
-		// SetDescription makes the store apply a nil (clear) rather than skip it.
 		update.Description = req.Description.Value
 		update.SetDescription = true
 	}
@@ -237,7 +219,6 @@ func (s *Server) handleDeleteList(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	// The default list is where one-tap saves go.
 	if list.IsDefault {
 		return httpx.Forbidden("Your default list cannot be deleted.")
 	}
@@ -311,12 +292,10 @@ func (s *Server) handleReorderList(w http.ResponseWriter, r *http.Request) error
 		return httpx.Validation("The list could not be reordered.").
 			WithDetails(validationErrors{"song_ids": "At least one song is required."})
 	}
-	// Capped: the whole payload goes to PostgreSQL as one array in a transaction.
 	if len(req.SongIDs) > maxReorderRefs {
 		return httpx.Validation("The list could not be reordered.").
 			WithDetails(validationErrors{"song_ids": "Too many songs in one request."})
 	}
-	// The store matches ids as a set and would report a duplicate as a 404.
 	seen := make(map[uuid.UUID]struct{}, len(req.SongIDs))
 	for _, songID := range req.SongIDs {
 		if _, duplicate := seen[songID]; duplicate {
@@ -335,10 +314,7 @@ func (s *Server) handleReorderList(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-// handleListsContainingSong reports which of the caller's lists hold a song, so
-// the UI can render toggle state in one request instead of one per list.
 func (s *Server) handleListsContainingSong(w http.ResponseWriter, r *http.Request) error {
-	// By ref: every route naming a song takes a slug or a uuid.
 	songID, err := s.songID(r, "id")
 	if err != nil {
 		return err

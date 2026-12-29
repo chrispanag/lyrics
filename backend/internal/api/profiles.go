@@ -46,7 +46,6 @@ func (s *Server) handleArtistProfile(w http.ResponseWriter, r *http.Request) err
 	if !validPartialDate(req.BirthDate) || !validPartialDate(req.DeathDate) {
 		return httpx.Validation("Enter a valid date as YYYY, YYYY-MM or YYYY-MM-DD.")
 	}
-	// Compare only the precision known for both dates.
 	n := min(len(req.BirthDate), len(req.DeathDate))
 	if req.BirthDate[:n] > req.DeathDate[:n] {
 		return httpx.Validation("Death cannot be before birth.")

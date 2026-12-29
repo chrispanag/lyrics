@@ -38,10 +38,6 @@ func TestVerifyAcceptsValidToken(t *testing.T) {
 	}
 }
 
-// The next two tests pin the shape of a real Prelude access token; see
-// CLAUDE.md, "Prelude tokens".
-
-// A real token's `iss` is the bare host; Prelude's metadata adds https://.
 func TestVerifyAcceptsIssuerWithAndWithoutScheme(t *testing.T) {
 	ti := testutil.NewTokenIssuer(t)
 	host := strings.TrimPrefix(ti.Issuer, "http://")
@@ -64,8 +60,6 @@ func TestVerifyAcceptsIssuerWithAndWithoutScheme(t *testing.T) {
 	}
 }
 
-// `sub` is the stored `usr_...` id; `user_id` is Prelude's internal UUID and
-// joining on it re-provisions a duplicate user.
 func TestVerifyJoinsOnSubjectNotUserIDClaim(t *testing.T) {
 	ti := testutil.NewTokenIssuer(t)
 	v := newVerifier(t, ti)
@@ -85,7 +79,6 @@ func TestVerifyJoinsOnSubjectNotUserIDClaim(t *testing.T) {
 	}
 }
 
-// Only reachable if an application's claims mapping drops `sub` entirely.
 func TestVerifyFallsBackToUserIDClaim(t *testing.T) {
 	ti := testutil.NewTokenIssuer(t)
 	v := newVerifier(t, ti)
@@ -117,8 +110,6 @@ func TestVerifyRejectsBadTokens(t *testing.T) {
 			token: func() string { return ti.Sign(t, testutil.TokenOptions{Expiry: time.Now().Add(-time.Minute)}) },
 		},
 		{
-			// Accepting both issuer spellings must not weaken into accepting a
-			// token minted for a different application.
 			name:  "wrong issuer",
 			token: func() string { return ti.Sign(t, testutil.TokenOptions{Issuer: "https://attacker.example"}) },
 		},
@@ -127,7 +118,6 @@ func TestVerifyRejectsBadTokens(t *testing.T) {
 			token: func() string { return ti.Sign(t, testutil.TokenOptions{Issuer: "someoneelse.session.prelude.dev"}) },
 		},
 		{
-			// A structurally perfect token signed by a key we never published.
 			name:  "signed by an unknown key",
 			token: func() string { return ti.SignWithForeignKey(t, testutil.TokenOptions{}) },
 		},
@@ -140,7 +130,6 @@ func TestVerifyRejectsBadTokens(t *testing.T) {
 			token: func() string { return "" },
 		},
 		{
-			// The alg-confusion classic: an unsigned token claiming alg=none.
 			name: "alg none",
 			token: func() string {
 				return "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0." +
@@ -163,8 +152,6 @@ func TestVerifyRejectsBadTokens(t *testing.T) {
 	}
 }
 
-// A token with no email is valid but cannot provision a new local account, and
-// the distinction has to survive verification for the middleware to act on it.
 func TestVerifyReportsMissingEmail(t *testing.T) {
 	ti := testutil.NewTokenIssuer(t)
 	v := newVerifier(t, ti)
@@ -183,8 +170,6 @@ func TestVerifyReportsMissingEmail(t *testing.T) {
 	}
 }
 
-// Step-up grants arrive as the `scope` claim. This pins the parser against
-// tokens minted here; only a live step-up confirms Prelude's actual spelling.
 func TestVerifyReadsStepUpScopes(t *testing.T) {
 	ti := testutil.NewTokenIssuer(t)
 	v := newVerifier(t, ti)
@@ -219,14 +204,12 @@ func TestNewVerifierFailsOnUnreachableJWKS(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	// Port 0 on localhost is never listening.
 	_, err := auth.NewVerifier(ctx, "http://127.0.0.1:0/.well-known/jwks.json", "https://example.com")
 	if err == nil {
 		t.Fatal("expected startup to fail when the key set cannot be fetched")
 	}
 }
 
-// Small clock skew is tolerated; expiry beyond the tolerance is still rejected.
 func TestVerifyToleratesSmallClockSkew(t *testing.T) {
 	ti := testutil.NewTokenIssuer(t)
 	v := newVerifier(t, ti)

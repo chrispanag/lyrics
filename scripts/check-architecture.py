@@ -1,20 +1,16 @@
-"""Protect the App Router shell and the offline reader's versioned asset set."""
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-
 def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
-
 
 def version(worker):
     match = re.search(r"const version = `\$\{prefix\}(\d+)`", worker)
     if not match:
         sys.exit("Expected a numeric reader version in web/public/sw.js")
     return int(match[1])
-
 
 for path in Path("web/src/app").rglob("loading.*"):
     if path.suffix in {".js", ".jsx", ".ts", ".tsx"}:

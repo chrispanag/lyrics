@@ -12,7 +12,6 @@ export type CatalogEditorTarget =
 
 const Control = lazy(() => import("./CatalogEditorControl"));
 
-/** Keep forms and image conversion off public artist and genre pages. */
 export function CatalogEditor(target: CatalogEditorTarget) {
   const { user, loading } = useAuth();
   const loaded = usePageLoaded();

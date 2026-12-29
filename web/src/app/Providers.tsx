@@ -18,8 +18,6 @@ const Reporter = lazy(() => import("./web-vitals/Reporter"));
 
 function NavigationProgress() {
   const [leaving, setLeaving] = useState(false);
-  // React drops the optimistic state when the navigation finishes or is
-  // superseded, even if the address stays the same.
   const [pending, setPending] = useOptimistic(leaving);
   useEffect(() => {
     const start = () => setPending(true);
@@ -27,8 +25,6 @@ function NavigationProgress() {
     return () => routerTransitions.removeEventListener("start", start);
   }, [setPending]);
 
-  // Plain catalog links load a new document outside React. Clear the bar on
-  // cancellation or a return from the back/forward cache.
   useEffect(() => {
     const navigation = window.navigation;
     if (!navigation) return;
@@ -53,7 +49,6 @@ function NavigationProgress() {
   return pending ? <DelayedProgressBar /> : null;
 }
 
-// WebKit can pause CSS animations on the outgoing page, including their delays.
 function DelayedProgressBar() {
   const t = useCommon();
   const [visible, setVisible] = useState(false);
@@ -78,7 +73,6 @@ function makeQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        // The catalog changes rarely, and on mobile focus fires on every app switch.
         refetchOnWindowFocus: false,
         staleTime: 60_000,
         retry: shouldRetry,
@@ -87,14 +81,6 @@ function makeQueryClient(): QueryClient {
   });
 }
 
-/**
- * Everything every route renders inside, mounted once by the root layout.
- *
- * The query client is made per mount, in state, and never at module scope: on
- * a server a module-scope client would be one cache shared by every request,
- * so one visitor's data could render into another's page. In the browser the
- * root layout mounts once, so this is still one client for the session.
- */
 export function Providers({
   children,
   locale,
@@ -114,7 +100,6 @@ export function Providers({
         </Suspense>
       )}
       <NextNavigation>
-        {/* Inside the query client: it invalidates caches on sign-in/out. */}
         <LocaleProvider locale={locale}>
           <NavigationProgress />
           <AuthProvider>

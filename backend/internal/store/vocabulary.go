@@ -7,9 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ReconcileSearchWords repairs the spelling cache from the same tokens as
-// the learning trigger. Run during a quiet maintenance window. An edit that
-// reused a stale word could otherwise skip insertion just before its deletion.
 func (s *Store) ReconcileSearchWords(ctx context.Context) (added, removed int64, err error) {
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "LOCK TABLE songs IN SHARE MODE NOWAIT"); err != nil {

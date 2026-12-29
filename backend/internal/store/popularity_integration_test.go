@@ -11,8 +11,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
 
-// The weights song_popularity_score applies. Pinned here so a change to the
-// function fails this file instead of quietly reordering the catalog.
 const (
 	clickWeight    = 1
 	listAddWeight  = 3
@@ -42,11 +40,9 @@ func TestClicksSplitAnonymousFromSignedInAndCollapseARepeat(t *testing.T) {
 		t.Fatal("a second open inside the visit window counted as another click")
 	}
 
-	// A different browser is a different anonymous actor.
 	if _, err := st.RecordSongClick(ctx, song.ID, store.AnonymousClickActor(uuid.New()), false); err != nil {
 		t.Fatalf("second visitor: %v", err)
 	}
-	// Signing in is a different actor from the same person's anonymous opens.
 	if _, err := st.RecordSongClick(ctx, song.ID, store.UserClickActor(user.ID), true); err != nil {
 		t.Fatalf("signed-in click: %v", err)
 	}
@@ -63,7 +59,6 @@ func TestClicksSplitAnonymousFromSignedInAndCollapseARepeat(t *testing.T) {
 		t.Fatalf("score = %d, want %d", got.Score, popularityScore(2, 1, 0, 0))
 	}
 
-	// Once the visit window has passed, the same actor counts again.
 	rewindClick(t, st, song.ID, store.AnonymousClickActor(visitor))
 	counted, err = st.RecordSongClick(ctx, song.ID, store.AnonymousClickActor(visitor), false)
 	if err != nil || !counted {
@@ -91,14 +86,12 @@ func TestListPlacementsCountTimesAndPeople(t *testing.T) {
 	ada := seedUser(t, st, "ada@example.com", store.RoleUser)
 	bea := seedUser(t, st, "bea@example.com", store.RoleUser)
 
-	// Not "Favorites": provisioning already created that default list.
 	favorites := mustList(t, st, ada.ID, "Kept")
 	more := mustList(t, st, ada.ID, "More")
 	beas := mustList(t, st, bea.ID, "Bea's")
 
-	// Two lists, one person: one person, two placements.
 	mustAdd(t, st, favorites.ID, song.ID)
-	mustAdd(t, st, favorites.ID, song.ID) // the idempotent re-add
+	mustAdd(t, st, favorites.ID, song.ID)
 	mustAdd(t, st, more.ID, song.ID)
 
 	got := popularity(t, st, song.ID)
@@ -112,8 +105,6 @@ func TestListPlacementsCountTimesAndPeople(t *testing.T) {
 		t.Fatalf("after bea: adds=%d users=%d, want 3 and 2", got.ListAdds, got.ListUsers)
 	}
 
-	// Dropping one of ada's lists leaves her as a saver. The placement stays
-	// counted: it did happen.
 	if err := st.RemoveSongFromList(ctx, more.ID, song.ID); err != nil {
 		t.Fatalf("RemoveSongFromList: %v", err)
 	}
@@ -122,7 +113,6 @@ func TestListPlacementsCountTimesAndPeople(t *testing.T) {
 		t.Fatalf("after removing one of ada's: adds=%d users=%d, want 3 and 2", got.ListAdds, got.ListUsers)
 	}
 
-	// Dropping the last of ada's lists drops her, not the historical placement.
 	if err := st.RemoveSongFromList(ctx, favorites.ID, song.ID); err != nil {
 		t.Fatalf("RemoveSongFromList: %v", err)
 	}
@@ -134,7 +124,6 @@ func TestListPlacementsCountTimesAndPeople(t *testing.T) {
 		t.Fatalf("score = %d, want %d", got.Score, popularityScore(0, 0, 3, 1))
 	}
 
-	// Putting it back counts as another placement, and ada is a saver again.
 	mustAdd(t, st, favorites.ID, song.ID)
 	got = popularity(t, st, song.ID)
 	if got.ListAdds != 4 || got.ListUsers != 2 {
@@ -153,7 +142,6 @@ func TestConcurrentPlacementsAreAllCounted(t *testing.T) {
 		lists[i] = mustList(t, st, user.ID, "Mine").ID
 	}
 
-	// Side by side, so each placement's trigger runs while another's is open.
 	errs := make(chan error, savers)
 	for _, listID := range lists {
 		go func() { errs <- st.AddSongToList(context.Background(), listID, song.ID) }()
@@ -233,17 +221,12 @@ func TestPopularitySortsByScoreThenTitle(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
 
-	// Inserted so that newest-first would be the reverse of the popularity
-	// order, which is what makes the sort observable.
 	loved := mustSong(t, st, "Loved")
 	opened := mustSong(t, st, "Opened Often")
 	mustSong(t, st, "Quiet")
-	// Two more with nothing recorded, so the zero-score tie-break (title) is
-	// visible rather than a single leftover row.
 	mustSong(t, st, "Aaa")
 	mustSong(t, st, "Zzz")
 
-	// Loved is saved by two people. Opened Often is only clicked.
 	for _, owner := range []string{"one@example.com", "two@example.com"} {
 		user := seedUser(t, st, owner, store.RoleUser)
 		mustAdd(t, st, mustList(t, st, user.ID, "Mine").ID, loved.ID)
@@ -261,8 +244,6 @@ func TestPopularitySortsByScoreThenTitle(t *testing.T) {
 	if total != 5 {
 		t.Fatalf("total = %d, want 5", total)
 	}
-	// Loved scores 2*3 + 2*10 = 26. Opened Often scores 5. The rest score 0
-	// and sort by title: Aaa, Quiet, Zzz.
 	if got, want := titles(page), []string{"Loved", "Opened Often", "Aaa", "Quiet", "Zzz"}; !equal(got, want) {
 		t.Fatalf("popularity order = %v, want %v", got, want)
 	}
@@ -272,8 +253,6 @@ func TestSearchPopularityOrderKeepsTheSnippet(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
 
-	// Both match "θαλασσα". The title match is the relevant one; the other is
-	// only a lyrics hit, and it is the one people saved.
 	plain := mustSongWithLyrics(t, st, "Άλλο", "θάλασσα")
 	titleMatch := mustSongWithLyrics(t, st, "Θάλασσα", "στίχοι")
 	saver := seedUser(t, st, "saver@example.com", store.RoleUser)
@@ -346,7 +325,6 @@ func popularity(t *testing.T, st *store.Store, songID uuid.UUID) store.SongPopul
 	return song.Popularity
 }
 
-// rewindClick moves an actor's last counted open outside the visit window.
 func rewindClick(t *testing.T, st *store.Store, songID uuid.UUID, actor string) {
 	t.Helper()
 	tag, err := st.Pool().Exec(context.Background(),

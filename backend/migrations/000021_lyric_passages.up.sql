@@ -1,6 +1,3 @@
--- The song GIN index still selects candidates. Within one candidate, the
--- primary key finds its lines and verses together. A one-line verse needs
--- only one row. Source line numbers include blank lines and section labels.
 CREATE TABLE song_lyric_passages (
   song_id uuid NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
   verse_no integer NOT NULL,
@@ -14,14 +11,10 @@ CREATE TABLE song_lyric_passages (
   PRIMARY KEY (song_id, first_line, last_line)
 );
 
--- Score the shortest span covering every matched clue, in either order.
--- ts_rank_cd sums all covers, so repetitions can outweigh a closer match.
 CREATE FUNCTION app_lyric_density(words tsvector, terms tsquery[])
 RETURNS double precision LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $$
 DECLARE
   n integer := cardinality(terms);
-  -- Each clue owns at most one position. Slot n+1 holds the incoming
-  -- word. Each bit in choices says which clue that word could cover.
   assigned integer[] := array_fill(0, ARRAY[n]);
   choices integer[] := array_fill(0, ARRAY[n+1]);
   parent integer[];
@@ -33,8 +26,6 @@ DECLARE
   first_pos integer;
   best integer;
 BEGIN
-  -- The common case is a pair of nearby words. Test those positions
-  -- directly without expanding the whole vector into rows.
   IF n = 2 THEN
     FOR distance IN 1..4 LOOP
       IF words @@ tsquery_phrase(terms[1], terms[2], distance)
@@ -44,10 +35,6 @@ BEGIN
     END LOOP;
   END IF;
 
-  -- Keep the most recent independent positions as the right edge moves.
-  -- With overlapping prefixes (win, wind, winter), a word can fill only
-  -- one slot. Follow possible reassignments to fill an empty slot or
-  -- retire the oldest reachable word. At most 12 clues are expanded.
   FOR hit IN
     SELECT p.pos, bit_or(1 << (t.i::integer - 1)) AS mask
     FROM unnest(words) w
@@ -74,7 +61,6 @@ BEGIN
       head := head + 1;
     END LOOP;
 
-    -- Move words along the path, leaving the incoming word at its root.
     WHILE parent[dest] <> n+1 LOOP
       src := parent[dest];
       assigned[dest] := assigned[src];
@@ -93,9 +79,6 @@ BEGIN
 END;
 $$;
 
--- Use the same parser for the initial catalog and all subsequent writes.
--- Normalize only the repetition keys. Keep spelling, punctuation and
--- indentation intact for snippets.
 CREATE FUNCTION app_lyric_passages(lyrics text)
 RETURNS TABLE (verse_no integer, first_line integer, last_line integer,
                is_chorus boolean, body text)
@@ -115,7 +98,6 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
                   OVER (ORDER BY n) AS block
     FROM labels
   ), marked AS (
-    -- Permit a blank line after a heading. A new heading ends the old one.
     SELECT *, lag(chorus, 1, false) OVER (ORDER BY n) AS follows_chorus
     FROM blocks WHERE key <> ''
   ), content AS (
@@ -132,8 +114,6 @@ LANGUAGE sql IMMUTABLE STRICT AS $$
               AS refrain
     FROM verses
   ), repeated AS (
-    -- A refrain may also be embedded in otherwise different verses. Ignore
-    -- one-word interjections and consecutive copies within a single run.
     SELECT key FROM content
     WHERE key LIKE '% %' AND length(key) >= 8
     GROUP BY key

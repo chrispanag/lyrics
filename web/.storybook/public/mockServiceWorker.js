@@ -1,32 +1,12 @@
-/* eslint-disable */
-/* tslint:disable */
-
-/**
- * Mock Service Worker.
- * @see https://github.com/mswjs/msw
- * - Please do NOT modify this file.
- */
-
 const PACKAGE_VERSION = '3.0.11'
 const INTEGRITY_CHECKSUM = 'b71e2968b7bc7cd2b2b2da03bf1126f1'
 const IS_MOCKED_RESPONSE = Symbol('isMockedResponse')
-// Cache Storage is shared by the whole origin. Scope the cache name
-// to this registration so multiple workers do not overwrite each other.
 const ACTIVE_CLIENTS_CACHE_NAME = `msw:active-clients:${self.registration.scope}`
 const ACTIVE_CLIENTS_CACHE_KEY = '/__msw__/active-clients'
 
 const activeClientIds = new Set()
-/**
- * @type {Map<string, Set<Promise<Response>>>}
- */
 const pendingRequests = new Map()
 
-/**
- * The browser may terminate this worker at any point (idle timeout,
- * hidden page throttling, event timeout) and evaluate it again on the
- * next event, losing all in-memory state. Restore the active client IDs
- * from the storage so the worker keeps handling requests after that.
- */
 let hasRestoredActiveClientIds = false
 let isStoredActiveClientIdsOutdated = false
 let activeClientIdsStorePromise = Promise.resolve()
@@ -55,8 +35,6 @@ addEventListener('message', function (event) {
 
   event.waitUntil(
     (async () => {
-      // Never mutate the active clients before they are restored,
-      // otherwise storing them would persist an incomplete set.
       await activeClientIdsRestorePromise
 
       if (event.data === 'CLIENT_CLOSE') {
@@ -67,8 +45,6 @@ addEventListener('message', function (event) {
         activeClientIds.delete(clientId)
         await storeActiveClientIds()
 
-        // Await any pending requests from the closing client.
-        // This makes sure that those requests are handled and not passthrough.
         const pending = pendingRequests.get(clientId)
         if (pending != null && pending.size > 0) {
           await Promise.allSettled(pending)
@@ -79,7 +55,6 @@ addEventListener('message', function (event) {
           return client.id !== clientId
         })
 
-        // Unregister itself when there are no more clients
         if (remainingClients.length === 0) {
           await clearStoredActiveClientIds()
           await self.registration.unregister()
@@ -96,12 +71,6 @@ addEventListener('message', function (event) {
         return
       }
 
-      /**
-       * @note Check for the client AFTER handling "CLIENT_CLOSE".
-       * This prevents early return on "!client" in case the page has reloaded
-       * and disassociated itself from the worker. This ensures self-unregistration
-       * still fires for those pages.
-       */
       const client = await self.clients.get(clientId)
 
       if (!client) {
@@ -110,8 +79,6 @@ addEventListener('message', function (event) {
 
       switch (event.data) {
         case 'KEEPALIVE_REQUEST': {
-          // Retry a failed store on the next keepalive so the storage
-          // catches up with the in-memory state before the worker restarts.
           if (isStoredActiveClientIdsOutdated) {
             await storeActiveClientIds()
           }
@@ -154,23 +121,15 @@ addEventListener('message', function (event) {
 })
 
 addEventListener('fetch', function (event) {
-  // Bypass top-level navigations that no page has initiated (e.g. opening
-  // a new tab). Nothing ties such requests to any of the clients so they must
-  // never be resolved against the request handlers of an unrelated client.
   if (
     event.request.mode === 'navigate' &&
     event.request.destination === 'document' &&
-    // Safari: "clientId" is empty on every navigation.
-    // Chrome: "clientId" is an empty string for navigations in a new tab.
-    // In an existing tab, it points to the document being navigated away from.
     event.clientId === '' &&
     event.request.referrer === ''
   ) {
     return
   }
 
-  // Opening the DevTools triggers the "only-if-cached" request
-  // that cannot be handled by the worker. Bypass such requests.
   if (
     event.request.cache === 'only-if-cached' &&
     event.request.mode !== 'same-origin'
@@ -178,9 +137,6 @@ addEventListener('fetch', function (event) {
     return
   }
 
-  // This request may be the one waking the worker up after the browser
-  // has terminated it. Wait for the active clients to be restored
-  // before deciding whether to handle the request.
   if (!hasRestoredActiveClientIds) {
     event.respondWith(
       activeClientIdsRestorePromise.then(() => {
@@ -194,9 +150,6 @@ addEventListener('fetch', function (event) {
     return
   }
 
-  // Bypass all requests when there are no active clients.
-  // Prevents the self-unregistered worked from handling requests
-  // after it's been terminated (still remains active until the next reload).
   if (activeClientIds.size === 0) {
     return
   }
@@ -204,10 +157,6 @@ addEventListener('fetch', function (event) {
   event.respondWith(handleRequest(event))
 })
 
-/**
- * Populate the active client IDs from the storage,
- * ignoring the clients that no longer exist.
- */
 async function restoreActiveClientIds() {
   const storedClientIds = await readStoredActiveClientIds()
 
@@ -227,9 +176,6 @@ async function restoreActiveClientIds() {
   }
 }
 
-/**
- * @returns {Promise<Array<string>>}
- */
 async function readStoredActiveClientIds() {
   const cache = await caches.open(ACTIVE_CLIENTS_CACHE_NAME)
   const response = await cache.match(ACTIVE_CLIENTS_CACHE_KEY)
@@ -241,12 +187,6 @@ async function readStoredActiveClientIds() {
   return response.json()
 }
 
-/**
- * Storing is best-effort: a failure must never prevent the client
- * from being activated or closed, in-memory state is still correct.
- * Stores are serialized so each write persists the latest state
- * and an earlier success cannot clear the flag of a later failure.
- */
 function storeActiveClientIds() {
   activeClientIdsStorePromise =
     activeClientIdsStorePromise.then(writeActiveClientIds)
@@ -275,9 +215,6 @@ async function clearStoredActiveClientIds() {
   }
 }
 
-/**
- * @param {FetchEvent} event
- */
 async function handleRequest(event) {
   const requestId = crypto.randomUUID()
   const client = await resolveMainClient(event)
@@ -303,9 +240,6 @@ async function handleRequest(event) {
   try {
     response = await responsePromise
   } catch (error) {
-    // The request has settled without a response (e.g. a passthrough
-    // request failed with a network error). Notify the client so it
-    // can release the resources associated with this request.
     if (client && activeClientIds.has(client.id)) {
       notifyClient(client, {
         type: 'REQUEST_ERROR',
@@ -321,23 +255,14 @@ async function handleRequest(event) {
     throw error
   }
 
-  // Send back the response clone for the "response:*" life-cycle events.
-  // Ensure MSW is active and ready to handle the message, otherwise
-  // this message will pend indefinitely.
   if (client && activeClientIds.has(client.id)) {
     const serializedRequest = await serializeRequest(requestCloneForEvents)
 
-    // Omit the body of server-sent event stream responses.
-    // Cloning such responses would prevent client-side stream cancelations
-    // from reaching the original stream (a teed stream only cancels its
-    // source once both of its branches cancel) and would buffer the
-    // entire stream into the unconsumed clone indefinitely.
     const isEventStreamResponse = response.headers
       .get('content-type')
       ?.toLowerCase()
       .startsWith('text/event-stream')
 
-    // Clone the response so both the client and the library could consume it.
     const responseClone = isEventStreamResponse ? null : response.clone()
 
     notifyClient(
@@ -368,18 +293,7 @@ async function handleRequest(event) {
   return response
 }
 
-/**
- * Resolve the main client for the given event.
- * Client that issues a request doesn't necessarily equal the client
- * that registered the worker. It's with the latter the worker should
- * communicate with during the response resolving phase.
- * @param {FetchEvent} event
- * @returns {Promise<Client | undefined>}
- */
 async function resolveMainClient(event) {
-  // Navigations without a client (e.g. opening a link in a new tab, loading
-  // an iframe, or any navigation in Safari) have to be traced back to the client
-  // that has initiated them, never to the first available client.
   if (event.request.mode === 'navigate' && event.clientId === '') {
     return resolveNavigationClient(event)
   }
@@ -400,26 +314,16 @@ async function resolveMainClient(event) {
 
   return allClients
     .filter((client) => {
-      // Get only those clients that are currently visible.
       return client.visibilityState === 'visible'
     })
     .find((client) => {
-      // Find the client ID that's recorded in the
-      // set of clients that have registered the worker.
       return activeClientIds.has(client.id)
     })
 }
 
-/**
- * Resolve the client that has initiated the given navigation.
- * Returns the client only if it is the single possible initiator.
- * @param {FetchEvent} event
- * @returns {Promise<Client | undefined>}
- */
 async function resolveNavigationClient(event) {
   const referrer = event.request.referrer
 
-  // Navigations initiated by other origins have no client to resolve them.
   if (referrer === '' || new URL(referrer).origin !== self.location.origin) {
     return undefined
   }
@@ -433,12 +337,8 @@ async function resolveNavigationClient(event) {
     return client.frameType === 'top-level'
   })
 
-  // The referrer policy can trim the referrer down to the origin.
-  // Such a referrer does not tell the client at the root URL from any other.
   const isOriginReferrer = referrer === `${self.location.origin}/`
 
-  // A nested client (e.g. a page in an iframe) can only be
-  // the initiator if it has enabled mocking itself.
   const referrerClients = isOriginReferrer
     ? []
     : allClients.filter((client) => {
@@ -449,14 +349,9 @@ async function resolveNavigationClient(event) {
         )
       })
 
-  // The referrer cannot always be matched against the client
-  // (e.g. the client has changed its URL via the History API).
-  // In that case, any of the clients could have initiated the navigation.
   const initiatorClients =
     referrerClients.length > 0 ? referrerClients : topLevelClients
 
-  // Never guess the initiator among multiple clients.
-  // Bypass the navigation instead.
   if (initiatorClients.length !== 1) {
     return undefined
   }
@@ -470,11 +365,6 @@ async function resolveNavigationClient(event) {
   return undefined
 }
 
-/**
- * Get the client URL as it would be sent in the request referrer.
- * @param {Client} client
- * @returns {string}
- */
 function getClientUrl(client) {
   const url = new URL(client.url)
   url.hash = ''
@@ -482,28 +372,14 @@ function getClientUrl(client) {
   return url.href
 }
 
-/**
- * @param {FetchEvent} event
- * @param {Client | undefined} client
- * @param {string} requestId
- * @returns {Promise<Response>}
- */
 async function getResponse(event, client, requestId) {
-  // Clone the request because it might've been already used
-  // (i.e. its body has been read and sent to the client).
   const requestClone = event.request.clone()
 
-  /**
-   * @param {{ request?: { headers?: Array<[string, string]> } }} [data]
-   */
   function passthrough(data) {
     const headers = new Headers()
     const requestHeaders = data?.request?.headers
 
     if (Array.isArray(requestHeaders)) {
-      // Apply the request headers provided by the client.
-      // Those reflect any modifications made in the request handlers.
-      // Use ".append()" to support multiple headers with the same name.
       for (const [name, value] of requestHeaders) {
         headers.append(name, value)
       }
@@ -513,9 +389,6 @@ async function getResponse(event, client, requestId) {
       }
     }
 
-    // Remove the "accept" header value that marked this request as passthrough.
-    // This prevents request alteration and also keeps it compliant with the
-    // user-defined CORS policies.
     const acceptHeader = headers.get('accept')
     if (acceptHeader) {
       const values = acceptHeader.split(',').map((value) => value.trim())
@@ -533,20 +406,14 @@ async function getResponse(event, client, requestId) {
     return fetch(requestClone, { headers })
   }
 
-  // Bypass mocking when the client is not active.
   if (!client) {
     return passthrough()
   }
 
-  // Bypass initial page load requests (i.e. static assets).
-  // The absence of the immediate/parent client in the map of the active clients
-  // means that MSW hasn't dispatched the "MOCK_ACTIVATE" event yet
-  // and is not ready to handle requests.
   if (!activeClientIds.has(client.id)) {
     return passthrough()
   }
 
-  // Notify the client that a request has been intercepted.
   const serializedRequest = await serializeRequest(event.request)
   const clientMessage = await sendToClient(
     client,
@@ -573,10 +440,6 @@ async function getResponse(event, client, requestId) {
   return passthrough()
 }
 
-/**
- * @param {unknown} error
- * @returns {{ name: string, message: string }}
- */
 function serializeError(error) {
   if (error instanceof Error) {
     return {
@@ -591,12 +454,6 @@ function serializeError(error) {
   }
 }
 
-/**
- * @param {Client} client
- * @param {any} message
- * @param {Array<Transferable>} transferrables
- * @returns {Promise<any>}
- */
 function sendToClient(client, message, transferrables = []) {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel()
@@ -616,48 +473,21 @@ function sendToClient(client, message, transferrables = []) {
   })
 }
 
-/**
- * Post a one-way message to the client.
- * Unlike `sendToClient`, this does not open a MessageChannel or wait
- * for a reply. The client never acknowledges these messages, so awaiting
- * them keeps the extended event pending until the browser terminates
- * the worker on its event timeout (5 minutes in Chromium), wiping its state.
- * @param {Client} client
- * @param {any} message
- * @param {Array<Transferable>} transferrables
- */
 function notifyClient(client, message, transferrables = []) {
   try {
     client.postMessage(message, transferrables.filter(Boolean))
   } catch (error) {
-    // A one-way message must never fail its caller (e.g. a transferable
-    // that has already been detached must not reject a resolved request).
     console.error('[MSW] Failed to notify the client:', error)
   }
 }
 
-/**
- * @param {Response} response
- * @param {FetchEvent} event
- * @returns {Promise<Response>}
- */
 async function respondWithMock(response, event) {
-  // Setting response status code to 0 is a no-op.
-  // However, when responding with a "Response.error()", the produced Response
-  // instance will have status code set to 0. Since it's not possible to create
-  // a Response instance with status code 0, handle that use-case separately.
   if (response.status === 0) {
     return Response.error()
   }
 
   let body = response.body
 
-  // Buffer the streamed mocked response body for navigation requests.
-  // The stream is transferred from the client that is being navigated
-  // away from. Once the navigation commits, that client gets destroyed
-  // and the stream will never complete, resulting in an empty document.
-  // Buffering here keeps "event.respondWith()" pending (the navigation
-  // cannot commit) until the entire body arrives from the client.
   if (event.request.mode === 'navigate' && body instanceof ReadableStream) {
     body = await new Response(body).arrayBuffer()
   }
@@ -672,9 +502,6 @@ async function respondWithMock(response, event) {
   return mockedResponse
 }
 
-/**
- * @param {Request} request
- */
 async function serializeRequest(request) {
   return {
     url: request.url,

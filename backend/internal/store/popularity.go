@@ -8,29 +8,19 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// AnonymousClickActor is the dedupe key for an opening by someone signed out.
-// The visitor id is minted by the browser and is not an account.
 func AnonymousClickActor(visitor uuid.UUID) string {
 	return "anon:" + visitor.String()
 }
 
-// UserClickActor is the dedupe key for an opening by a signed-in account.
 func UserClickActor(userID uuid.UUID) string {
 	return "user:" + userID.String()
 }
 
-// RecordSongClick counts one opening of a song. A repeat by the same actor
-// inside the visit window (30 minutes, in record_song_click) does not count
-// again. counted is false in that case. ErrNotFound when no song has the id.
-//
-// The split, the save tallies, and the score all live in song_popularity and
-// are maintained in SQL. This does not write them.
 func (s *Store) RecordSongClick(ctx context.Context, songID uuid.UUID, actorKey string, authenticated bool) (bool, error) {
 	if actorKey == "" {
 		return false, fmt.Errorf("%w: a click needs an actor", ErrInvalid)
 	}
 
-	// NULL is "no such song", distinct from false ("already counted").
 	var counted *bool
 	err := s.pool.QueryRow(ctx,
 		`SELECT record_song_click($1, $2, $3)`, songID, actorKey, authenticated).Scan(&counted)
@@ -43,10 +33,6 @@ func (s *Store) RecordSongClick(ctx context.Context, songID uuid.UUID, actorKey 
 	return *counted, nil
 }
 
-// SongPopularity reads the tally for one song. A song that has never been
-// opened or saved has no row and reads as zeros. ErrNotFound when the song
-// itself does not exist, so a caller cannot mistake a missing song for a
-// song nobody has touched.
 func (s *Store) SongPopularity(ctx context.Context, songID uuid.UUID) (SongPopularity, error) {
 	var p SongPopularity
 	err := s.pool.QueryRow(ctx, `
@@ -63,8 +49,6 @@ func (s *Store) SongPopularity(ctx context.Context, songID uuid.UUID) (SongPopul
 	return p, nil
 }
 
-// attachPopularity fills Popularity for a page of songs. A song with no row
-// yet keeps the zero value, which is the same tally the table would hold.
 func attachPopularity(results pgx.BatchResults, index map[uuid.UUID]*Song) error {
 	rows, err := results.Query()
 	if err != nil {
@@ -86,9 +70,6 @@ func attachPopularity(results pgx.BatchResults, index map[uuid.UUID]*Song) error
 	return nil
 }
 
-// PruneSongClicks removes one batch of deduplication keys. Keep an extra
-// half hour beyond the visit window. Lifetime totals live in song_popularity.
-// Lock before deleting so a concurrent visit can refresh its key safely.
 func (s *Store) PruneSongClicks(ctx context.Context) (int64, error) {
 	tag, err := s.pool.Exec(ctx, `
 		WITH expired AS (

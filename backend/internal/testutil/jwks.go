@@ -1,4 +1,3 @@
-// Package testutil provides shared fixtures for the test suite.
 package testutil
 
 import (
@@ -16,8 +15,6 @@ import (
 	"github.com/lestrrat-go/jwx/v3/jwt"
 )
 
-// TokenIssuer serves a JWKS over httptest and mints tokens against it, so
-// expired, wrong-issuer and wrong-key tokens can be produced on demand.
 type TokenIssuer struct {
 	Server  *httptest.Server
 	Issuer  string
@@ -26,7 +23,6 @@ type TokenIssuer struct {
 	privateKey jwk.Key
 }
 
-// NewTokenIssuer starts a JWKS server. It is closed automatically on cleanup.
 func NewTokenIssuer(t *testing.T) *TokenIssuer {
 	t.Helper()
 
@@ -70,30 +66,18 @@ func NewTokenIssuer(t *testing.T) *TokenIssuer {
 	return issuer
 }
 
-// TokenOptions describes a token to mint. The zero value produces a valid token.
 type TokenOptions struct {
-	UserID string
-	Email  string
-	// Issuer overrides the default, for testing issuer rejection.
-	Issuer string
-	// Expiry overrides the default one-hour lifetime; a past value produces an
-	// expired token.
-	Expiry time.Time
-	// UserIDClaim overrides the `user_id` claim independently of Subject, to
-	// reproduce Prelude's real shape where the two are different identifiers.
+	UserID      string
+	Email       string
+	Issuer      string
+	Expiry      time.Time
 	UserIDClaim string
-	// OmitSubject drops `sub`.
 	OmitSubject bool
-	// OmitEmail drops every email claim.
-	OmitEmail bool
-	// Subject overrides `sub`.
-	Subject string
-	// Scopes are step-up grants, rendered as the space-delimited `scope`
-	// claim. Empty omits the claim, like an ordinary session token.
-	Scopes []string
+	OmitEmail   bool
+	Subject     string
+	Scopes      []string
 }
 
-// Sign mints a token with the issuer's key.
 func (ti *TokenIssuer) Sign(t *testing.T, opts TokenOptions) string {
 	t.Helper()
 
@@ -146,13 +130,10 @@ func (ti *TokenIssuer) Sign(t *testing.T, opts TokenOptions) string {
 	return string(signed)
 }
 
-// SignWithForeignKey mints a well-formed token signed by a key that is not in
-// the published set, which is what a forged token looks like.
 func (ti *TokenIssuer) SignWithForeignKey(t *testing.T, opts TokenOptions) string {
 	t.Helper()
 
 	other := NewTokenIssuer(t)
-	// Claim our issuer so the only thing wrong is the signing key.
 	if opts.Issuer == "" {
 		opts.Issuer = ti.Issuer
 	}

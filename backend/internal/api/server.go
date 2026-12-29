@@ -1,5 +1,3 @@
-// Package api holds the HTTP surface: routing, request decoding, authorization
-// checks, and the mapping from store errors onto status codes.
 package api
 
 import (
@@ -19,7 +17,6 @@ import (
 	"github.com/christos/lyrics/backend/internal/store"
 )
 
-// Server carries the dependencies shared by every handler.
 type Server struct {
 	catalog catalogCache
 	cfg     config.Config
@@ -27,34 +24,23 @@ type Server struct {
 	prelude prelude.Client
 	authn   *auth.Authenticator
 
-	// registerLimiter throttles registration, keyed on the caller's address.
 	registerLimiter *rateLimiter
-	// avatarLimiter throttles picture uploads, keyed on the user's id, which
-	// the token proves and a NAT does not share.
-	avatarLimiter *rateLimiter
-	// clickLimiter throttles song-click recording. A click is cheap, but the
-	// endpoint is open and it moves a ranking, so it has to be bounded.
-	clickLimiter *rateLimiter
+	avatarLimiter   *rateLimiter
+	clickLimiter    *rateLimiter
 }
 
-// NewServer wires the HTTP layer.
 func NewServer(cfg config.Config, st *store.Store, pc prelude.Client, authn *auth.Authenticator) *Server {
 	return &Server{
-		cfg:     cfg,
-		store:   st,
-		prelude: pc,
-		authn:   authn,
-		// Registration costs two upstream calls and creates permanent state.
+		cfg:             cfg,
+		store:           st,
+		prelude:         pc,
+		authn:           authn,
 		registerLimiter: newRateLimiter(5, time.Minute),
-		// An upload is the costliest request in the API (decode + re-encode).
-		avatarLimiter: newRateLimiter(10, time.Minute),
-		// One a second, sustained. Enough to browse, not enough to mint a ranking.
-		clickLimiter: newRateLimiter(clickRateLimit, time.Minute),
+		avatarLimiter:   newRateLimiter(10, time.Minute),
+		clickLimiter:    newRateLimiter(clickRateLimit, time.Minute),
 	}
 }
 
-// Routes builds the router. Every route sits behind Optional auth; stricter
-// middlewares layer on top.
 func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
 
@@ -80,8 +66,6 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/song-addresses", httpx.Handler(s.handleSongAddresses))
 			r.Get("/songs", httpx.Handler(s.handleListSongs))
 			r.Get("/songs/{id}", httpx.Handler(s.handleGetSong))
-			// Optional auth: a token counts as a signed-in click, its absence as
-			// an anonymous one. A bad token is still a 401, not a guest click.
 			r.Post("/songs/{id}/clicks", httpx.Handler(s.handleRecordSongClick))
 			r.Get("/people", httpx.Handler(s.handleListPeople))
 			r.Get("/people/by-slug/{slug}", httpx.Handler(s.handlePersonBySlug))
@@ -93,13 +77,10 @@ func (s *Server) Routes() http.Handler {
 			r.Get("/genres/{id}/description", httpx.Handler(s.handleGetGenreDescription))
 			r.Get("/lists/{id}", httpx.Handler(s.handleGetList))
 			r.Get("/public-lists", httpx.Handler(s.handlePublicLists))
-			// Public: an <img> carries no Authorization header.
 			r.Get("/users/{id}/avatar", httpx.Handler(s.handleGetUserAvatar))
 
 			r.Post("/auth/register", httpx.Handler(s.handleRegister))
 
-			// Everything an unverified account may do. Every other authenticated
-			// route goes behind RequireVerifiedEmail.
 			r.Group(func(r chi.Router) {
 				r.Use(s.authn.Required)
 
@@ -111,7 +92,6 @@ func (s *Server) Routes() http.Handler {
 				r.Use(s.authn.Required, auth.RequireVerifiedEmail)
 
 				r.Patch("/me", httpx.Handler(s.handleUpdateMe))
-				// Raw image bytes, not a field on the tri-state PATCH.
 				r.Post("/me/avatar", httpx.Handler(s.handleUploadAvatar))
 				r.Delete("/me/avatar", httpx.Handler(s.handleDeleteAvatar))
 
@@ -123,8 +103,6 @@ func (s *Server) Routes() http.Handler {
 				r.Post("/offline-songs", httpx.Handler(s.handleOfflineSongs))
 				r.Get("/lists", httpx.Handler(s.handleListLists))
 				r.Post("/lists", httpx.Handler(s.handleCreateList))
-				// Copying reads someone else's list and writes the caller's own,
-				// so the source's visibility is checked in the handler.
 				r.Post("/lists/{id}/copy", httpx.Handler(s.handleCopyList))
 				r.Patch("/lists/{id}", httpx.Handler(s.handleUpdateList))
 				r.Delete("/lists/{id}", httpx.Handler(s.handleDeleteList))
@@ -138,8 +116,6 @@ func (s *Server) Routes() http.Handler {
 				r.Use(s.authn.Required, auth.RequireVerifiedEmail, auth.RequireRole(store.RoleContributor))
 
 				r.Post("/songs", httpx.Handler(s.handleCreateSong))
-				// Ownership is enforced inside the handler: a contributor may
-				// edit only their own songs, which the router cannot express.
 				r.Patch("/songs/{id}", httpx.Handler(s.handleUpdateSong))
 				r.Post("/people", httpx.Handler(s.handleCreatePerson))
 				r.Post("/genres", httpx.Handler(s.handleCreateGenre))
@@ -180,7 +156,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// urlUUID reads the {id} path parameter as a UUID.
 func urlUUID(r *http.Request) (uuid.UUID, error) {
 	raw := chi.URLParam(r, "id")
 	id, err := uuid.Parse(raw)
@@ -190,9 +165,6 @@ func urlUUID(r *http.Request) (uuid.UUID, error) {
 	return id, nil
 }
 
-// songRef loads the song a {id} path segment names, by slug or by UUID. UUID
-// first is safe: the slug trigger never mints a UUID-shaped slug. Unknown is
-// 404, never 400. See CLAUDE.md "Song addresses".
 func (s *Server) songRef(r *http.Request, name string) (*store.Song, error) {
 	raw := chi.URLParam(r, name)
 	if id, err := uuid.Parse(raw); err == nil {
@@ -203,9 +175,6 @@ func (s *Server) songRef(r *http.Request, name string) (*store.Song, error) {
 	return song, storeError(err, "Song")
 }
 
-// songID resolves a {id} segment to the song's id only, without loading the
-// song. A well-formed UUID is returned unlooked-up, so callers keep their own
-// not-found behavior (GET /songs/{unknown-uuid}/lists stays an empty list).
 func (s *Server) songID(r *http.Request, name string) (uuid.UUID, error) {
 	raw := chi.URLParam(r, name)
 	if id, err := uuid.Parse(raw); err == nil {
@@ -218,7 +187,6 @@ func (s *Server) songID(r *http.Request, name string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// queryUUID reads an optional UUID query parameter from an already-parsed query.
 func queryUUID(q url.Values, name string) (*uuid.UUID, error) {
 	raw := q.Get(name)
 	if raw == "" {
@@ -231,10 +199,6 @@ func queryUUID(q url.Values, name string) (*uuid.UUID, error) {
 	return &id, nil
 }
 
-// storeError maps a data layer error onto an HTTP response.
-//
-// An *httpx.APIError is checked first: it unwraps to its cause, so one carrying
-// a store error would otherwise have the handler's chosen response replaced.
 func storeError(err error, subject string) error {
 	var apiErr *httpx.APIError
 	switch {
@@ -249,7 +213,6 @@ func storeError(err error, subject string) error {
 	case store.IsInUse(err):
 		return httpx.Conflict("%s is still referenced by other records.", subject).WithCause(err)
 	case store.IsInvalid(err):
-		// The store's message names internal rules, so it stays on the cause.
 		return httpx.Validation("%s is not valid.", subject).WithCause(err)
 	default:
 		return httpx.Internal("Unable to complete the request.").WithCause(err)

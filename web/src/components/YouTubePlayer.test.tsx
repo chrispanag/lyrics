@@ -11,7 +11,6 @@ describe("YouTubePlayer", () => {
     const player = screen.getByTitle("Θάλασσα Πλατιά στο YouTube");
     expect(player.tagName).toBe("IFRAME");
     expect(player).toHaveAttribute("src", embedUrl("dQw4w9WgXcQ"));
-    // Without an origin YouTube refuses to play (error 153).
     expect(player).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     expect(player).toHaveAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
     expect(player).toHaveAttribute("allowfullscreen");

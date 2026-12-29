@@ -1,12 +1,3 @@
-// Command import-songs loads songs into the catalog from the NDJSON
-// interchange format produced by scripts/export-old-db.sql.
-//
-// The load runs in one transaction, so a failure leaves nothing to clean up.
-// Re-running is safe: a song matching on normalized title plus credited people
-// is skipped, since songs has no unique constraint to lean on.
-//
-//	go run ./cmd/import-songs -file songs.ndjson -dry-run
-//	go run ./cmd/import-songs -file songs.ndjson
 package main
 
 import (
@@ -56,8 +47,6 @@ func run() error {
 		"attribute imported songs to this existing user (default: no attribution)")
 	flag.Parse()
 
-	// Validate everything up front so a malformed file is reported in full
-	// before any row is written.
 	songs, w, err := load(opt.file)
 	if err != nil {
 		return err
@@ -76,8 +65,6 @@ func run() error {
 		return errors.New("no target database: set DATABASE_URL or pass -database-url")
 	}
 
-	// Ctrl-C aborts the transaction rather than leaving it open against the
-	// server until the connection times out.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -93,26 +80,21 @@ func run() error {
 	return importAll(ctx, pool, songs, opt)
 }
 
-// load reads the NDJSON file and validates every record against the target
-// schema, returning the rows that can be stored plus the adjustments made.
 func load(path string) ([]*song, *warnings, error) {
 	in := io.ReadCloser(os.Stdin)
 	if path != "-" {
-		f, err := os.Open(path) //nolint:gosec // G304: the path is the operator's own -file argument.
+		f, err := os.Open(path)
 		if err != nil {
 			return nil, nil, fmt.Errorf("open input: %w", err)
 		}
 		in = f
 	}
-	// Read-only input: a close failure tells us nothing actionable after the
-	// bytes are already parsed.
 	defer func() { _ = in.Close() }()
 
 	w := newWarnings()
 	var songs []*song
 
 	sc := bufio.NewScanner(in)
-	// Lyrics push a record well past bufio's 64KB default line limit.
 	sc.Buffer(make([]byte, 0, 1<<20), 16<<20)
 
 	for line := 1; sc.Scan(); line++ {
@@ -137,13 +119,12 @@ func load(path string) ([]*song, *warnings, error) {
 	return songs, w, nil
 }
 
-// importAll writes every song in a single transaction.
 func importAll(ctx context.Context, pool *pgxpool.Pool, songs []*song, opt options) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }() // no-op once committed
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	actor, err := resolveActor(ctx, tx, opt.actorEmail)
 	if err != nil {
@@ -174,7 +155,6 @@ func importAll(ctx context.Context, pool *pgxpool.Pool, songs []*song, opt optio
 		if err := im.insert(ctx, s); err != nil {
 			return fmt.Errorf("source id %s (%q): %w", orUnknown(s.sourceID), s.title, err)
 		}
-		// Guard against the input itself carrying the same song twice.
 		existing[s.fingerprint()] = struct{}{}
 		inserted++
 
@@ -193,8 +173,6 @@ func importAll(ctx context.Context, pool *pgxpool.Pool, songs []*song, opt optio
 	return nil
 }
 
-// importer holds the per-run caches; people and genres repeat heavily, so each
-// name is resolved once.
 type importer struct {
 	tx       pgx.Tx
 	existing map[string]struct{}
@@ -203,10 +181,6 @@ type importer struct {
 	genres   map[string]uuid.UUID
 }
 
-// insert writes one song with its credits, genres and recordings.
-//
-// The denormalized song columns (credits_text, genres_text, youtube_*,
-// release_year) are trigger-owned; writing them here would add a second writer.
 func (im *importer) insert(ctx context.Context, s *song) error {
 	var songID uuid.UUID
 	err := im.tx.QueryRow(ctx, `
@@ -277,10 +251,6 @@ func (im *importer) insert(ctx context.Context, s *song) error {
 	return nil
 }
 
-// person resolves a name to an id, creating the person on first sight. The
-// conflict target is normalized_name, matching UpsertPerson, so accented and
-// unaccented spellings of one artist converge on a single row instead of
-// fragmenting their catalog across two.
 func (im *importer) person(ctx context.Context, name string) (uuid.UUID, error) {
 	key := foldKey(name)
 	if id, ok := im.people[key]; ok {
@@ -288,8 +258,6 @@ func (im *importer) person(ctx context.Context, name string) (uuid.UUID, error) 
 	}
 
 	var id uuid.UUID
-	// DO UPDATE rather than DO NOTHING: DO NOTHING returns no row on conflict,
-	// which would make the common "already exists" path fail.
 	err := im.tx.QueryRow(ctx, `
 		INSERT INTO people AS p (name) VALUES ($1)
 		ON CONFLICT (normalized_name) DO UPDATE SET name = p.name
@@ -301,9 +269,6 @@ func (im *importer) person(ctx context.Context, name string) (uuid.UUID, error) 
 	return id, nil
 }
 
-// genre resolves a genre name to an id, keyed by the slug the target derives
-// from it. An existing genre keeps its stored name — the import adds
-// associations, it does not rename what is already curated.
 func (im *importer) genre(ctx context.Context, name string) (uuid.UUID, error) {
 	slug := slugFor(name)
 	if id, ok := im.genres[slug]; ok {
@@ -322,11 +287,6 @@ func (im *importer) genre(ctx context.Context, name string) (uuid.UUID, error) {
 	return id, nil
 }
 
-// loadFingerprints reads the target catalog so already-imported songs can be
-// recognized. Names are folded in Go so both sides use the same function.
-//
-// Credits and performers both count, matching (*song).fingerprint; omitting
-// performers makes no song match itself and a re-run duplicates the catalog.
 func loadFingerprints(ctx context.Context, tx pgx.Tx) (map[string]struct{}, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT s.title,
@@ -358,9 +318,6 @@ func loadFingerprints(ctx context.Context, tx pgx.Tx) (map[string]struct{}, erro
 	return out, rows.Err()
 }
 
-// resolveActor maps an email onto the user recorded as created_by/updated_by.
-// An unknown address is an error rather than a silent fallback to NULL: it
-// almost always means a typo, and the attribution would be quietly lost.
 func resolveActor(ctx context.Context, tx pgx.Tx, email string) (*uuid.UUID, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
@@ -377,8 +334,6 @@ func resolveActor(ctx context.Context, tx pgx.Tx, email string) (*uuid.UUID, err
 	return &id, nil
 }
 
-// warnings accumulates non-fatal adjustments, collapsing identical messages
-// into one line with a count.
 type warnings struct {
 	counts map[string]int
 	order  []string
@@ -394,7 +349,6 @@ func (w *warnings) add(format string, args ...any) {
 	w.counts[msg]++
 }
 
-// report writes the accumulated warnings, most frequent first.
 func (w *warnings) report(out io.Writer) {
 	if len(w.order) == 0 {
 		return
@@ -402,7 +356,6 @@ func (w *warnings) report(out io.Writer) {
 	msgs := append([]string(nil), w.order...)
 	sort.SliceStable(msgs, func(i, j int) bool { return w.counts[msgs[i]] > w.counts[msgs[j]] })
 
-	// Nowhere left to report a failed write to the diagnostic stream.
 	_, _ = fmt.Fprintf(out, "%d distinct warning(s):\n", len(msgs))
 	for _, m := range msgs {
 		if n := w.counts[m]; n > 1 {

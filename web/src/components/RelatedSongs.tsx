@@ -17,7 +17,6 @@ export function SongHistory({ children }: { children: ReactNode }) {
   const [currentRef, setCurrentRef] = useState(songRef);
   const [previousSlug, setPreviousSlug] = useState<string | null>(null);
   if (currentRef !== songRef) {
-    // Related links use slugs even when the previous song was opened by ID.
     const previous = currentRef && client.getQueryData<Song>(keys.song(currentRef));
     setPreviousSlug(previous ? previous.slug : currentRef);
     setCurrentRef(songRef);

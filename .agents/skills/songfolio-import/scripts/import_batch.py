@@ -1,4 +1,3 @@
-"""Run from the lyrics repository. Review and build never write to the database."""
 import argparse
 import csv
 import hashlib
@@ -17,22 +16,17 @@ HERE = Path(__file__).resolve().parent
 GENRE = 'Ρεμπέτικο'
 ACTIONS = {'new','homonym','append','bundle','present','duplicate','exclude','hold','enrich'}
 
-
 def require(ok, msg):
     if not ok:
         raise ValueError(msg)
 
-
 def dump(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
-
 
 def read(path):
     return json.loads(path.read_text())
 
-
 def refresh(folder):
-    """Reuse only version-matched details. Fetch changed lyrics once across artists."""
     folder.mkdir(parents=True)
     def fetch(url, path):
         data = subprocess.check_output(['curl','-fsS','--retry','3','--max-time','30',
@@ -65,7 +59,6 @@ def refresh(folder):
                 tmp.write_bytes(path.read_bytes())
                 tmp.replace(cached)
         list(pool.map(detail, songs.values()))
-
 
 def review(args, source):
     out = args.folder
@@ -104,7 +97,6 @@ def review(args, source):
     print(len(rows), 'rows to review;', len(songs), 'catalog titles;',
           sum('lyrics' in s for s in songs.values()), 'catalog texts')
 
-
 def recording(row):
     names = people(row['proposed_singers'])
     label = clean(row['proposed_disc'])
@@ -113,7 +105,6 @@ def recording(row):
     require(len(set(map(key,names)))==len(names) and all(key(n) and ' and ' not in n for n in names),
             row['index']+' check performers')
     return dict(release_year=year,label=label,is_first=False,performers=[dict(name=n) for n in names])
-
 
 def build(args, source):
     folder = args.folder
@@ -124,7 +115,6 @@ def build(args, source):
     require(len(ids)==len(set(ids)) and set(ids)<=source.keys(), 'Unknown or repeated source')
     if (folder/'selection.json').exists():
         require(sorted(ids)==sorted(read(folder/'selection.json')), 'Missing reviewed rows')
-    # Preserve previously reviewed lyric edits. Title, credit and recording data come from the review.
     texts = {}
     for filename in ['new.ndjson','same-title.ndjson']:
         if (folder/filename).exists():
@@ -202,7 +192,6 @@ def build(args, source):
     print(Counter(r['action'] for r in rows))
     print(dump(values), 'title exceptions', len(exceptions))
     print('SHA256', digest)
-
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)

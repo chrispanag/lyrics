@@ -1,5 +1,3 @@
--- Core catalog: users, the people credited on songs, genres, and songs themselves.
-
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -8,8 +6,6 @@ BEGIN
 END;
 $$;
 
--- Users mirror Prelude Auth accounts. Roles live here, not in Prelude claims, so
--- a promotion applies on the next request rather than the next token refresh.
 CREATE TABLE users (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   prelude_user_id  text        NOT NULL UNIQUE,
@@ -22,16 +18,10 @@ CREATE TABLE users (
   CONSTRAINT users_email_lowercase CHECK (email = lower(email))
 );
 
-COMMENT ON COLUMN users.prelude_user_id IS
-  'The `user_id` claim from the Prelude access token. This, not the email, is the '
-  'stable join key: an email can be changed in Prelude, this identifier cannot.';
-
 CREATE TRIGGER users_set_updated_at
   BEFORE UPDATE ON users
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- One table for every credited human. A person is an artist on one song and a
--- composer on another, so the role belongs on the credit, not on the person.
 CREATE TABLE people (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name             text        NOT NULL CHECK (length(btrim(name)) > 0),
@@ -40,8 +30,6 @@ CREATE TABLE people (
   updated_at       timestamptz NOT NULL DEFAULT now()
 );
 
--- Deduplicates "Μίκης Θεοδωράκης" against "μικης θεοδωρακης"; two distinct
--- artists sharing a name collide.
 CREATE UNIQUE INDEX people_normalized_name_key ON people (normalized_name);
 
 CREATE TRIGGER people_set_updated_at
@@ -72,8 +60,6 @@ CREATE TABLE songs (
   release_year      int         CHECK (release_year BETWEEN 1000 AND 2200),
   notes             text,
 
-  -- Trigger-maintained copies of credited and genre names: a generated column
-  -- can only read its own row, and the search vector needs them.
   credits_text      text        NOT NULL DEFAULT '',
   genres_text       text        NOT NULL DEFAULT '',
 
@@ -90,8 +76,6 @@ CREATE TRIGGER songs_set_updated_at
 CREATE INDEX songs_created_at_idx ON songs (created_at DESC);
 CREATE INDEX songs_language_idx   ON songs (language);
 CREATE INDEX songs_created_by_idx ON songs (created_by);
--- Backs the default alphabetical browse, which must order the way humans read
--- rather than by byte value ("Ά" must sort next to "Α", not after "Ω").
 CREATE INDEX songs_title_sort_idx ON songs (app_norm(title));
 
 CREATE TABLE song_credits (

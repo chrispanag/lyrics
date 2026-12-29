@@ -1,4 +1,3 @@
-// @vitest-environment node
 import NotFound from "@/app/not-found";
 import Home from "@/app/(shell)/(reader)/page";
 import ListPane from "@/app/(shell)/(reader)/lists/[listId]/page";

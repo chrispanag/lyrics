@@ -1,7 +1,5 @@
 import { test, expect } from "@playwright/test";
 
-// Use the real reader, sync module and IndexedDB with a local account fixture.
-// The provider's verified-session gate is tested separately in AuthProvider.test.
 async function signedIn(page) {
   await page.goto("/offline.html");
   await page.evaluate(async () => {

@@ -2,15 +2,6 @@ import { createContext, type ReactNode, useContext } from "react";
 
 import { cn } from "@/lib/cn";
 
-/**
- * How a `FactList` sets out its rows:
- *
- * - `inline`: the facts run on as one band, each label just before its value,
- *   wrapping between facts, as a record sleeve prints its credits. A long value
- *   wraps within its fact. A song's credits, under its title.
- * - `justified`: the label at the start and the value at the end, the rows
- *   ruled apart. A song's tallies.
- */
 export type FactLayout = "inline" | "justified";
 
 const listLayouts: Record<FactLayout, string> = {
@@ -18,7 +9,6 @@ const listLayouts: Record<FactLayout, string> = {
   justified: "divide-y divide-line",
 };
 
-// An inline label keeps its line: a long value beside it wraps, not the label.
 const rowLayouts: Record<FactLayout, { row: string; label: string; value: string }> = {
   inline: { row: "flex min-w-0 items-baseline gap-1.5", label: "shrink-0", value: "min-w-0" },
   justified: {
@@ -30,7 +20,6 @@ const rowLayouts: Record<FactLayout, { row: string; label: string; value: string
 
 const Layout = createContext<FactLayout>("inline");
 
-/** Labeled facts, as a description list: credits, tallies. */
 export function FactList({
   layout,
   className,
@@ -47,7 +36,6 @@ export function FactList({
   );
 }
 
-/** One labeled fact. `detail` is a quieter line under the value. */
 export function Fact({
   label,
   detail,

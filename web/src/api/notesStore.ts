@@ -8,12 +8,8 @@ import {
   type NoteError,
 } from "./personalNotes";
 
-// An empty pending body means delete. Keep it until the server acknowledges
-// it, including across reloads. public/offline.js uses the same format.
 type LocalNote = PersonalNote & { pending?: boolean; editId?: string };
 
-// One writer per mounted account. Network replies never replace a newer
-// pending edit, even if a save overlaps the initial read or another tab.
 export function createNotesStore(owner: string | null) {
   const key = `lyrics:notes:${owner}`;
   const url = `/api/v1/users/${encodeURIComponent(owner ?? "")}/notes`;
@@ -28,15 +24,11 @@ export function createNotesStore(owner: string | null) {
   let rows = new Map<string, LocalNote>();
   let refreshNeeded = true;
 
-  // Drop both the snapshot and acknowledged edits on sign-out. A newer
-  // edit can shadow a pending row from an older version of the app.
   function forgetSynced() {
     if (!owner) return;
     try {
       cache.capture().forgetSynced();
-    } catch {
-      // Storage may be disabled. Never block sign-out.
-    }
+    } catch {}
   }
 
   function show(error: NoteError = "", ready = true) {
@@ -83,7 +75,6 @@ export function createNotesStore(owner: string | null) {
     const pending = [...rows.values()].filter((n) => n.pending);
     for (const { id } of pending) {
       if (signal.aborted) return;
-      // An earlier request may have outlived this queued edit.
       const note: LocalNote | undefined = cache.get(id);
       if (!note?.pending || note.rejected) {
         if (note) rows.set(id, note);
@@ -104,10 +95,8 @@ export function createNotesStore(owner: string | null) {
         if (isNotFound(error)) {
           missing = true;
         } else if (note.body && error instanceof ApiError && error.isValidation) {
-          // Keep the draft, but only a new edit can fix a validation error.
           rejected = true;
         } else {
-          // Account-wide errors and throttling apply to every remaining write.
           if (error instanceof ApiError && [401, 403, 429].includes(error.status)) throw error;
           retryWrites = true;
           continue;
@@ -139,7 +128,6 @@ export function createNotesStore(owner: string | null) {
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     });
     if (signal.aborted) return;
-    // Do not compact over a save or acknowledgement made during the GET.
     if (!local.unchanged()) {
       refreshNeeded = true;
       again = true;
@@ -171,8 +159,6 @@ export function createNotesStore(owner: string | null) {
     const { signal } = controller;
     window.clearTimeout(retry);
     try {
-      // Serialize even the initial read with other tabs for this owner.
-      // A waiting tab reads the queue only after the previous writer exits.
       if (navigator.locks) {
         await navigator.locks.request(key, { signal }, () => syncOnce(signal));
       } else {
@@ -181,7 +167,6 @@ export function createNotesStore(owner: string | null) {
     } catch {
       if (signal.aborted) return;
       refreshNeeded = true;
-      // Writes can have completed even when the subsequent GET fails.
       show("notesSyncError", snapshot.ready);
       retry = window.setTimeout(refresh, 30000);
     } finally {

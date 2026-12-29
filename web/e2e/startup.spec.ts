@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 
 test("the splash only appears on the first document in a tab", async ({ page }) => {
-  // Observe even a one-frame replay. A public page can dismiss the splash
-  // while all external scripts are still in flight.
   await page.addInitScript(() => {
     new MutationObserver((changes) => {
       if (changes.some((entry) => entry.oldValue === null)) {

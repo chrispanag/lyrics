@@ -9,7 +9,6 @@ ALTER TABLE people
 
 ALTER TABLE genres ADD COLUMN description text NOT NULL DEFAULT '';
 
--- Move the existing introductions into editable records.
 UPDATE genres SET description = 'Στα ρεμπέτικα, μια γειτονιά, ένα λιμάνι ή ένα μικρό όνομα αρκούν για να αρχίσει μια ιστορία. Στους στίχους τους συναντάμε τον έρωτα, τη φτώχεια, την ξενιτιά και το γλέντι.' WHERE name = 'Ρεμπέτικο';
 UPDATE genres SET description = 'Ένα γράμμα που δεν έφτασε, μια αγάπη που τελείωσε, μια νύχτα που δεν λέει να περάσει. Το λαϊκό τραγούδι δίνει φωνή στις χαρές και στα παράπονα της καθημερινής ζωής.' WHERE name = 'Λαϊκό';
 UPDATE genres SET description = 'Στο έντεχνο τραγούδι, ο λόγος του ποιητή συναντά τη μελωδία του συνθέτη. Δίπλα στα μελοποιημένα ποιήματα θα βρείτε στίχους γραμμένους εξαρχής για να τραγουδηθούν.' WHERE name = 'Έντεχνο';

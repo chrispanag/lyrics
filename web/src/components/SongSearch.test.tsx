@@ -13,16 +13,11 @@ import { NavigationProvider, useRouter } from "@/lib/navigation";
 import { CurrentAddress } from "@/test/routes";
 import type { Song } from "@/lib/types";
 
-/**
- * The box, with the address beside it. No `TestRoutes`: the box stays mounted
- * across a jump, as on the real page, so the reset on navigation is observable.
- */
 function renderSearch(route: string | string[] = "/songs/song-1") {
   return renderWithProviders(
     <>
       <SongSearch />
       <CurrentAddress />
-      {/* Somewhere for focus to go that is not the box. */}
       <button type="button">Elsewhere</button>
       <Back />
     </>,
@@ -30,7 +25,6 @@ function renderSearch(route: string | string[] = "/songs/song-1") {
   );
 }
 
-/** The back gesture, as a press: what the reader's next Back would actually do. */
 function Back() {
   const router = useRouter();
   return (
@@ -45,16 +39,11 @@ const matches = [
   makeSong({ id: "song-3", slug: "aspro-poykamiso", title: "Άσπρο Πουκάμισο" }),
 ];
 
-/** Two more, for the spec that needs a panel to shrink from four rows to two. */
 const more = [
   makeSong({ id: "song-4", slug: "tragoydi-tetarto", title: "Τραγούδι Τέταρτο" }),
   makeSong({ id: "song-5", slug: "tragoydi-pempto", title: "Τραγούδι Πέμπτο" }),
 ];
 
-/**
- * What the catalog answers a search with. `total` is passed only when given:
- * `{ total: undefined }` would overwrite `list()`'s own count.
- */
 function searchAnswers(songs: Song[], total?: number) {
   server.use(
     http.get(`${API}/api/v1/songs`, () =>
@@ -155,7 +144,6 @@ describe("SongSearch", () => {
     await user.click(await screen.findByRole("option", { name: /Λίμνης/ }));
 
     expect(screen.getByText("Now at /songs/to-tragoydi-tis-limnis")).toBeInTheDocument();
-    // And the box is emptied behind it.
     expect(box()).toHaveValue("");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
@@ -212,7 +200,6 @@ describe("SongSearch", () => {
 
     const second = screen.getByRole("option", { name: /Πουκάμισο/ });
     expect(second).toHaveAttribute("aria-selected", "true");
-    // Focus stays in the field, keeping the page's arrow-key paging out of it.
     expect(box()).toHaveFocus();
     expect(box()).toHaveAttribute("aria-activedescendant", second.id);
 
@@ -261,9 +248,6 @@ describe("SongSearch", () => {
     expect(link).not.toBeInTheDocument();
   });
 
-  // React Query keeps the last answer when a refetch fails (as it does on a
-  // return to the tab), so rows are still in hand while the panel says the
-  // search is unavailable. Nothing may act on rows the reader cannot see.
   it("hides held rows behind a failed refetch, in what it shows, says and opens", async () => {
     const user = userEvent.setup();
     searchAnswers(matches);
@@ -282,12 +266,10 @@ describe("SongSearch", () => {
     expect(box()).not.toHaveAttribute("aria-controls");
     expect(box()).not.toHaveAttribute("aria-activedescendant");
 
-    // With no row to open, Enter takes the query to the catalog.
     await user.keyboard("{Enter}");
     expect(screen.getByText("Now at /?q=%CF%84%CF%81%CE%B1%CE%B3")).toBeInTheDocument();
   });
 
-  // An absent `q` returns the entire catalog, not an empty result.
   it("asks for nothing while the box is empty", async () => {
     const user = userEvent.setup();
     const asked: string[] = [];
@@ -304,8 +286,6 @@ describe("SongSearch", () => {
 
     await user.clear(box());
     await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
-    // Longer than the debounce; inside `act`, since the debounce settling is a
-    // state update.
     await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
 
     expect(asked).not.toContain("");
@@ -330,7 +310,6 @@ describe("SongSearch", () => {
     expect(await screen.findByRole("listbox")).toBeInTheDocument();
   });
 
-  // The rows are still held after Escape, but the reader can no longer see them.
   it("takes the query to the catalog on Enter once the panel is closed", async () => {
     const user = userEvent.setup();
     searchAnswers(matches);
@@ -345,7 +324,6 @@ describe("SongSearch", () => {
     expect(screen.getByText("Now at /?q=love")).toBeInTheDocument();
   });
 
-  // Carried forward, the next ArrowDown would skip the first row.
   it("starts the highlight over when the results shrink under it", async () => {
     const user = userEvent.setup();
     searchAnswers([...matches, ...more]);
@@ -353,7 +331,6 @@ describe("SongSearch", () => {
     renderSearch();
     await user.type(box(), "τραγ");
     await screen.findByRole("option", { name: /Λίμνης/ });
-    // Down to the last of the four, then a query that answers with two.
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
     searchAnswers(matches);
     await user.type(box(), "ο");
@@ -364,8 +341,6 @@ describe("SongSearch", () => {
     expect(screen.getByRole("option", { name: /Λίμνης/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  // Focused directly rather than tabbed: the first Tab lands on the clear
-  // button, which is inside the box.
   it("closes when focus moves to something outside it", async () => {
     const user = userEvent.setup();
     searchAnswers(matches);
@@ -400,7 +375,6 @@ describe("SongSearch", () => {
     await user.type(box(), "zzz");
     await screen.findByText(/No songs matched/);
 
-    // The note is a status message, not the combobox's popup.
     expect(box()).toHaveAttribute("aria-expanded", "false");
     expect(box()).not.toHaveAttribute("aria-controls");
   });
@@ -418,13 +392,10 @@ describe("SongSearch", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
-  // A pushed duplicate entry would make the next Back appear to do nothing.
   it("does not push a second entry for the song already open", async () => {
     const user = userEvent.setup();
     searchAnswers([makeSong({ id: "song-1", slug: "this-very-song", title: "This Very Song" })]);
 
-    // Opened at the id form, pinning that "already open" is asked of the song,
-    // not the address.
     renderSearch(["/songs/song-0", "/songs/song-1"]);
     await user.type(box(), "τραγ");
 
@@ -436,7 +407,6 @@ describe("SongSearch", () => {
     expect(screen.getByText("Now at /songs/song-0")).toBeInTheDocument();
   });
 
-  // Deliberate: a search result may not be in the list at all.
   it("leaves the list behind when the song was found by searching", async () => {
     const user = userEvent.setup();
     searchAnswers(matches);

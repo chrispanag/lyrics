@@ -1,4 +1,3 @@
-"""Allocate a Compose project and loopback ports once per checkout."""
 import secrets
 import socket
 from contextlib import ExitStack

@@ -13,17 +13,13 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// genreColumns is the projection for every genre read and write, song count
-// included. Qualified with `g.`, so writes alias their target table.
 const genreColumns = `g.id, g.name, g.slug, g.created_at, g.updated_at,
 	(SELECT count(*) FROM song_genres sg WHERE sg.genre_id = g.id)`
 
-// scanGenre reads the genreColumns projection in order.
 func scanGenre(row pgx.Row, g *Genre) error {
 	return row.Scan(&g.ID, &g.Name, &g.Slug, &g.CreatedAt, &g.UpdatedAt, &g.SongCount)
 }
 
-// ListGenres returns every genre with its song count, unpaginated.
 func (s *Store) ListGenres(ctx context.Context) ([]Genre, error) {
 	return queryAll(ctx, s, "genre", `
 		SELECT `+genreColumns+`
@@ -31,7 +27,6 @@ func (s *Store) ListGenres(ctx context.Context) ([]Genre, error) {
 		ORDER BY g.name`, scanGenre)
 }
 
-// CreateGenre adds a genre, deriving its slug from the name.
 func (s *Store) CreateGenre(ctx context.Context, name string) (*Genre, error) {
 	name, err := requireName("genre", name)
 	if err != nil {
@@ -52,8 +47,6 @@ func (s *Store) CreateGenre(ctx context.Context, name string) (*Genre, error) {
 	return &g, nil
 }
 
-// UpdateGenre renames a genre, leaving the slug alone so existing links and
-// bookmarked filter URLs keep working.
 func (s *Store) UpdateGenre(ctx context.Context, id uuid.UUID, name string) (*Genre, error) {
 	name, err := requireName("genre", name)
 	if err != nil {
@@ -70,13 +63,10 @@ func (s *Store) UpdateGenre(ctx context.Context, id uuid.UUID, name string) (*Ge
 	return &g, nil
 }
 
-// DeleteGenre removes a genre; its song associations cascade away.
 func (s *Store) DeleteGenre(ctx context.Context, id uuid.UUID) error {
 	return s.execExpectingRow(ctx, "delete genre", `DELETE FROM genres WHERE id = $1`, id)
 }
 
-// greekToLatin transliterates Greek, roughly per ISO 843. Without it a Greek
-// name stays non-ASCII after stripping marks and slugifies to "".
 var greekToLatin = map[rune]string{
 	'α': "a", 'β': "v", 'γ': "g", 'δ': "d", 'ε': "e", 'ζ': "z", 'η': "i",
 	'θ': "th", 'ι': "i", 'κ': "k", 'λ': "l", 'μ': "m", 'ν': "n", 'ξ': "x",
@@ -84,12 +74,7 @@ var greekToLatin = map[rune]string{
 	'φ': "f", 'χ': "ch", 'ψ': "ps", 'ω': "o",
 }
 
-// Slugify converts a display name into a URL-safe slug matching the schema's
-// `^[a-z0-9]+(-[a-z0-9]+)*$` constraint. Returns "" when nothing usable
-// remains; callers must handle that. Mirrored by app_slugify (SQL).
 func Slugify(name string) string {
-	// Strip combining marks first, so the Greek map only needs unaccented
-	// letters.
 	stripMarks := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 	folded, _, err := transform.String(stripMarks, name)
 	if err != nil {
@@ -97,7 +82,7 @@ func Slugify(name string) string {
 	}
 
 	var b strings.Builder
-	lastWasDash := true // a leading dash is never valid
+	lastWasDash := true
 	for _, r := range strings.ToLower(folded) {
 		switch {
 		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
@@ -118,7 +103,6 @@ func Slugify(name string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// GenreArtist counts songs in this genre, not the person's full catalog.
 type GenreArtist struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
@@ -126,8 +110,6 @@ type GenreArtist struct {
 	SongCount int       `json:"song_count"`
 }
 
-// GenreArtists ranks people across the whole genre. UNION counts someone who
-// both wrote and performed a song just once, even across several recordings.
 func (s *Store) GenreArtists(ctx context.Context, slug string) ([]GenreArtist, error) {
 	return queryAll(ctx, s, "genre artists", `
  WITH tracks AS (
@@ -143,7 +125,6 @@ func (s *Store) GenreArtists(ctx context.Context, slug string) ([]GenreArtist, e
 		func(row pgx.Row, a *GenreArtist) error { return row.Scan(&a.ID, &a.Name, &a.Slug, &a.SongCount) }, slug)
 }
 
-// GenreDescription keeps long introductions out of the unpaginated directory.
 func (s *Store) GenreDescription(ctx context.Context, id uuid.UUID) (string, error) {
 	var description string
 	err := s.pool.QueryRow(ctx, "SELECT description FROM genres WHERE id=$1", id).Scan(&description)
@@ -153,7 +134,6 @@ func (s *Store) GenreDescription(ctx context.Context, id uuid.UUID) (string, err
 	return description, nil
 }
 
-// SetGenreDescription updates the public introduction to a genre.
 func (s *Store) SetGenreDescription(ctx context.Context, id uuid.UUID, description string) error {
 	return s.execExpectingRow(ctx, "update genre description", `UPDATE genres SET description=$2 WHERE id=$1`, id, description)
 }

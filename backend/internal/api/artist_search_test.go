@@ -97,7 +97,6 @@ func TestArtistSearch(t *testing.T) {
 			t.Errorf("unexpected artist for %q: %+v", q, got.Artist)
 		}
 	}
-	// A rename keeps the old slug, so it cannot mask name tokenization.
 	renamed := add("Before")
 	write(renamed, "Μετά")
 	if _, err := h.store.UpdatePerson(ctx, renamed.ID, "D.J. Star"); err != nil {

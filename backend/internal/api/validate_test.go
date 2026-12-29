@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// parseYouTubeURL is the authority that extractVideoId (web) and the importer's
-// copy agree with, so every accepted shape is pinned, not a sample.
 const videoID = "dQw4w9WgXcQ"
 
 func TestParseYouTubeURL(t *testing.T) {
@@ -18,11 +16,9 @@ func TestParseYouTubeURL(t *testing.T) {
 		{"a watch link", "https://www.youtube.com/watch?v=" + videoID},
 		{"a watch link with no www", "https://youtube.com/watch?v=" + videoID},
 		{"an uppercased host", "https://WWW.YOUTUBE.COM/watch?v=" + videoID},
-		// The hosts a switch written from memory drops.
 		{"the mobile host", "https://m.youtube.com/watch?v=" + videoID},
 		{"the music host", "https://music.youtube.com/watch?v=" + videoID},
 		{"the privacy-enhanced host", "https://www.youtube-nocookie.com/embed/" + videoID},
-		// Every path shape the switch names.
 		{"an embed link", "https://www.youtube.com/embed/" + videoID},
 		{"a /v/ link", "https://www.youtube.com/v/" + videoID},
 		{"a shorts link", "https://www.youtube.com/shorts/" + videoID},
@@ -30,7 +26,6 @@ func TestParseYouTubeURL(t *testing.T) {
 		{"a short link", "https://youtu.be/" + videoID},
 		{"a short link carrying tracking", "https://youtu.be/" + videoID + "?si=abc123"},
 		{"a watch link carrying tracking", "https://www.youtube.com/watch?v=" + videoID + "&t=42"},
-		// Shapes that arrive pasted rather than copied from a share dialog.
 		{"a scheme-less short link", "youtu.be/" + videoID},
 		{"a scheme-less watch link", "www.youtube.com/watch?v=" + videoID},
 		{"a protocol-relative short link", "//youtu.be/" + videoID},
@@ -60,7 +55,6 @@ func TestParseYouTubeURLRefuses(t *testing.T) {
 		{"whitespace only", "   ", "trimming leaves nothing"},
 		{"another video site", "https://vimeo.com/123", "it is not YouTube"},
 		{
-			// The importer's copy accepts this (strings.HasSuffix); this one must not.
 			"a host merely ending in the right one",
 			"https://notyoutube.com/watch?v=" + videoID,
 			"the host is compared whole, not by suffix",
@@ -71,8 +65,6 @@ func TestParseYouTubeURLRefuses(t *testing.T) {
 			"the host is example.com",
 		},
 		{
-			// Pins the editor mirror's "//" check; tightening it to "://" there
-			// would preview this while the save refuses it.
 			"a doubled path separator",
 			"youtube.com//watch?v=" + videoID,
 			"it already contains // so no scheme is added, leaving no host",

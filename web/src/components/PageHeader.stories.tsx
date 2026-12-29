@@ -23,21 +23,15 @@ type Story = StoryObj<typeof meta>;
 
 export const TitleOnly: Story = {};
 
-/** The lists index: the page's one action opposite its title. */
 export const WithActions: Story = {
   args: { actions: newList },
 };
 
-/**
- * A phone's width, less the page's gutters: a title too long to share its
- * line pushes the actions beneath it rather than out of the screen.
- */
 export const Phone: Story = {
   args: { title: "Τα αγαπημένα μου ρεμπέτικα του καλοκαιριού", actions: newList },
   decorators: [
     (Story) => (
       <div className="w-[390px] px-4">
-        {/* Measured inside the gutters, so spilling into one fails. */}
         <div data-testid="frame">
           <Story />
         </div>
@@ -51,7 +45,6 @@ export const Phone: Story = {
 
     await expect(action.right).toBeLessThanOrEqual(frame.right);
     await expect(title.right).toBeLessThanOrEqual(frame.right);
-    // Wrapped beneath the title, not squeezed beside it.
     await expect(action.top).toBeGreaterThanOrEqual(title.bottom);
   },
 };

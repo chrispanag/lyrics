@@ -7,15 +7,12 @@ import (
 	"time"
 )
 
-// Spelled as .do/app.yaml ships it, not canonicalized.
 const clientIPHeader = "DO-Connecting-IP"
 
-// Pins both silent failures: one shared bucket behind a proxy, and a
-// client-forgeable header buying a fresh bucket per request.
 func TestClientIP(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		header string // the header clientIP is configured to trust
+		header string
 		set    map[string]string
 		want   string
 	}{
@@ -46,15 +43,12 @@ func TestClientIP(t *testing.T) {
 			want:   "192.0.2.10",
 		},
 		{
-			// Falling back is the safe direction.
 			name:   "the peer address when the trusted header is not an address",
 			header: clientIPHeader,
 			set:    map[string]string{clientIPHeader: "not-an-ip"},
 			want:   "192.0.2.10",
 		},
 		{
-			// A list is not an address, so its client-controlled first entry is
-			// never used.
 			name:   "the peer address for a comma-joined list",
 			header: clientIPHeader,
 			set:    map[string]string{clientIPHeader: "203.0.113.7, 198.51.100.1"},
@@ -75,13 +69,11 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
-// Two callers behind one proxy must land in different buckets.
 func TestRateLimitSeparatesCallersBehindAProxy(t *testing.T) {
 	limiter := newRateLimiter(2, time.Minute)
 
 	attempt := func(callerIP string) bool {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/register", nil)
-		// One proxy, one peer address.
 		r.RemoteAddr = "10.0.0.1:443"
 		r.Header.Set(clientIPHeader, callerIP)
 		return limiter.allow(clientIP(r, clientIPHeader))

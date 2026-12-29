@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// SongCard carries just what the catalog and quick search render.
 type SongCard struct {
 	CardMatch
 	ID          uuid.UUID   `json:"id"`
@@ -23,8 +22,6 @@ type SongCard struct {
 	Genres      []CardGenre `json:"genres"`
 }
 
-// CardMatch identifies matching metadata without changing the canonical
-// title or the first recording's byline. Only search cards populate it.
 type CardMatch struct {
 	MatchedTitle    bool     `json:"matched_title,omitempty"`
 	MatchedAltTitle *string  `json:"matched_alt_title,omitempty"`
@@ -32,8 +29,6 @@ type CardMatch struct {
 	RemainingByline *string  `json:"remaining_byline,omitempty"`
 }
 
-// Only inspect names when a B-weighted word matched. The first recording
-// can omit the performer the reader searched for.
 const cardMatchesSQL = `
     ts_filter(s.search_vector, '{A}') @@ %[1]s,
     CASE WHEN setweight(to_tsvector('public.app_simple', app_norm(s.alt_title)), 'B') @@ %[1]s
@@ -49,7 +44,6 @@ const cardMatchesSQL = `
         ORDER BY p.name
     ) END`
 
-// CardGenre omits the description and timestamps from a genre tag.
 type CardGenre struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
@@ -63,8 +57,6 @@ func listingColumns(cards bool) string {
 	return songSummaryColumns
 }
 
-// Match songByline in web/src/lib/credits.ts. The first recording leads,
-// then composers and lyricists, with each name shown only once.
 const cardNames = `
  WITH first_recording AS (
    SELECT DISTINCT ON (r.song_id) r.song_id, r.id
@@ -80,8 +72,6 @@ const cardNames = `
  SELECT n.song_id,p.name FROM names n JOIN people p ON p.id=n.person_id
  ORDER BY n.song_id, n.priority, n.position, p.name`
 
-// Remove matches before formatting since a name can contain the separator.
-// The caller reuses the names buffer for the next song.
 func (c *SongCard) setByline(names []string) {
 	c.Byline = strings.Join(names, " · ")
 	if len(c.MatchedCredits) == 0 {
@@ -95,7 +85,6 @@ func (c *SongCard) setByline(names []string) {
 	}
 }
 
-// ListSongCards uses the same filter, ordering and total as ListSongs.
 func (s *Store) ListSongCards(ctx context.Context, f SongFilter) ([]SongCard, int, error) {
 	songs, total, err := s.listSongs(ctx, f, true)
 	if err != nil || len(songs) == 0 {

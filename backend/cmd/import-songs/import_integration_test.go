@@ -13,16 +13,11 @@ import (
 	"github.com/christos/lyrics/backend/internal/testutil"
 )
 
-// One record shaped like the old export: an authorship credit, a performer
-// arriving as an "artist" credit, a genre, and a record-level link and year
-// that the importer folds into a synthesized first recording.
 const baseRecord = `{"source_id":"1","title":"Το τραγούδι της αγάπης","lyrics":"στίχοι","language":"el",` +
 	`"youtube_url":"https://youtu.be/dQw4w9WgXcQ","release_year":1964,` +
 	`"credits":[{"name":"Μάνος Χατζιδάκις","role":"composer"},{"name":"Νανά Μούσχουρη","role":"artist"}],` +
 	`"genres":["Έντεχνο"]}`
 
-// importLines writes the records to an NDJSON file and runs the importer over
-// it exactly as the command does, from load through commit.
 func importLines(t *testing.T, st *store.Store, opt options, lines ...string) error {
 	t.Helper()
 
@@ -54,7 +49,6 @@ func TestImportWritesSongWithRelations(t *testing.T) {
 		t.Fatalf("import: %v", err)
 	}
 
-	// QueryRow alone would silently pick one of several rows.
 	if n := count(t, st, `SELECT count(*) FROM songs`); n != 1 {
 		t.Fatalf("songs = %d, want 1", n)
 	}
@@ -77,8 +71,6 @@ func TestImportWritesSongWithRelations(t *testing.T) {
 	if len(song.Genres) != 1 {
 		t.Errorf("genres = %+v, want one", song.Genres)
 	}
-	// Trigger-owned copies of the first recording: the importer writes none of
-	// them, so finding them set proves the trigger ran on its rows.
 	if song.ReleaseYear == nil || *song.ReleaseYear != 1964 {
 		t.Errorf("release_year = %v, want 1964", song.ReleaseYear)
 	}
@@ -104,10 +96,6 @@ func TestReimportSkipsEverySong(t *testing.T) {
 	}
 }
 
-// The migration created recordings through the schema, not through this
-// importer, so the fingerprint read back from the database has to count
-// performers the same way (*song).fingerprint does or every re-import of the
-// export duplicates the catalog.
 func TestImportRecognizesSongsWhosePerformersAreOnRecordings(t *testing.T) {
 	st := testutil.NewStore(t)
 	ctx := context.Background()
@@ -169,16 +157,11 @@ func TestImportConvergesPeopleAndKeepsCuratedGenres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGenre: %v", err)
 	}
-	// The accented spelling exists only in the database. Were it also in the
-	// input, the second spelling would converge in the importer's own cache
-	// (foldKey) and never reach the ON CONFLICT (normalized_name) path.
 	composer, err := st.UpsertPerson(ctx, "Μάνος Χατζιδάκις")
 	if err != nil {
 		t.Fatalf("UpsertPerson: %v", err)
 	}
 
-	// The composer without accents and in capitals, and the genre in capitals:
-	// each folds onto the existing row.
 	if err := importLines(t, st, options{},
 		`{"title":"One","credits":[{"name":"Μανος Χατζιδακις","role":"composer"}],"genres":["ΕΝΤΕΧΝΟ"]}`,
 		`{"title":"Two","credits":[{"name":"ΜΑΝΟΣ ΧΑΤΖΙΔΑΚΙΣ","role":"composer"}],"genres":["Έντεχνο"]}`,
@@ -215,7 +198,6 @@ func TestImportActor(t *testing.T) {
 			t.Fatalf("ProvisionUser: %v", err)
 		}
 
-		// Matched case-insensitively and trimmed, as typed on a command line.
 		if err := importLines(t, st, options{actorEmail: "  Importer@Example.com "}, baseRecord); err != nil {
 			t.Fatalf("import: %v", err)
 		}

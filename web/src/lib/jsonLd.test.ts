@@ -4,21 +4,13 @@ import { makeList, makeRecording, makeSong } from "@/test/handlers";
 
 import { listJsonLd, songJsonLd, websiteJsonLd } from "./jsonLd";
 
-// A hostile site name, so the WebSite case can show its escaping: the real one
-// has no `<` in it, and a constant is exactly what a later edit makes not one.
 vi.mock("./site", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./site")>()),
   SITE_NAME: "Songfolio</script><script>alert(1)</script>",
 }));
 
-/*
- * The first case is a stored-XSS test: a lyric must not close the script tag.
- * The rest pin the shape a crawler reads, which nothing in the app renders.
- */
-
 const ADDRESS = "https://songfolio.live/songs/thalassa-platia";
 
-/** The object a crawler would parse, which is what every assertion below is about. */
 function parsed(...args: Parameters<typeof songJsonLd>) {
   return JSON.parse(songJsonLd(...args));
 }
@@ -33,10 +25,8 @@ describe("songJsonLd", () => {
 
     const body = songJsonLd(song, ADDRESS);
 
-    // No `<` at all, so no tag can be closed and no comment opened.
     expect(body).not.toContain("<");
     expect(body).toContain("\\u003c");
-    // A JSON escape, not a mangling: the text round-trips.
     expect(parsed(song, ADDRESS).lyrics.text).toBe(song.lyrics);
     expect(parsed(song, ADDRESS).name).toBe(song.title);
     expect(parsed(song, ADDRESS).alternateName).toBe(song.alt_title);
@@ -70,12 +60,10 @@ describe("songJsonLd", () => {
     expect(parsed(song, ADDRESS).recordedAs).toEqual([
       {
         "@type": "MusicRecording",
-        // A MusicRecording needs a name, and a label is not one.
         name: song.title,
         alternateName: "Live at Herodion",
         byArtist: [{ "@type": "Person", name: "Γιώργος Νταλάρας" }],
         datePublished: "1977",
-        // Built from the id, never from `youtube_url`.
         url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       },
     ]);
@@ -86,7 +74,6 @@ describe("songJsonLd", () => {
 
     const data = parsed(bare, ADDRESS);
 
-    // Empty would be a positive claim (nobody wrote it, lyrics are blank).
     expect(data).not.toHaveProperty("composer");
     expect(data).not.toHaveProperty("lyricist");
     expect(data).not.toHaveProperty("recordedAs");
@@ -107,7 +94,6 @@ describe("listJsonLd", () => {
     const body = listJsonLd(list, ORIGIN);
 
     expect(body).not.toContain("<");
-    // A JSON escape, not a mangling: the text round-trips.
     expect(JSON.parse(body).name).toBe(list.name);
     expect(JSON.parse(body).itemListElement[0].name).toBe("</SCRIPT >");
   });
@@ -141,8 +127,6 @@ describe("websiteJsonLd", () => {
       "@context": "https://schema.org",
       "@type": "WebSite",
       name: "Songfolio</script><script>alert(1)</script>",
-      // Absolute, and the home page's own address: what Google reads the
-      // site name from.
       url: "https://songfolio.live/",
       inLanguage: ["el", "en"],
       mainEntity: { "@type": "SoftwareApplication", isAccessibleForFree: true },

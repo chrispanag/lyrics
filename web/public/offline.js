@@ -21,7 +21,6 @@ const notes = new Map();
 
 let cache;
 
-// Only write a local change. The authenticated app sends it on reconnect.
 function noteEditor(song) {
   const box = document.createElement("section");
   box.className = "personal-note";
@@ -236,11 +235,8 @@ try {
     "--lyrics-size",
     ["1rem", "1.125rem", "1.25rem", "1.5rem"][size] ?? "1.125rem",
   );
-} catch {
-  // Browser storage preferences are optional.
-}
+} catch {}
 
-// Purge the visible list as well as storage when another tab signs out.
 function checkAccount() {
   if (owner !== currentOwner()) clear();
 }

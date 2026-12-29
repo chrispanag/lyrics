@@ -1,7 +1,3 @@
-/**
- * Delimiters the API wraps around matched terms in a lyrics snippet.
- * Kept in sync with SnippetStartSel/SnippetStopSel in the Go store package.
- */
 const START = "⟦";
 const STOP = "⟧";
 
@@ -10,12 +6,6 @@ export interface SnippetSegment {
   highlighted: boolean;
 }
 
-/**
- * Splits a delimited snippet into plain and highlighted runs.
- *
- * Sentinels, not HTML: ts_headline returns raw lyrics verbatim, so rendering
- * only text makes markup injection impossible.
- */
 export function parseSegments(text: string): SnippetSegment[] {
   const segments: SnippetSegment[] = [];
   let rest = text;
@@ -33,8 +23,6 @@ export function parseSegments(text: string): SnippetSegment[] {
 
     const stop = rest.indexOf(STOP, start + START.length);
     if (stop === -1) {
-      // Unterminated marker: render the remainder as plain text rather than
-      // dropping it, so a truncated snippet still shows its lyrics.
       segments.push({ text: rest.slice(start + START.length), highlighted: false });
       break;
     }

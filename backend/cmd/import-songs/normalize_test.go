@@ -14,16 +14,16 @@ func TestNormalizeLanguage(t *testing.T) {
 		want  string
 		exact bool
 	}{
-		{"", "el", true}, // absent, not wrong: falls back silently
+		{"", "el", true},
 		{"el", "el", true},
 		{"EL", "el", true},
-		{"gr", "el", true}, // the common wrong code for Greek
+		{"gr", "el", true},
 		{"Greek", "el", true},
 		{"ελληνικά", "el", true},
-		{"en-US", "en", true}, // BCP-47 narrowed to its primary subtag
+		{"en-US", "en", true},
 		{"el_GR", "el", true},
 		{"english", "en", true},
-		{"klingon", "el", false}, // unrecognized: reported, not stored
+		{"klingon", "el", false},
 		{"123", "el", false},
 	}
 	for _, tt := range tests {
@@ -41,19 +41,17 @@ func TestNormalizeRole(t *testing.T) {
 		want  creditClass
 		known bool
 	}{
-		// The old catalog's enum; "songwriter" means the lyricist.
 		{"composer", classComposer, true},
 		{"songwriter", classLyricist, true},
 		{"COMPOSER", classComposer, true},
 		{"μουσική", classComposer, true},
-		{"μουσικη", classComposer, true}, // unaccented spelling agrees
+		{"μουσικη", classComposer, true},
 		{"στιχουργός", classLyricist, true},
-		// The performing vocabulary; "artist" goes to the recording.
 		{"singer", classPerformer, true},
 		{"artist", classPerformer, true},
 		{"performer", classPerformer, true},
 		{"ερμηνεία", classPerformer, true},
-		{"producer", fallbackRole, false}, // unmapped: kept, but reported
+		{"producer", fallbackRole, false},
 		{"", fallbackRole, false},
 	}
 	for _, tt := range tests {
@@ -80,7 +78,6 @@ func TestYouTubeVideoID(t *testing.T) {
 			t.Errorf("youTubeVideoID(%q) = %q, want %q", in, got, id)
 		}
 	}
-	// A non-YouTube or malformed link must yield "" so the column stays NULL.
 	for _, in := range []string{"", "https://vimeo.com/12345", "not a url", "https://youtu.be/tooshort"} {
 		if got := youTubeVideoID(in); got != "" {
 			t.Errorf("youTubeVideoID(%q) = %q, want empty", in, got)
@@ -121,7 +118,6 @@ func TestCleanAppliesSchemaConstraints(t *testing.T) {
 		}
 	})
 
-	// An out-of-range year leaves nothing for a recording, so none is made.
 	t.Run("out-of-range year becomes NULL", func(t *testing.T) {
 		w := newWarnings()
 		s, err := record{Title: "x", ReleaseYear: &badYear}.clean(w)
@@ -136,7 +132,6 @@ func TestCleanAppliesSchemaConstraints(t *testing.T) {
 		}
 	})
 
-	// A year alone synthesizes the first recording.
 	t.Run("in-range year is kept on a synthesized first recording", func(t *testing.T) {
 		w := newWarnings()
 		s, err := record{Title: "x", ReleaseYear: &goodYear}.clean(w)
@@ -169,15 +164,13 @@ func TestCleanAppliesSchemaConstraints(t *testing.T) {
 
 func TestCleanCreditsDeduplicates(t *testing.T) {
 	w := newWarnings()
-	// The same person in the same role twice would violate the song_credits
-	// primary key; in two different roles it is legitimate and must survive.
 	s, err := record{
 		Title: "Φραγκοσυριανή",
 		Credits: []credit{
 			{Name: "Μάρκος Βαμβακάρης", Role: "composer"},
-			{Name: "μαρκος βαμβακαρης", Role: "composer"}, // same person, folded
+			{Name: "μαρκος βαμβακαρης", Role: "composer"},
 			{Name: "Μάρκος Βαμβακάρης", Role: "songwriter"},
-			{Name: "   ", Role: "composer"}, // blank name would fail the CHECK
+			{Name: "   ", Role: "composer"},
 		},
 	}.clean(w)
 	if err != nil {
@@ -197,8 +190,6 @@ func TestCleanGenresRejectsUnslugifiableNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// "έντεχνο" collapses onto "Έντεχνο" by slug; "!!!" yields no usable slug
-	// and cannot satisfy the genres.slug CHECK at all.
 	if len(s.genres) != 2 {
 		t.Fatalf("got genres %v, want 2 entries", s.genres)
 	}
@@ -211,7 +202,6 @@ func TestFingerprintIgnoresCreditOrderAndCase(t *testing.T) {
 		t.Errorf("fingerprints differ:\n  %q\n  %q", a, b)
 	}
 
-	// Distinct songs sharing a title must not collide, or songs are lost.
 	c := fingerprint("Ο χωρισμός", []string{"Βασίλης Τσιτσάνης"})
 	d := fingerprint("Ο χωρισμός", []string{"Μάρκος Βαμβακάρης"})
 	if c == d {
@@ -219,8 +209,6 @@ func TestFingerprintIgnoresCreditOrderAndCase(t *testing.T) {
 	}
 }
 
-// Authorship stays on the song and performance goes to its recording, matching
-// migration 000009 so a re-import does not duplicate the song.
 func TestCleanSplitsCreditsFromPerformers(t *testing.T) {
 	w := newWarnings()
 	year := 1964
@@ -265,7 +253,6 @@ func TestCleanSplitsCreditsFromPerformers(t *testing.T) {
 	}
 }
 
-// A record saying nothing about any performance gets no recording.
 func TestCleanSynthesizesNoRecordingWithoutOne(t *testing.T) {
 	w := newWarnings()
 	s, err := record{
@@ -281,8 +268,6 @@ func TestCleanSynthesizesNoRecordingWithoutOne(t *testing.T) {
 	}
 }
 
-// An explicit recordings array is taken as given, and of two firsts the first
-// claim wins (two would violate the unique index).
 func TestCleanTakesExplicitRecordings(t *testing.T) {
 	w := newWarnings()
 	s, err := record{
@@ -309,8 +294,6 @@ func TestCleanTakesExplicitRecordings(t *testing.T) {
 	}
 }
 
-// Performers count towards the fingerprint, so a re-import of the same export
-// recognizes the song the migration produced instead of inserting it again.
 func TestFingerprintCountsPerformers(t *testing.T) {
 	w := newWarnings()
 	s, err := record{
@@ -320,7 +303,6 @@ func TestFingerprintCountsPerformers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// What the stored row yields via either table.
 	want := fingerprint("Θάλασσα Πλατιά", []string{"Γιώργος Νταλάρας"})
 	if got := s.fingerprint(); got != want {
 		t.Errorf("fingerprint = %q, want %q — a re-import would duplicate the song", got, want)

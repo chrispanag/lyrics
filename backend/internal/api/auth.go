@@ -21,8 +21,6 @@ type registerRequest struct {
 	DisplayName *string `json:"display_name"`
 }
 
-// handleRegister creates an account. It lives server-side because creating a
-// Prelude user needs the Management API key, which must never reach a browser.
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) error {
 	if !s.registerLimiter.allow(clientIP(r, s.cfg.ClientIPHeader)) {
 		return httpx.RateLimited("Too many registration attempts. Please try again shortly.")
@@ -64,8 +62,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
-	// A Prelude user without a password can neither sign in nor re-register:
-	// remove it on failure or the address is burned.
 	if err := s.prelude.SetPassword(r.Context(), preludeUserID, req.Password); err != nil {
 		s.compensateFailedRegistration(r.Context(), preludeUserID, email)
 
@@ -83,9 +79,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) error {
 
 	user, err := s.store.CreateUserRecord(r.Context(), preludeUserID, email, displayName, role)
 	if err != nil {
-		// A local row holds this address under another Prelude id; JIT
-		// provisioning would fail the same way forever, so roll back. Never
-		// re-key the row. See CLAUDE.md "Decisions worth not reversing".
 		if store.IsEmailTaken(err) {
 			s.compensateFailedRegistration(r.Context(), preludeUserID, email)
 			slog.Error("local row holds this address under another prelude account",
@@ -93,8 +86,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Conflict("An account with that email already exists.").WithCause(err)
 		}
 
-		// Any other failure is likely transient; the Prelude account is usable
-		// and the next sign-in provisions the local row just-in-time.
 		slog.Error("created prelude user but failed to create local record",
 			"prelude_user_id", preludeUserID, "error", err)
 		return storeError(err, "Account")
@@ -104,9 +95,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// compensateFailedRegistration removes a half-created Prelude account. It uses
-// a context detached from cancellation so a canceled request cannot skip the
-// cleanup.
 func (s *Server) compensateFailedRegistration(reqCtx context.Context, preludeUserID, email string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(reqCtx), 10*time.Second)
 	defer cancel()
@@ -120,22 +108,16 @@ func (s *Server) compensateFailedRegistration(reqCtx context.Context, preludeUse
 	slog.InfoContext(ctx, "rolled back partially created prelude user", "prelude_user_id", preludeUserID)
 }
 
-// EmailVerifyScope is the step-up scope that proves an address. Must match the
-// Prelude config and EMAIL_VERIFY_SCOPE (TypeScript).
 const EmailVerifyScope = "email:verify"
 
-// handleVerifyEmail records an address proven by a completed step-up challenge.
-// No body: the proof is the scope on the signed token.
 func (s *Server) handleVerifyEmail(w http.ResponseWriter, r *http.Request) error {
 	user := auth.MustFromContext(r.Context())
 
-	// Idempotent, so a double submission or second tab does not report failure.
 	if user.EmailVerified() {
 		httpx.JSON(w, http.StatusOK, user)
 		return nil
 	}
 
-	// 403, not 401: a 401 makes the client refresh a token that is fine.
 	if !auth.HasScope(r.Context(), EmailVerifyScope) {
 		return httpx.Forbidden("Confirm your email address before using your account.")
 	}
@@ -149,14 +131,10 @@ func (s *Server) handleVerifyEmail(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-// authUnavailable is the answer for a Prelude failure the caller cannot act on;
-// the specific cause goes to the logs.
 func authUnavailable(err error) *httpx.APIError {
 	return httpx.Upstream("The authentication service is unavailable.").WithCause(err)
 }
 
-// passwordRejectionMessage surfaces Prelude's own explanation, which is the
-// authority on the configured composition rules.
 func passwordRejectionMessage(err error) string {
 	var pe *prelude.Error
 	if errors.As(err, &pe) && pe.Detail != "" {
@@ -165,8 +143,6 @@ func passwordRejectionMessage(err error) string {
 	return "Password does not meet the requirements."
 }
 
-// profileFromDisplayName splits a display name into the first/last fields the
-// Prelude profile expects. A single-word name becomes the first name only.
 func profileFromDisplayName(displayName *string) *prelude.Profile {
 	if displayName == nil {
 		return nil

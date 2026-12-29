@@ -14,8 +14,6 @@ type Entry = MetadataRoute.Sitemap[number];
 
 const freshness = 5 * 60 * 1000;
 
-// Share one walk per server process. Only retain validated, public catalog
-// addresses. Never cache the home-only fallback or a public list URL.
 export function createSitemap() {
   let cached: { entries: Entry[]; expires: number } | undefined;
   let loading: Promise<Entry[]> | undefined;
@@ -53,7 +51,6 @@ async function catalogEntries() {
     genreEntries(),
     guestPages<CreditedPerson>("/api/v1/credited-people"),
     songAddresses(),
-    // Older APIs can omit this endpoint during rolling deployments.
     releaseDecades().catch((error) => {
       console.error("Could not load release years", error);
       return null;
@@ -79,8 +76,6 @@ async function catalogEntries() {
   return { entries, complete: decades !== null };
 }
 
-// A rolling deploy may still route any request to an API that
-// ignores cursor. Restart its offset walk rather than publishing one page.
 async function songAddresses(): Promise<SongAddress[]> {
   const path = "/api/v1/song-addresses";
   const songs: SongAddress[] = [];
@@ -104,25 +99,16 @@ async function songAddresses(): Promise<SongAddress[]> {
   return songs;
 }
 
-/**
- * Every genre on a song, from the unpaginated `/genres` in one read. Neither
- * this nor a person carries a `lastModified`: a song deleted, or a credit or
- * genre removed from one, changes the page and leaves no date behind, so any
- * date derived from the songs would claim the page older than it is.
- */
 async function genreEntries(): Promise<Entry[]> {
   const { data } = await apiFetch<ListResponse<Genre>>("/api/v1/genres", guestRead());
   return data.flatMap((genre) => {
-    // Thrown, not dropped, as a song with no slug is.
     if (!genre.slug) throw new Error(`genre ${genre.id} has no slug`);
-    // The API omits a count of zero.
     return (genre.song_count ?? 0) > 0
       ? [{ url: `${SITE_ORIGIN}${genrePageHref(genre.slug)}` }]
       : [];
   });
 }
 
-/** A person's page, under the address their catalog page names as canonical. */
 function personEntry(person: CreditedPerson): Entry {
   if (!isUuid(person.id)) throw new Error(`credited person has no usable id: ${person.id}`);
   return { url: `${SITE_ORIGIN}${personPageHref(person.id, person.slug)}` };

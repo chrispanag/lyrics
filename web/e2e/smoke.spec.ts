@@ -3,18 +3,12 @@ import { sitemapUrls } from "./sitemap";
 
 import { deferred } from "../src/test/deferred";
 
-/*
- * The guest half needs only a running seeded stack. The signed-in half needs a
- * real Prelude application (the SDK cannot be stubbed) and skips without one.
- */
-
 const hasPreludeCredentials = Boolean(
   process.env.NEXT_PUBLIC_PRELUDE_APP_ID &&
     process.env.E2E_USER_EMAIL &&
     process.env.E2E_USER_PASSWORD,
 );
 
-// Exercise the English interface. The catalog and locale specs start in Greek.
 test.beforeEach(async ({ context, baseURL }) => {
   await context.addCookies([{ name: "songfolio-locale", value: "en", url: baseURL! }]);
 });
@@ -30,8 +24,6 @@ test.describe("browsing as a guest", () => {
     await page.waitForFunction(
       () => performance.getEntriesByName("songfolio-session-ready").length > 0,
     );
-    // Watch the outgoing document before clicking. WebKit pauses animation frames
-    // while a new document is in flight, so poll with a timer.
     try {
       await Promise.all([
         page.waitForFunction(
@@ -95,7 +87,6 @@ test.describe("browsing as a guest", () => {
     const songUrl = (await sitemapUrls(request)).find((url) => url.pathname.startsWith("/songs/"));
     if (!songUrl) throw new Error("No songs in the sitemap");
 
-    // Keep requests on the test host even when the sitemap uses the public domain.
     const path = songUrl.pathname;
     const song = await request.get(`/api/v1${path}`);
     expect(song.status()).toBe(200);
@@ -109,7 +100,6 @@ test.describe("browsing as a guest", () => {
   test("can search the catalog and open a song", async ({ page }) => {
     await page.goto("/");
 
-    // The seeded catalog is the fixture; `make seed` must have run.
     await expect(page.getByRole("searchbox", { name: /search songs/i })).toBeVisible();
 
     await page.getByRole("searchbox", { name: /search songs/i }).fill("θάλασσα");
@@ -122,8 +112,6 @@ test.describe("browsing as a guest", () => {
     await expect(page.getByRole("region", { name: "Lyrics" })).toBeVisible();
   });
 
-  // The only check of the title rule (CLAUDE.md, Head assets): a `metadata.title`
-  // in app/layout.tsx would pin every tab, and jsdom cannot see that.
   test("a page's own name reaches the tab", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle("Greek song lyrics — Songfolio");
@@ -133,7 +121,6 @@ test.describe("browsing as a guest", () => {
     await expect(song).toBeVisible({ timeout: 10_000 });
     await song.click();
 
-    // Covers the title following a client-side navigation, not just first paint.
     await expect(page).toHaveTitle(/^Θάλασσα.* \| Στίχοι — Songfolio$/);
   });
 
@@ -154,7 +141,6 @@ test.describe("browsing as a guest", () => {
     await page.goto("/");
     await expect(page.getByRole("searchbox", { name: /search songs/i })).toBeVisible();
 
-    // A page wider than its viewport is the classic mobile layout bug.
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     );

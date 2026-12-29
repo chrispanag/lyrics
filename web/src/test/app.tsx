@@ -12,23 +12,6 @@ import { SongsPane } from "@/routes/SongsPane";
 import { SongDetailPage } from "@/routes/SongDetailPage";
 import { bestMatch } from "./match";
 
-/*
- * The real route table, for specs: the app directory's own pages and layouts,
- * composed by where their files sit — route groups, nested layouts and all —
- * the way Next composes them, parallel slots included. So a spec that walks
- * addresses through this sees exactly what position gives each screen (the
- * shell, the app bar, the admin guard), and a page moved to the wrong folder
- * fails it.
- *
- * Three things a server does are stood in for. The root layout is not mounted
- * (it is the document, and loads a font from Google); its providers are what
- * `TestProviders` supplies, with the `VerificationGate` added here. An async
- * page — one that reads the API before rendering — is replaced by the screen
- * it renders, from `SERVER_PAGES`, since a browser renderer cannot await it
- * and its own spec calls it. And a page that calls `redirect()` is followed
- * with a client `Redirect`.
- */
-
 type Module = {
   default: ComponentType<{ children?: ReactNode; catalog?: ReactNode }>;
 };
@@ -39,14 +22,12 @@ const layouts = import.meta.glob<Module>(["/src/app/**/layout.tsx", "!/src/app/l
   eager: true,
 });
 
-/** The screen each async page renders, by route pattern. */
 const SERVER_PAGES: Record<string, ReactNode> = {
   "/": <SongsPane catalog={<BrowsePage />} />,
   "/lists/:listId": <SongsPane list={<ListDetailPage />} />,
   "/songs/:id": <SongDetailPage />,
 };
 
-/** `/src/app/(shell)/(reader)/songs/[id]/page.tsx` → its folders. */
 function folders(file: string): string[] {
   return file
     .replace(/^\/src\/app\//, "")
@@ -54,12 +35,10 @@ function folders(file: string): string[] {
     .slice(0, -1);
 }
 
-/** A parallel-route slot: its folder is `@name`, which is not part of the URL. */
 function isSlot(file: string): boolean {
   return file.includes("/@");
 }
 
-/** The URL pattern of a folder chain: groups dropped, `[id]` as `:id`. */
 function patternOf(dirs: string[]): string {
   const parts = dirs
     .filter((dir) => !dir.startsWith("("))
@@ -79,7 +58,6 @@ interface LayoutMatch {
   dirs: string[];
 }
 
-/** The layouts above a page, outermost first. */
 function layoutsFor(file: string): LayoutMatch[] {
   const page = folders(file);
   return Object.entries(layouts)
@@ -88,12 +66,6 @@ function layoutsFor(file: string): LayoutMatch[] {
     .sort((a, b) => a.dirs.length - b.dirs.length);
 }
 
-/**
- * The slot props a layout takes at `pathname`. A slot page whose pattern is the
- * address renders; otherwise the slot's `default.tsx` does, which is what a
- * fresh load of an address the slot has no page for shows. Soft navigations
- * that keep a slot mounted are the router's, and a spec renders one address.
- */
 function slotsFor(layout: LayoutMatch, pathname: string): Record<string, ReactNode> {
   const prefix = patternOf(layout.dirs);
   const pagesFor = (name: string) =>
@@ -146,7 +118,6 @@ function isAsync(component: unknown): boolean {
   return typeof component === "function" && component.constructor.name === "AsyncFunction";
 }
 
-/** A page's element, its redirect followed. */
 function render(pattern: string, page: Module["default"]): ReactNode {
   if (isAsync(page)) {
     const standIn = SERVER_PAGES[pattern];
@@ -154,7 +125,6 @@ function render(pattern: string, page: Module["default"]): ReactNode {
     return standIn;
   }
   try {
-    // A server page takes no props and uses no hooks, so it can be called.
     return (page as () => ReactNode)();
   } catch (caught) {
     const to = getURLFromRedirectError(caught as never);
@@ -163,7 +133,6 @@ function render(pattern: string, page: Module["default"]): ReactNode {
   }
 }
 
-/** Whatever the app directory renders at the current address. */
 export function TestApp() {
   return (
     <VerificationGate>
@@ -178,7 +147,6 @@ function Route({ pathname }: { pathname: string }) {
   const route = match && routes[match.pattern];
   if (!match || !route) return <NotFound t={t} />;
 
-  // The reader's page and its parallel catalog slot share the same URL.
   const page =
     match.pattern === "/" ? (
       <CatalogHome t={t} />

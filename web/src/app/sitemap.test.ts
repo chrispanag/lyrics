@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,19 +11,10 @@ import { generateMetadata as genreMetadata } from "./(shell)/(plain)/genres/[slu
 import { createSitemap } from "@/api/sitemap";
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
-// The node environment exercises `api/client.ts`'s server branch, which jsdom
-// never takes.
-
 const ORIGIN = "https://songfolio.live";
 
-/** A person id as the API answers with one: lower case, dashed. */
 const personId = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 
-/**
- * A paginated collection answered as the API would, oldest first. `failFrom`
- * is the zero-based request from which every request fails. Asserts the limit
- * on every request: a wrong one passes until a collection outgrows a page.
- */
 function walkOf<T>(path: string, total: number, row: (index: number) => T, failFrom: number) {
   let asked = 0;
   return http.get(`${API}${path}`, ({ request }) => {
@@ -69,17 +59,14 @@ function creditedPeopleOf(total: number, failFrom = Infinity) {
   );
 }
 
-/** `/genres` as the API answers it: every genre at once, unpaginated. */
 function genresOf(genres: Genre[]) {
   return http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list(genres)));
 }
 
 const rempetiko = makeGenre({ song_count: 4 });
 const laiko = makeGenre({ id: "genre-2", name: "Λαϊκό", slug: "laiko", song_count: 1 });
-// The API's own shape for a genre on no song: the count is omitted, not zero.
 const { song_count: _, ...unsung } = makeGenre({ id: "genre-3", name: "Κενό", slug: "keno" });
 
-// No people, genres or public lists unless a case says otherwise.
 let sitemap: ReturnType<typeof createSitemap>;
 beforeEach(() => {
   sitemap = createSitemap();
@@ -171,7 +158,6 @@ describe("sitemap", () => {
   it("lists the catalog, each genre's and person's page, every song and every public list", async () => {
     server.use(catalogOf(1), publicListsOf(1), creditedPeopleOf(1), genresOf([rempetiko, unsung]));
 
-    // The genre on no song is left out: its page is an empty catalog.
     expect(await sitemap()).toEqual([
       { url: `${ORIGIN}/` },
       { url: `${ORIGIN}/catalog` },
@@ -186,9 +172,6 @@ describe("sitemap", () => {
     ]);
   });
 
-  // The two are built by one helper each, and this is what says they agree:
-  // every catalog page listed is the address its own route names canonical,
-  // not a duplicate of it, and not one the route marks noindex.
   it("lists each catalog page under the canonical its route declares", async () => {
     server.use(
       catalogOf(0),
@@ -227,7 +210,6 @@ describe("sitemap", () => {
 
     const entries = await sitemap();
 
-    // Every person, song and list, in order, and each one once.
     expect(entries).toHaveLength(556);
     expect(entries[155]).toEqual({ url: `${ORIGIN}/artists/artist-149` });
     expect(entries[405]).toEqual({
@@ -332,21 +314,17 @@ describe("sitemap", () => {
   });
 
   it("keeps nothing from a walk that failed part-way", async () => {
-    // The first page arrives and the rest fail; a partial sitemap must not ship.
     server.use(catalogOf(250, 1));
 
     await expectStaticRoutesOnly();
   });
 
-  // The songs all arrive, and still nothing ships: a sitemap with every song
-  // and no list reads as a catalog with no public lists.
   it("keeps no songs when the lists' walk failed part-way", async () => {
     server.use(catalogOf(1), publicListsOf(150, 1));
 
     await expectStaticRoutesOnly();
   });
 
-  // Every song and half the people reads as half the artists having no page.
   it("keeps no songs when the people's walk failed part-way", async () => {
     server.use(catalogOf(1), creditedPeopleOf(150, 1));
 
@@ -363,8 +341,6 @@ describe("sitemap", () => {
   });
 
   it("refuses a catalog whose songs carry no address", async () => {
-    // An API older than migration 000010 omits the field; `songHref` would
-    // build `/songs/undefined` for every song.
     server.use(http.get(`${API}/api/v1/song-addresses`, () => HttpResponse.json(list([{}]))));
 
     await expectStaticRoutesOnly();
@@ -386,10 +362,6 @@ describe("sitemap", () => {
   });
 });
 
-/**
- * A failed walk yields the static routes and a logged cause; the log is the
- * route's only report, so it is asserted (and silenced).
- */
 async function expectStaticRoutesOnly() {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await sitemap()).toEqual([{ url: `${ORIGIN}/` }]);

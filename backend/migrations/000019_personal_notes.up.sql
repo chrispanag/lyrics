@@ -1,4 +1,3 @@
--- Private annotations never join public song reads or count as list saves.
 CREATE TABLE personal_notes (
     owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     song_id uuid NOT NULL REFERENCES songs(id) ON DELETE CASCADE,

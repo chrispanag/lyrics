@@ -1,13 +1,3 @@
--- Development seed data.
---
--- Run with `make seed`. Deliberately NOT a migration: it is sample content,
--- not schema, and must never run against a real catalog.
---
--- The mix is intentional — Greek and English songs, accented and unaccented
--- spellings, shared contributors across songs — so that search ranking,
--- diacritic folding, and credit filters all have something to demonstrate the
--- moment the app starts.
-
 BEGIN;
 
 INSERT INTO genres (name, slug) VALUES
@@ -32,8 +22,6 @@ INSERT INTO people (name) VALUES
   ('Nina Simone')
 ON CONFLICT (normalized_name) DO NOTHING;
 
--- Songs are inserted with their credits and genres resolved by name, so this
--- script stays readable and does not hard-code any identifiers.
 WITH new_songs AS (
   INSERT INTO songs (title, alt_title, lyrics, language, notes)
   VALUES
@@ -83,9 +71,6 @@ WITH new_songs AS (
     )
   RETURNING id, title
 ),
--- Everything attaching to `new_songs` shares one statement: a CTE is not visible
--- to the next, and joining `songs` on title would reach the whole catalog.
--- Data-modifying CTEs run even when nothing reads their output.
 new_credits AS (
 INSERT INTO song_credits (song_id, person_id, role, position)
 SELECT s.id, p.id, c.role, c.position
@@ -105,8 +90,6 @@ JOIN people p ON p.normalized_name = app_norm(c.person_name)
 ON CONFLICT DO NOTHING
 RETURNING 1
 ),
--- Recordings carry the year, link and performers. `Χάρτινο το Φεγγαράκι` gets
--- none on purpose: a song with no recordings is a real state the app renders.
 new_recordings AS (
   INSERT INTO recordings (song_id, youtube_url, youtube_video_id, release_year, is_first)
   SELECT s.id, r.youtube_url, r.youtube_video_id, r.release_year, true

@@ -10,10 +10,10 @@ import (
 )
 
 type searchClue struct {
-	equivalent string   // prefix, Greeklish or keyboard reading
-	expanded   string   // also admits the bounded spelling corrections
-	anchor     string   // substantial word, empty for short or numeric clues
-	readings   []string // possible matches without a typo
+	equivalent string
+	expanded   string
+	anchor     string
+	readings   []string
 }
 
 func clueKey(word string) string {
@@ -28,8 +28,6 @@ func clueKey(word string) string {
 	}, norm.NFD.String(word))
 }
 
-// Repetition still participates in the original phrase rank, but it can't
-// supply two independent clues for dropping another word.
 func distinctClues(terms []searchTerm, equivalent, expanded []string) []searchClue {
 	seen := make(map[string]bool)
 	clues := make([]searchClue, 0, len(terms))
@@ -50,8 +48,6 @@ func distinctClues(terms []searchTerm, equivalent, expanded []string) []searchCl
 			clues = append(clues, clue)
 		}
 	}
-	// A single occurrence of "winter" also matches "wint". Only the
-	// more specific clue may count toward the two required anchors.
 	for i, c := range clues {
 		for _, other := range clues {
 			if len(other.anchor) > len(c.anchor) && strings.HasPrefix(other.anchor, c.anchor) {
@@ -63,8 +59,6 @@ func distinctClues(terms []searchTerm, equivalent, expanded []string) []searchCl
 	return clues
 }
 
-// Most searches have disjoint readings. Only inspect individual song lexemes
-// when two anchors might refer to the same word (e.g. θαλασσα and ualassa).
 func overlappingAnchors(clues []searchClue) bool {
 	var previous []string
 	for _, c := range clues {
@@ -83,9 +77,6 @@ func overlappingAnchors(clues []searchClue) bool {
 	return false
 }
 
-// Calculate inverse document frequency once per clue, over the whole catalog.
-// Each count uses the existing vector index and includes alternate spellings,
-// without counting repeated occurrences or depending on stale vocabulary rows.
 func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 	predicate = "s.search_vector @@ " + full
 	if len(q.clues) < 2 {
@@ -101,10 +92,6 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 			strong++
 		}
 	}
-	// Read the singleton count as a scalar. Without statistics, a cross
-	// join can inflate the estimated clue count enough to trigger JIT.
-	// With two substantial clues, rarity can still distinguish which one
-	// appeared in the title, even though neither may be dropped.
 	cte = fmt.Sprintf(`clues AS MATERIALIZED (
 		SELECT equivalent, expanded, '(' || expanded::text || ')' AS fragment,
 		       app_search_sound(nullif(anchor, '')) AS sound,
@@ -123,11 +110,6 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 		return cte, predicate
 	}
 
-	// With k omissions a match must contain one of the k+1 rarest strong
-	// terms. Probe those first, then verify coverage instead of enumerating
-	// all subsets. Two substantial clues must survive without typo guesses.
-	// Distinct inputs can still hit the same word through a keyboard reading
-	// or Greeklish prefix. Require a second matching lexeme in the song.
 	allowed := max(1, len(q.clues)/4)
 	predicate = fmt.Sprintf(`(%s OR (
 		s.search_vector @@ (
@@ -150,18 +132,6 @@ func (q songQuery) candidates(a *args, full string) (cte, predicate string) {
 	return cte, predicate
 }
 
-// Assign each word to its strongest field. A title repeated in a chorus
-// isn't independent evidence. B combines alternate titles and credits, so
-// look up performers only for B hits, across all recordings of this song.
-// The field bonuses can lift a strong partial over scattered lyric hits.
-// Weight the share of the query explained by metadata and penalize each
-// omission, with a larger penalty for missing a rare word.
-// Keep the original proximity for matches explained by metadata. When
-// lyrics are needed, count title words in the remembered line too. Use
-// the same divisor for every candidate so repeating a title in a different
-// verse cannot dilute the best passage. Proximity stays below 1. A complete
-// phrase adds one point per distinct clue after the first, capped at four
-// so a common two-word phrase gets less weight than a remembered line.
 func clueScore(wholeSongProximity, phrase string) string {
 	return `(
 	SELECT CASE WHEN count(DISTINCT field) >= 2 THEN

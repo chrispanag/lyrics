@@ -1,13 +1,6 @@
 import type { Messages } from "@/i18n/messages";
 import type { ApiErrorBody } from "@/lib/types";
 
-// Browser: production uses its own origin (never bake in a hostname); other
-// modes, vitest's "test" included, fall back to :8080. An explicit
-// NEXT_PUBLIC_API_BASE_URL wins, even "" (`make mobile`), hence `??`.
-//
-// Server: App Platform routes http://api to the API service over its LAN.
-// Existing apps can receive a code deploy without the spec's API_ORIGIN.
-// Compose sets its own port. The browser's relative base cannot serve Node.
 const LOCAL_API = "http://localhost:8080";
 
 const API_BASE =
@@ -17,12 +10,10 @@ const API_BASE =
     : (process.env.NEXT_PUBLIC_API_BASE_URL ??
       (process.env.NODE_ENV !== "production" ? LOCAL_API : ""));
 
-/** The absolute URL of an API path, for what bypasses `apiFetch` (an `<img src>`). */
 export function apiUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
 
-/** Error carrying the API's structured failure body. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -36,71 +27,41 @@ export class ApiError extends Error {
     this.details = details ?? {};
   }
 
-  /** True when the failure was the user's input rather than a fault. */
   get isValidation(): boolean {
     return this.status === 422 || this.status === 400;
   }
 }
 
-/**
- * Whether the API itself said there is no such record. A bare 404 from whatever
- * sits in front of the API, or the router's `no_route` when an ingress drops
- * the /api prefix, is an outage, and an outage must not 404 or deindex a page.
- */
 export function isNotFound(caught: unknown): boolean {
   return caught instanceof ApiError && caught.status === 404 && caught.code === "not_found";
 }
 
-/**
- * How long a server render waits on one API read before rendering without it.
- * With no `loading.tsx`, an in-app link waits on these reads too, so an API
- * that hangs rather than fails would otherwise freeze the old screen until the
- * socket gives up — minutes. Past the budget the read counts as failed, never
- * as a 404: the page is served, nothing is handed over, and the browser asks
- * for itself.
- */
 export const READ_BUDGET_MS = 3000;
 
-/** A server render's read: a guest by construction, on a fresh `READ_BUDGET_MS` clock. */
 export function guestRead() {
   return { anonymous: true, signal: AbortSignal.timeout(READ_BUDGET_MS) } as const;
 }
 
-/** Supplies a bearer token, or null when signed out. Registered by the auth layer. */
 type TokenProvider = (forceRefresh?: boolean) => Promise<string | null>;
 
 let getToken: TokenProvider = async () => null;
 let onUnauthorized: (() => void) | null = null;
 
-/**
- * Registers where access tokens come from. `auth/session` calls this at import
- * time, not from an effect; see there.
- */
 export function setTokenProvider(provider: TokenProvider): void {
   getToken = provider;
 }
 
-/** Registers what to do when a session turns out to be dead; null unregisters. */
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
 }
 
 export interface RequestOptions {
   method?: string;
-  /**
-   * Sent as JSON, unless it is a `Blob` — an image upload — which goes up as
-   * its own bytes under its own content type.
-   */
   body?: unknown;
-  /** Skip the Authorization header even when a session exists. */
   anonymous?: boolean;
   signal?: AbortSignal;
 }
 
-/**
- * Performs an API request, attaching the access token and decoding the
- * response. A 401 forces one token refresh and retry.
- */
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const response = await send(path, options, false);
 
@@ -137,12 +98,6 @@ async function send(
   });
 }
 
-/**
- * The body to send and its content type, or null for none.
- *
- * A `Blob` is read into bytes: a fetch that does not recognize another
- * implementation's Blob silently sends `"[object Blob]"` instead.
- */
 async function payloadOf(body: unknown): Promise<{ body: BodyInit; contentType: string } | null> {
   if (body === undefined) return null;
   if (body instanceof Blob) {
@@ -182,12 +137,10 @@ async function handle<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-/** Turns an unknown thrown value into a sentence for the user. */
 export function errorMessage(t: Messages, caught: unknown, fallback: string): string {
   return caught instanceof ApiError ? t.apiError(caught.message, fallback) : fallback;
 }
 
-/** Per-field validation messages from a failure, or none if it carried no body. */
 export function errorDetails(t: Messages, caught: unknown): Record<string, string> {
   if (!(caught instanceof ApiError)) return {};
   return Object.fromEntries(
@@ -198,7 +151,6 @@ export function errorDetails(t: Messages, caught: unknown): Record<string, strin
   );
 }
 
-/** Whether a failed request is worth retrying; a 4xx never is. */
 export function shouldRetry(failureCount: number, error: unknown): boolean {
   if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
     return false;
@@ -206,7 +158,6 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < 2;
 }
 
-/** Builds a query string, dropping empty and undefined values. */
 export function toQuery(params: Record<string, unknown>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {

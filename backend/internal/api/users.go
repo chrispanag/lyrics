@@ -25,7 +25,6 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) error {
 
 	user := auth.MustFromContext(r.Context())
 
-	// An omitted field means "unchanged", not "clear it".
 	if !req.DisplayName.Set {
 		httpx.JSON(w, http.StatusOK, user)
 		return nil
@@ -93,8 +92,6 @@ func (s *Server) handleSetUserRole(w http.ResponseWriter, r *http.Request) error
 		return storeError(err, "User")
 	}
 
-	// Refuse the change that would leave nobody able to administer the platform,
-	// including an admin demoting themselves.
 	if target.Role == store.RoleAdmin && role != store.RoleAdmin {
 		if err := s.ensureAnotherAdminRemains(r); err != nil {
 			return err
@@ -130,7 +127,6 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) error 
 		}
 	}
 
-	// Only the local record; the Prelude account is left for its dashboard.
 	if err := s.store.DeleteUser(r.Context(), id); err != nil {
 		return storeError(err, "User")
 	}
@@ -138,7 +134,6 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-// ensureAnotherAdminRemains blocks the last admin from being demoted or removed.
 func (s *Server) ensureAnotherAdminRemains(r *http.Request) error {
 	admins, err := s.store.CountAdmins(r.Context())
 	if err != nil {

@@ -4,7 +4,6 @@ import { groupCredits, songByline, songPerformers } from "./credits";
 import type { Messages } from "@/i18n/messages";
 import type { Genre, Person, Song } from "./types";
 
-/** Shared by the document's PageTitle and the server's Open Graph tags. */
 export function catalogPreview(
   view: CatalogView,
   named: {
@@ -27,7 +26,6 @@ export function catalogPreview(
     : undefined;
 }
 
-// Editorial budget before the site name. Keep the primary title and credits intact.
 const TITLE_WITH_ALIAS_LIMIT = 65;
 
 export function songPreviewTitle(song: Song) {
@@ -54,7 +52,6 @@ export function songPreviewDescription(song: Song) {
 
   const year = song.release_year ? ` (${song.release_year})` : "";
   const lead = song.lyrics?.trim() ? "Στίχοι για το τραγούδι" : "Πληροφορίες για το τραγούδι";
-  // One line per person, even when the performer also wrote the song.
   const credits = new Map<string, string[]>();
   function add(name: string, role: string) {
     const labels = credits.get(name) ?? [];

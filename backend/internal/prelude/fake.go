@@ -8,31 +8,21 @@ import (
 	"sync"
 )
 
-// Fake is an in-memory Client for tests and offline development.
 type Fake struct {
 	mu sync.Mutex
 
-	// Users maps a Prelude user ID to its email.
-	Users map[string]string
-	// Passwords records which users have a password set; a user missing here
-	// is the half-created state registration's compensation prevents.
+	Users     map[string]string
 	Passwords map[string]string
 
-	// FailSetPassword makes SetPassword fail, to exercise the rollback path.
 	FailSetPassword error
-	// FailCreateUser makes CreateUser fail.
-	FailCreateUser error
-	// FailDeleteUser makes the rollback itself fail.
-	FailDeleteUser error
+	FailCreateUser  error
+	FailDeleteUser  error
 
-	// Calls records method names in order, so tests can assert that
-	// compensation actually ran.
 	Calls []string
 
 	nextID int
 }
 
-// NewFake returns an empty fake.
 func NewFake() *Fake {
 	return &Fake{
 		Users:     map[string]string{},
@@ -44,14 +34,12 @@ func (f *Fake) record(name string) {
 	f.Calls = append(f.Calls, name)
 }
 
-// CalledWith reports whether a method was invoked.
 func (f *Fake) CalledWith(name string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Contains(f.Calls, name)
 }
 
-// CreateUser implements Client.
 func (f *Fake) CreateUser(_ context.Context, email string, _ *Profile) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -72,7 +60,6 @@ func (f *Fake) CreateUser(_ context.Context, email string, _ *Profile) (string, 
 	return id, nil
 }
 
-// SetPassword implements Client.
 func (f *Fake) SetPassword(_ context.Context, userID, password string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -88,7 +75,6 @@ func (f *Fake) SetPassword(_ context.Context, userID, password string) error {
 	return nil
 }
 
-// DeleteUser implements Client.
 func (f *Fake) DeleteUser(_ context.Context, userID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -102,8 +88,6 @@ func (f *Fake) DeleteUser(_ context.Context, userID string) error {
 	return nil
 }
 
-// Orphans returns users that exist without a password, which can neither sign
-// in nor register again. Compensation keeps it empty after a failed registration.
 func (f *Fake) Orphans() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

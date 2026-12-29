@@ -12,11 +12,6 @@ function fixedRect(top: number, height: number): DOMRect {
   } as DOMRect;
 }
 
-/**
- * Lays out every `ul` in a container as a stack of equal rows, since dnd-kit
- * needs real rectangles and jsdom has none. The list is sized too: it bounds
- * the drag. Call again after a drag, as the rects stay with the moved nodes.
- */
 export function stubRowRects(container: HTMLElement, height = 100): void {
   container.querySelectorAll("ul").forEach((list) => {
     const rows = list.querySelectorAll("li");

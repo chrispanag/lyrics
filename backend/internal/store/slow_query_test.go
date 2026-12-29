@@ -17,7 +17,7 @@ func TestSlowQueryWarnings(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	tr := slowQueryTracer{threshold: time.Hour}
-	start := pgx.TraceQueryStartData{SQL: "SELECT ts_rank_cd(...) /* private SQL */", Args: []any{"private lyrics"}}
+	start := pgx.TraceQueryStartData{SQL: "SELECT ts_rank_cd(...) AS private", Args: []any{"private lyrics"}}
 	ctx := tr.TraceQueryStart(t.Context(), nil, start)
 	tr.TraceQueryEnd(ctx, nil, pgx.TraceQueryEndData{})
 	if out.Len() != 0 {

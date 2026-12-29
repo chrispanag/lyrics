@@ -1,6 +1,3 @@
-// The last server snapshot may also contain queued edits from older clients.
-// New edits live beside it until the next successful refresh. A blank body
-// hides a deleted note even after the server acknowledges the deletion.
 function validate(note) {
   if (
     !note ||
@@ -27,19 +24,12 @@ export function noteCache(key) {
     return base;
   }
 
-  // An older reader can still be open while the new worker waits.
-  // Check both pending and acknowledged edits. An old tab removes
-  // its edit ID when the server accepts the write.
   function resolve(id, legacy, value) {
     if (value === null) return legacy;
     const { legacyBody, legacyEdit, ...note } = validate(JSON.parse(value));
     if (note.id !== id) throw new Error("Stored note ID mismatch");
-    // A previous client drops all synced rows on logout, keeping
-    // only pending ones. Preserve our own drafts in that case.
     if (!legacy && signedOut && note.pending) return note;
     if (legacy?.pending && (legacy.editId ?? null) !== legacyEdit) return legacy;
-    // Acknowledging the draft we edited preserves its body, including
-    // the empty body of a deletion. A different body is a later edit.
     return (legacy?.body ?? "") === legacyBody ? note : legacy;
   }
 
@@ -51,8 +41,6 @@ export function noteCache(key) {
     return edits;
   }
 
-  // Capture the input to a library refresh. Fold the individual edits into
-  // one snapshot only if no tab changed them while the request was in flight.
   function capture() {
     const before = snapshot();
     const edits = changes();
@@ -70,8 +58,6 @@ export function noteCache(key) {
         return true;
       },
       forgetSynced() {
-        // Shrink each record in place. Copying all drafts to a new
-        // snapshot first can exceed quota and leave private data behind.
         const queued = [...before.values()].filter((n) => n.pending && rows.get(n.id) === n);
         if (queued.length) localStorage.setItem(key, JSON.stringify(queued));
         else localStorage.removeItem(key);

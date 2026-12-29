@@ -1,5 +1,3 @@
-// Package config loads and validates process configuration from the
-// environment, once and eagerly: a bad required value fails startup.
 package config
 
 import (
@@ -12,35 +10,23 @@ import (
 	"time"
 )
 
-// Config holds every tunable the API needs. Field values are immutable after Load.
 type Config struct {
-	Port           int
-	DatabaseURL    string
-	DatabasePool   DatabasePool
-	PreludeAppID   string
-	PreludeAPIKey  string
-	PreludeAPIBase string
-	// PreludeSessionDomain is the custom host serving Prelude session endpoints
-	// (e.g. `auth.songfolio.live`). The JWKS URL and expected issuer both derive
-	// from it because Prelude's issuer is per-host; see CLAUDE.md, "Prelude tokens".
+	Port                 int
+	DatabaseURL          string
+	DatabasePool         DatabasePool
+	PreludeAppID         string
+	PreludeAPIKey        string
+	PreludeAPIBase       string
 	PreludeSessionDomain string
-	// PreludeJWKSURL and PreludeIssuer override the derived values; tests and
-	// offline development point them at a locally served key set.
-	PreludeJWKSURL string
-	PreludeIssuer  string
-	AdminEmails    []string
-	CORSOrigins    []string
-	// ClientIPHeader names the header carrying the caller's address for
-	// per-address rate limits; empty uses the peer address. Only name a header
-	// the proxy overwrites, or a forged value buys a fresh bucket per request.
-	// On App Platform it is `DO-Connecting-IP`, not `X-Forwarded-For`.
-	ClientIPHeader  string
-	LogLevel        slog.Level
-	ShutdownTimeout time.Duration
+	PreludeJWKSURL       string
+	PreludeIssuer        string
+	AdminEmails          []string
+	CORSOrigins          []string
+	ClientIPHeader       string
+	LogLevel             slog.Level
+	ShutdownTimeout      time.Duration
 }
 
-// sessionHost is the host the browser authenticates against: the configured
-// custom domain, or the per-application default derived from the app ID.
 func (c Config) sessionHost() string {
 	if c.PreludeSessionDomain != "" {
 		return c.PreludeSessionDomain
@@ -48,7 +34,6 @@ func (c Config) sessionHost() string {
 	return c.PreludeAppID + ".session.prelude.dev"
 }
 
-// JWKSURL is the endpoint serving the public keys that sign Prelude access tokens.
 func (c Config) JWKSURL() string {
 	if c.PreludeJWKSURL != "" {
 		return c.PreludeJWKSURL
@@ -56,7 +41,6 @@ func (c Config) JWKSURL() string {
 	return fmt.Sprintf("https://%s/.well-known/jwks.json", c.sessionHost())
 }
 
-// Issuer is the expected `iss` claim on every Prelude access token.
 func (c Config) Issuer() string {
 	if c.PreludeIssuer != "" {
 		return c.PreludeIssuer
@@ -64,8 +48,6 @@ func (c Config) Issuer() string {
 	return "https://" + c.sessionHost()
 }
 
-// IsBootstrapAdmin reports whether an email is listed in ADMIN_EMAILS,
-// case-insensitively.
 func (c Config) IsBootstrapAdmin(email string) bool {
 	needle := strings.ToLower(strings.TrimSpace(email))
 	if needle == "" {
@@ -74,8 +56,6 @@ func (c Config) IsBootstrapAdmin(email string) bool {
 	return slices.Contains(c.AdminEmails, needle)
 }
 
-// Load reads configuration from the environment, returning an error that names
-// every problem at once rather than failing on the first one.
 func Load() (Config, error) {
 	var problems []string
 
@@ -105,7 +85,6 @@ func Load() (Config, error) {
 	if cfg.PreludeAPIKey == "" {
 		problems = append(problems, "PRELUDE_API_KEY is required (used to create users via the Management API)")
 	}
-	// A bare host: both derived values add their own scheme and path.
 	if strings.ContainsAny(cfg.PreludeSessionDomain, ":/") {
 		problems = append(problems, fmt.Sprintf(
 			"PRELUDE_SESSION_DOMAIN must be a bare host such as auth.songfolio.live, got %q",
@@ -177,7 +156,6 @@ func envLevel(key string, fallback slog.Level, problems *[]string) slog.Level {
 	return level
 }
 
-// DatabasePool limits apply per API process.
 type DatabasePool struct {
 	MaxConns  int32
 	MinConns  int32
@@ -186,7 +164,6 @@ type DatabasePool struct {
 
 const defaultSlowQueryMS = 200
 
-// DefaultDatabasePool supplies connection settings for CLI tools and tests.
 func DefaultDatabasePool() DatabasePool {
 	return DatabasePool{MaxConns: 10, MinConns: 1, SlowQuery: defaultSlowQueryMS * time.Millisecond}
 }

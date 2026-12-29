@@ -1,4 +1,3 @@
-// Command api serves the lyrics REST API.
 package main
 
 import (
@@ -22,8 +21,6 @@ import (
 )
 
 func main() {
-	// -healthcheck lets the container image act as its own health probe, so the
-	// image needs no curl or wget installed.
 	healthcheck := flag.Bool("healthcheck", false, "probe the local server and exit")
 	flag.Parse()
 
@@ -40,8 +37,6 @@ func main() {
 func run() error {
 	cfg, err := config.Load()
 	if err != nil {
-		// Logging is not configured yet, and a configuration error must be
-		// readable without a JSON parser.
 		fmt.Fprintln(os.Stderr, err)
 		return errors.New("startup aborted")
 	}
@@ -59,8 +54,6 @@ func run() error {
 	}
 	defer st.Close()
 
-	// Fetching the key set here makes a misconfigured Prelude host fail at
-	// startup rather than at the first login.
 	verifier, err := auth.NewVerifier(ctx, cfg.JWKSURL(), cfg.Issuer())
 	if err != nil {
 		return fmt.Errorf("initialize token verifier: %w", err)
@@ -119,7 +112,6 @@ running:
 		}
 	}
 
-	// Give in-flight requests a bounded window to finish before dropping them.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 
@@ -130,7 +122,6 @@ running:
 	return nil
 }
 
-// runHealthcheck probes the local health endpoint and returns a process exit code.
 func runHealthcheck() int {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -138,7 +129,7 @@ func runHealthcheck() int {
 	}
 
 	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/api/v1/health") //nolint:gosec,noctx // G704: the host is fixed to loopback and PORT is operator config; the client timeout bounds the probe.
+	resp, err := client.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/api/v1/health")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "healthcheck failed:", err)
 		return 1

@@ -8,13 +8,6 @@ const SIZES = {
   lg: "size-20 text-2xl",
 } as const;
 
-/**
- * A user's picture, or their initials when they have none.
- *
- * Decides from `avatar_updated_at`, never from whether an image loaded.
- * `lg` is a page's focal picture, so it loads eagerly; every other size is lazy.
- * See "Profile pictures" in CLAUDE.md.
- */
 export function Avatar({
   user,
   size = "sm",
@@ -30,8 +23,6 @@ export function Avatar({
   if (!source) {
     return (
       <span
-        // Decorative: the name is rendered beside it, or carried by the control
-        // that wraps the picture (the profile's "Edit picture" button).
         aria-hidden
         className={cn(
           shared,
@@ -50,7 +41,6 @@ export function Avatar({
       alt=""
       loading={size === "lg" ? "eager" : "lazy"}
       decoding="async"
-      // The API stores squares; this covers any row that is not one.
       className={cn(shared, "bg-muted object-cover grayscale")}
     />
   );

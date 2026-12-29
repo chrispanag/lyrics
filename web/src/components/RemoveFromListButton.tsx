@@ -4,11 +4,6 @@ import { LoaderCircle, X } from "lucide-react";
 import { rowControlChrome } from "./buttonStyles";
 import { cn } from "@/lib/cn";
 
-/**
- * Takes one song out of the list being viewed.
- *
- * An X rather than a bin: the song stays in the catalog.
- */
 export function RemoveFromListButton({
   title,
   pending,
@@ -24,7 +19,6 @@ export function RemoveFromListButton({
     <button
       type="button"
       onClick={onRemove}
-      // A second DELETE would 404 and report a removal that worked as failed.
       disabled={pending}
       aria-label={t.removeFromList(title)}
       className={cn(

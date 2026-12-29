@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { sitemapUrls } from "./sitemap";
 
-// No scripts, scroll events or API calls from the page. The sitemap supplies
-// the expected inventory only, never the URLs used to navigate.
 test.use({ javaScriptEnabled: false });
 
 test("catalog links reach the songs, genres and credited people without JavaScript", async ({

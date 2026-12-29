@@ -10,8 +10,6 @@ import { sectionLabel } from "@/components/textStyles";
 import { cn } from "@/lib/cn";
 import { useDialog } from "@/lib/modal";
 
-/* Shared primitives. Touch-target sizing lives in buttonStyles.ts. */
-
 export interface ButtonProps extends ComponentProps<"button"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -29,8 +27,6 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
-      // A button that is busy must also be unclickable, or a double tap
-      // submits twice.
       disabled={disabled || loading}
       className={buttonClasses(variant, size, className)}
       {...props}
@@ -41,21 +37,13 @@ export function Button({
   );
 }
 
-// The shape the field primitives share. Size, padding and width are stated per
-// primitive, since `cn` cannot override a shared class.
 const fieldLayout = "rounded-control";
 
-/**
- * The id of the text a `Field` is showing under its control, error or hint.
- * Read by the primitives rather than wired by each caller: by hand, nothing
- * failed when a caller forgot, and several did.
- */
 const FieldDescription = createContext<{ by: string | undefined; invalid: boolean }>({
   by: undefined,
   invalid: false,
 });
 
-/** The field's description, plus any the caller names, without repeats. */
 function useFieldAttributes(own: string | undefined) {
   const { by: field, invalid } = useContext(FieldDescription);
   const ids = new Set([field, ...(own?.split(/\s+/) ?? [])].filter(Boolean));
@@ -85,12 +73,6 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   );
 }
 
-// The native arrow ignores the field's padding, sits hard against the border
-// and is drawn at each engine's own size, so it is switched off and replaced.
-// An icon rather than a background image, so its color follows the theme.
-// `className` sizes the wrapper, which is what a caller's width has to reach.
-// The select inherits `text-transform` from it explicitly: the UA stylesheet
-// resets it on form controls, so a caller's `capitalize` would stop there.
 export function Select({ className, ...props }: ComponentProps<"select">) {
   return (
     <div className={cn("relative", className)}>
@@ -111,7 +93,6 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
   );
 }
 
-/** A labelled form field with optional error and hint text. */
 export function Field({
   label,
   htmlFor,
@@ -125,7 +106,6 @@ export function Field({
   hint?: string | undefined;
   children: ReactNode;
 }) {
-  // An error replaces the hint, on screen and in what the control announces.
   const described = error ? `${htmlFor}-error` : hint ? `${htmlFor}-hint` : undefined;
 
   return (
@@ -146,11 +126,6 @@ export function Field({
   );
 }
 
-/**
- * Points the primitives inside it at `by`, the way Field points its own control.
- * For a control with no Field around it: wrap the one the text is about, not a
- * whole row, or every control in the row is described by it.
- */
 export function Described({
   by,
   children,
@@ -163,11 +138,6 @@ export function Described({
   return <FieldDescription value={{ by, invalid }}>{children}</FieldDescription>;
 }
 
-/**
- * A server error under the control it names. Field renders its own; a row of
- * controls with no Field around it renders this, and wraps that control in
- * `Described` with the same id.
- */
 export function FieldError({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p id={id} role="alert" className="text-xs font-medium text-fg-danger">
@@ -176,7 +146,6 @@ export function FieldError({ id, children }: { id: string; children: ReactNode }
   );
 }
 
-/** A removable filter chip. */
 export function Chip({
   children,
   onRemove,
@@ -196,8 +165,6 @@ export function Chip({
     onClick && "cursor-pointer hover:opacity-80",
   );
 
-  // A real button when clickable; not always, since a chip with onRemove
-  // already contains one and buttons cannot nest. A clickable chip is a toggle.
   if (onClick) {
     return (
       <button type="button" onClick={onClick} aria-pressed={Boolean(active)} className={classes}>
@@ -241,10 +208,6 @@ export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden className={cn("animate-pulse rounded-compact bg-muted", className)} />;
 }
 
-/**
- * A stack of placeholder rows for a list still loading. `className` styles each
- * row; `stackClassName` is the stack's own, a `space-y-*` class.
- */
 export function Skeletons({
   count,
   className,
@@ -257,7 +220,6 @@ export function Skeletons({
   return (
     <div className={stackClassName}>
       {Array.from({ length: count }, (_, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders with nothing else to key on.
         <Skeleton key={index} className={className} />
       ))}
     </div>
@@ -285,12 +247,6 @@ export function EmptyState({
   );
 }
 
-/**
- * A short confirmation — the positive counterpart to ErrorMessage.
- *
- * `role="status"` rather than `role="alert"`: worth announcing when the reader
- * reaches it, not worth interrupting them for.
- */
 export function Notice({ children }: { children: ReactNode }) {
   return (
     <p role="status" className="text-sm text-fg-secondary">
@@ -299,10 +255,6 @@ export function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * How many records a screen is showing, above them. Polite, so a new search's
- * count is read out without interrupting the reader.
- */
 export function Tally({ className, children }: { className?: string; children: ReactNode }) {
   return (
     <p className={cn("text-sm text-fg-muted", className)} aria-live="polite">
@@ -322,21 +274,6 @@ export function ErrorMessage({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * A bottom sheet on mobile (within thumb reach), a centered dialog on larger
- * screens: a native `<dialog>` opened with `showModal()`, so the browser makes
- * the page inert, moves focus in, closes on Escape and hands focus back to the
- * opener. It stays mounted while closed, because `close()` is what does that
- * last part; the content does not, so a sheet still opens fresh.
- *
- * The header is always there, so `showModal()` starts focus on Close; the
- * content mounts once the dialog is open, so an `autoFocus` field in it then
- * takes focus without being mistaken for the opener (`useDialog`).
- *
- * `fullScreen` fills the viewport at every width instead, for a sheet whose
- * content is a field and what it finds: the field stays at the top, clear of
- * a phone's keyboard, rather than pinned above it.
- */
 export function Sheet({
   open,
   onClose,
@@ -359,13 +296,8 @@ export function Sheet({
     <dialog
       {...dialog}
       aria-labelledby={titleId}
-      // A transparent `.dialog-viewport` over the whole screen, so the page
-      // behind cannot scroll (see index.css); the dimming is still `::backdrop`.
-      // The dim fades in, on entry only like the panel: a closing sheet has
-      // already dropped its content (`shown`).
       className={cn(
         "dialog-viewport border-0 p-0 text-inherit backdrop:bg-scrim backdrop:backdrop-blur-sm",
-        // The dim stays for less transparency; the blur through it goes.
         "reduced-transparency:backdrop:backdrop-blur-none",
         "backdrop:transition-opacity backdrop:duration-200 backdrop:starting:opacity-0",
       )}
@@ -374,21 +306,10 @@ export function Sheet({
         <div data-dialog-dismiss aria-hidden />
         <div
           className={cn(
-            // Pinned to the bottom, centered from `sm`. Sticky to the viewport's
-            // edge, since the track is a pixel taller than it.
             "sticky bottom-0 mt-auto flex w-full flex-col bg-surface",
-            // On opening it rises from the bottom edge, or from `sm` grows into
-            // place. `@starting-style` applies on every `showModal()`, because
-            // the panel has no style while the dialog is `display: none`. The
-            // offsets are literal `translate`, not `translate-y-*`: WebKit
-            // ignores that utility's `--tw-translate-*` variables in a
-            // starting style.
             "transition-[translate,scale,opacity] duration-250 ease-out",
             fullScreen
-              ? // The viewport's height, under the notch. It fades in rather
-                // than rising: a whole screen sliding up is a lot of motion
-                // for opening a search.
-                "h-dvh pt-safe starting:opacity-0"
+              ? "h-dvh pt-safe starting:opacity-0"
               : cn(
                   "max-h-[85dvh] rounded-t-sheet shadow-sheet",
                   "sm:mx-auto sm:my-auto sm:max-w-lg sm:rounded-sheet",
@@ -410,8 +331,6 @@ export function Sheet({
               <X aria-hidden className="size-5" />
             </button>
           </div>
-          {/* Not `py-4 pb-safe`: as utilities, the later `pb-safe` wins and is 0
-              wherever there is no inset, leaving the body no bottom padding. */}
           <div className="flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
             {shown && children}
           </div>
@@ -421,11 +340,6 @@ export function Sheet({
   );
 }
 
-/**
- * A sheet that asks before something irreversible happens.
- *
- * `error` shows a refusal without closing the sheet.
- */
 export function ConfirmSheet({
   open,
   onClose,

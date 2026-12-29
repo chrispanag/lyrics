@@ -1,4 +1,3 @@
-"""Offline regression tests. No credentials, real catalog or corpus required."""
 import hashlib
 import json
 import tempfile
@@ -9,7 +8,6 @@ from unittest.mock import patch
 
 import import_batch as batch
 import release
-
 
 class ImportTests(unittest.TestCase):
     def setUp(self):

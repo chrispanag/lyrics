@@ -1,11 +1,8 @@
-"""Choose local checks from both sides of moves, including uncommitted edits."""
 import subprocess
 import sys
 
-
 def git(*args):
     return subprocess.check_output(["git", *args])
-
 
 base = git("merge-base", "HEAD", sys.argv[1]).strip()
 paths = git("diff", "--name-only", "--no-renames", "-z", base)

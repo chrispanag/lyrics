@@ -1,4 +1,3 @@
-// The phone can warm quick search without downloading every screen’s messages.
 export const searchCopy = {
   en: {
     searchResults: "Song search results",

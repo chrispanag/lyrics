@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// The JWKS URL and the issuer must move together: Prelude's issuer is per-host,
-// and a mismatch rejects every real token as "invalid or has expired".
 func TestJWKSURLAndIssuerFollowTheSessionDomain(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -29,8 +27,6 @@ func TestJWKSURLAndIssuerFollowTheSessionDomain(t *testing.T) {
 			wantIssuer: "https://auth.songfolio.live",
 		},
 		{
-			// Tests and offline development rely on overrides outranking the
-			// session domain.
 			name: "explicit overrides win",
 			cfg: Config{
 				PreludeAppID:         "ko8zn4d",
@@ -55,8 +51,6 @@ func TestJWKSURLAndIssuerFollowTheSessionDomain(t *testing.T) {
 	}
 }
 
-// A session domain with a scheme is refused at startup, since both derived
-// values add their own.
 func TestLoadRejectsASessionDomainWithAScheme(t *testing.T) {
 	requiredEnv(t)
 	t.Setenv("PRELUDE_SESSION_DOMAIN", "https://auth.songfolio.live")
@@ -70,8 +64,6 @@ func TestLoadRejectsASessionDomainWithAScheme(t *testing.T) {
 	}
 }
 
-// requiredEnv sets the three variables Load refuses to start without, and
-// blanks the optional ones so the developer's own shell cannot leak in.
 func requiredEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "postgres://localhost/lyrics")
@@ -108,8 +100,6 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.AdminEmails != nil {
 		t.Errorf("AdminEmails = %q, want none", cfg.AdminEmails)
 	}
-	// Unset locally means rate limits key on the peer address; see CLAUDE.md,
-	// Deployment.
 	if cfg.ClientIPHeader != "" {
 		t.Errorf("ClientIPHeader = %q, want empty", cfg.ClientIPHeader)
 	}
@@ -119,7 +109,6 @@ func TestLoadParsesTheEnvironment(t *testing.T) {
 	requiredEnv(t)
 	t.Setenv("PORT", " 9090 ")
 	t.Setenv("LOG_LEVEL", "debug")
-	// Blank entries and stray spaces come from hand-edited .env files.
 	t.Setenv("ADMIN_EMAILS", " Boss@Example.com, ,ops@example.com,")
 	t.Setenv("CORS_ORIGINS", "https://songfolio.live, https://www.songfolio.live")
 
@@ -133,11 +122,9 @@ func TestLoadParsesTheEnvironment(t *testing.T) {
 	if cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("LogLevel = %v, want debug", cfg.LogLevel)
 	}
-	// Lowered, since provisioning compares against a lowered address.
 	if want := []string{"boss@example.com", "ops@example.com"}; !slices.Equal(cfg.AdminEmails, want) {
 		t.Errorf("AdminEmails = %q, want %q", cfg.AdminEmails, want)
 	}
-	// Not lowered: an origin is compared verbatim.
 	if want := []string{"https://songfolio.live", "https://www.songfolio.live"}; !slices.Equal(cfg.CORSOrigins, want) {
 		t.Errorf("CORSOrigins = %q, want %q", cfg.CORSOrigins, want)
 	}

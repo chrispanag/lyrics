@@ -25,10 +25,8 @@ import { ProfilePage } from "./ProfilePage";
 import { renderWithProviders } from "@/test/render";
 import { CurrentAddress, TestRoutes } from "@/test/routes";
 
-/** An account that has signed in but not yet confirmed its address. */
 const unverified = makeUser({ email: "new@example.com", email_verified_at: null });
 
-/** Prelude refusing to send any email, as our API reports it. */
 const emailsUnavailable = new ApiError(
   502,
   "upstream_error",
@@ -44,7 +42,6 @@ function renderVerifyPage(auth: Partial<AuthContextValue> = {}) {
 }
 
 describe("VerifyEmailPage", () => {
-  // The code is requested when this screen opens.
   it("asks Prelude for a code when it opens", async () => {
     const startEmailVerification = vi.fn().mockResolvedValue(undefined);
     renderVerifyPage({ startEmailVerification });
@@ -62,7 +59,6 @@ describe("VerifyEmailPage", () => {
     await waitFor(() => expect(verifyEmail).toHaveBeenCalledWith("123456"));
   });
 
-  // Shows the address, so a typo is visible.
   it("names the address the code was sent to", async () => {
     renderVerifyPage();
     expect(await screen.findByText(/new@example\.com/)).toBeInTheDocument();
@@ -78,7 +74,6 @@ describe("VerifyEmailPage", () => {
     expect(verifyEmail).not.toHaveBeenCalled();
   });
 
-  // A pasted "Your code is 123456" is reduced to digits.
   it("keeps only the digits of what is typed", async () => {
     renderVerifyPage();
 
@@ -88,7 +83,6 @@ describe("VerifyEmailPage", () => {
     expect(field).toHaveValue("123456");
   });
 
-  // A wrong code is Prelude's typed SDK error, and is named as such.
   it("names a wrong code as a wrong code", async () => {
     const verifyEmail = vi
       .fn()
@@ -115,7 +109,6 @@ describe("VerifyEmailPage", () => {
     expect(await screen.findByText("Confirm your email address.")).toBeInTheDocument();
   });
 
-  // A challenge that could not be opened must say so.
   it("surfaces a challenge that could not be opened", async () => {
     const startEmailVerification = vi.fn().mockRejectedValue(new Error("stepup unavailable"));
     renderVerifyPage({ startEmailVerification });
@@ -131,7 +124,6 @@ describe("VerifyEmailPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "English" }));
   });
 
-  // After a failed first attempt, resend must be able to open a challenge.
   it("can still ask for a code after the first attempt failed", async () => {
     const startEmailVerification = vi
       .fn()
@@ -154,11 +146,9 @@ describe("VerifyEmailPage", () => {
 
     await waitFor(() => expect(resendVerificationCode).toHaveBeenCalled());
     expect(await screen.findByRole("status")).toHaveTextContent(/most recent email/);
-    // And it rests, so repeated clicks cannot fill the inbox.
     expect(screen.getByRole("button", { name: /Send another in \d+s/ })).toBeDisabled();
   });
 
-  // Prelude refusing to send must be said, not left as a wait.
   it("surfaces a code that could not be sent", async () => {
     const resendVerificationCode = vi.fn().mockRejectedValue(emailsUnavailable);
     renderVerifyPage({ resendVerificationCode });
@@ -170,7 +160,6 @@ describe("VerifyEmailPage", () => {
     ).toBeInTheDocument();
   });
 
-  // A refusal our API pinned on the code goes beneath the field it is about.
   it("puts the server's reason for a code under the field", async () => {
     const verifyEmail = vi.fn().mockRejectedValue(
       new ApiError(422, "validation_error", "Check the highlighted fields.", {
@@ -188,7 +177,6 @@ describe("VerifyEmailPage", () => {
     );
   });
 
-  // Sign-out is the only exit for an address typed wrong at sign-up.
   it("lets a mistyped address sign out", async () => {
     const logout = vi.fn().mockResolvedValue(undefined);
     renderVerifyPage({ logout });
@@ -198,7 +186,6 @@ describe("VerifyEmailPage", () => {
     expect(logout).toHaveBeenCalled();
   });
 
-  // The session can end with the screen open; there is nothing here to verify.
   it("sends a signed-out visitor to sign in", () => {
     renderWithProviders(
       <TestRoutes
@@ -210,7 +197,6 @@ describe("VerifyEmailPage", () => {
     expect(screen.getByText("Sign-in screen")).toBeInTheDocument();
   });
 
-  // Effects run before the redirect; a verified visitor must open no challenge.
   it("sends a verified account on its way without asking for a code", async () => {
     const startEmailVerification = vi.fn();
     renderWithProviders(<VerifyEmailPage />, {
@@ -223,8 +209,6 @@ describe("VerifyEmailPage", () => {
     expect(screen.queryByLabelText("Verification code")).not.toBeInTheDocument();
   });
 
-  // `user` may be the stored snapshot; nothing is asked of Prelude until the
-  // session restores.
   it("asks for nothing until the session is confirmed", async () => {
     const startEmailVerification = vi.fn();
     renderVerifyPage({ startEmailVerification, loading: true });
@@ -235,7 +219,6 @@ describe("VerifyEmailPage", () => {
 });
 
 describe("ForgotPasswordPage", () => {
-  /** The step-up as configured: a second code before the scope is granted. */
   const twoCodes: Partial<AuthContextValue> = {
     confirmPasswordResetCode: async () => ({ secondCodeSent: true }),
   };
@@ -247,10 +230,6 @@ describe("ForgotPasswordPage", () => {
     });
   }
 
-  /**
-   * Renders and asks for a code, which is where the first code form appears.
-   * `user` is for a spec on fake timers, which needs its own instance.
-   */
   async function reachCodeStep(
     auth: Partial<AuthContextValue> = {},
     user: UserEvent = userEvent.setup(),
@@ -264,7 +243,6 @@ describe("ForgotPasswordPage", () => {
     return view;
   }
 
-  /** One rung further: the code that signs the visitor in has been accepted. */
   async function reachConfirmStep(
     auth: Partial<AuthContextValue> = {},
     user: UserEvent = userEvent.setup(),
@@ -278,7 +256,6 @@ describe("ForgotPasswordPage", () => {
     return view;
   }
 
-  /** The last rung, where the new password is asked for. */
   async function reachPasswordStep(auth: Partial<AuthContextValue> = {}) {
     const view = await reachConfirmStep(auth);
 
@@ -312,8 +289,6 @@ describe("ForgotPasswordPage", () => {
     expect(confirmPasswordWriteCode).toHaveBeenCalledWith("654321");
   });
 
-  // Prelude's configuration decides the route, and can flip without a deploy,
-  // so both are pinned.
   it("goes straight to the new password when the step-up grants outright", async () => {
     const confirmPasswordResetCode = vi.fn().mockResolvedValue({ secondCodeSent: false });
     await reachCodeStep({ confirmPasswordResetCode });
@@ -325,7 +300,6 @@ describe("ForgotPasswordPage", () => {
     expect(screen.queryByLabelText("Confirmation code")).not.toBeInTheDocument();
   });
 
-  // Only a real account reaches the second code, so a wrong one can be named.
   it("names a wrong confirmation code", async () => {
     const confirmPasswordWriteCode = vi
       .fn()
@@ -343,14 +317,7 @@ describe("ForgotPasswordPage", () => {
     expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
   });
 
-  // The second code restarts the rest, then a resend is a real one: the visitor
-  // is signed in by now, so a failure can be named rather than hidden.
   describe("the confirmation code's resend", () => {
-    // Fake from the start, since the rest begins inside reachConfirmStep, and
-    // with nothing ticking in real time: the user-event instance advances fake
-    // time for its own waits. Testing Library's async utilities end with a
-    // setTimeout(0) of their own, which they advance only when they can see a
-    // `jest` global, so one is lent for the duration.
     let user: UserEvent;
     beforeEach(() => {
       vi.useFakeTimers();
@@ -362,7 +329,6 @@ describe("ForgotPasswordPage", () => {
       vi.useRealTimers();
     });
 
-    /** Lets the resend's rest run out, one tick per render. */
     function waitOutCooldown() {
       for (let second = 0; second < 30; second++) {
         act(() => vi.advanceTimersByTime(1000));
@@ -373,7 +339,6 @@ describe("ForgotPasswordPage", () => {
       const resendPasswordWriteCode = vi.fn().mockResolvedValue(undefined);
       await reachConfirmStep({ resendPasswordWriteCode }, user);
 
-      // A code just went out, so the button rests rather than offering a second.
       expect(screen.getByRole("button", { name: /Send another in \d+s/ })).toBeDisabled();
 
       await user.type(screen.getByLabelText("Confirmation code"), "123");
@@ -414,8 +379,6 @@ describe("ForgotPasswordPage", () => {
     expect(confirmPasswordResetCode).not.toHaveBeenCalled();
   });
 
-  // Every failure at the first code says one string, or the step reveals which
-  // addresses are registered.
   const SAME_CODE_FAILURE =
     "That code is not correct, or it has expired. Ask for another and try again.";
 
@@ -425,7 +388,6 @@ describe("ForgotPasswordPage", () => {
     ["a step-up Prelude refused", new Error('Prelude refused the "prld:pwd:write" step-up.')],
   ])("reports %s the same way", async (_case, failure) => {
     const confirmPasswordResetCode = vi.fn().mockRejectedValue(failure);
-    // The cause is logged.
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     renderWithProviders(<ForgotPasswordPage />, {
@@ -454,7 +416,6 @@ describe("ForgotPasswordPage", () => {
     expect(await screen.findByText("Password changed")).toBeInTheDocument();
   });
 
-  // changePassword rejects with SDK errors, never an ApiError, so stub those.
   it("keeps a rejected password on the password form and says why", async () => {
     const changePassword = vi
       .fn()
@@ -474,12 +435,10 @@ describe("ForgotPasswordPage", () => {
     expect(
       await screen.findByText("That password does not meet the requirements."),
     ).toBeInTheDocument();
-    // The reasons come from the compliancy check rather than being paraphrased.
     expect(await screen.findByText("• Use at least 8 characters.")).toBeInTheDocument();
     expect(screen.getByLabelText("New password")).toBeInTheDocument();
   });
 
-  // An expired grant is named, with a way out, not "try another password".
   it("names an expired reset rather than blaming the password", async () => {
     const changePassword = vi.fn().mockRejectedValue(namedError("ForbiddenError", "Forbidden"));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -497,7 +456,6 @@ describe("ForgotPasswordPage", () => {
     expect(await screen.findByLabelText("Email")).toBeInTheDocument();
   });
 
-  // The reset ends by offering to end other sessions.
   it("signs out other devices when asked to", async () => {
     const signOutOtherDevices = vi.fn().mockResolvedValue(undefined);
     await reachPasswordStep({ signOutOtherDevices });
@@ -512,7 +470,6 @@ describe("ForgotPasswordPage", () => {
     );
   });
 
-  // The password is already saved; this failure must not read otherwise.
   it("does not report a failed sign-out as a failed reset", async () => {
     const signOutOtherDevices = vi.fn().mockRejectedValue(new Error("revoke failed"));
     await reachPasswordStep({ signOutOtherDevices });
@@ -544,8 +501,6 @@ describe("ForgotPasswordPage", () => {
     expect(screen.getByRole("button", { name: /Send another in \d+s/ })).toBeDisabled();
   });
 
-  // A failed resend must look identical to the successful one above in every
-  // observable, or it reveals which addresses are registered.
   it("reports a failed resend exactly like a sent one", async () => {
     const resendPasswordResetCode = vi.fn().mockRejectedValue(new Error("no such verification"));
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -566,7 +521,6 @@ describe("ForgotPasswordPage", () => {
     expect(logged).toHaveBeenCalled();
   });
 
-  // A build without the OTP login configuration says so, not "Prelude is down".
   it("names an unconfigured deployment", async () => {
     const startPasswordReset = vi
       .fn()
@@ -599,7 +553,6 @@ describe("ForgotPasswordPage", () => {
 });
 
 describe("ChangePasswordPage", () => {
-  /** The signed-in account whose password is being changed. */
   const signedIn = makeUser({ email: "singer@example.com" });
 
   function renderChangePage(auth: Partial<AuthContextValue> = {}) {
@@ -610,7 +563,6 @@ describe("ChangePasswordPage", () => {
     });
   }
 
-  /** Walks to the password step, past the code that permits the write. */
   async function reachPasswordStep(auth: Partial<AuthContextValue> = {}) {
     const view = renderChangePage(auth);
 
@@ -621,7 +573,6 @@ describe("ChangePasswordPage", () => {
     return view;
   }
 
-  // The code is requested when this screen opens.
   it("asks Prelude for a code when it opens", async () => {
     const startPasswordChange = vi.fn().mockResolvedValue(undefined);
     renderChangePage({ startPasswordChange });
@@ -664,7 +615,6 @@ describe("ChangePasswordPage", () => {
     expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
   });
 
-  // Anything but a wrong digit is not the visitor's typo, and must not read as one.
   it("does not call a code that could not be checked wrong", async () => {
     const confirmPasswordWriteCode = vi.fn().mockRejectedValue(new Error("network down"));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -690,7 +640,6 @@ describe("ChangePasswordPage", () => {
     expect(await screen.findByText("Password changed")).toBeInTheDocument();
   });
 
-  // Neither expired nor rejected: no hints are worth fetching, and the form stays.
   it("reports an unexplained save failure on the password form", async () => {
     const changePassword = vi.fn().mockRejectedValue(new Error("network down"));
     const validatePassword = vi.fn().mockResolvedValue({ valid: true, failures: [] });
@@ -707,7 +656,6 @@ describe("ChangePasswordPage", () => {
     expect(screen.getByLabelText("New password")).toBeInTheDocument();
   });
 
-  // A no-code grant is refused, pointing at the reset instead.
   it("refuses to change a password when Prelude asks for nothing", async () => {
     const startPasswordChange = vi
       .fn()
@@ -731,7 +679,6 @@ describe("ChangePasswordPage", () => {
     expect(logged).toHaveBeenCalled();
   });
 
-  // A failed open is said, and resend must be able to open a challenge.
   it("surfaces a challenge that could not be opened", async () => {
     const startPasswordChange = vi
       .fn()
@@ -754,8 +701,6 @@ describe("ChangePasswordPage", () => {
     await waitFor(() => expect(startPasswordChange).toHaveBeenCalledTimes(2));
   });
 
-  // Resend is held while the first send is in flight: a second step-up would
-  // retire it, and no cooldown has started.
   it("holds the resend while the first code is still in flight", async () => {
     const resendPasswordWriteCode = vi.fn();
     renderChangePage({
@@ -790,8 +735,6 @@ describe("ChangePasswordPage", () => {
     expect(screen.getByLabelText("Confirmation code")).toBeInTheDocument();
   });
 
-  // A fresh challenge rereads Prelude's configuration, so a grant that stopped
-  // asking for a code can first show up on a resend, and is refused there too.
   it("refuses on a resend that Prelude answers with no code", async () => {
     const resendPasswordWriteCode = vi
       .fn()
@@ -813,7 +756,6 @@ describe("ChangePasswordPage", () => {
     expect(logged).toHaveBeenCalled();
   });
 
-  // An expired grant is named, and the way out asks for a new code.
   it("names an expired confirmation and asks for a new code", async () => {
     const changePassword = vi.fn().mockRejectedValue(namedError("ForbiddenError", "Forbidden"));
     const resendPasswordWriteCode = vi.fn().mockResolvedValue(undefined);
@@ -857,8 +799,6 @@ describe("ChangePasswordPage", () => {
     expect(screen.getByLabelText("New password")).toBeInTheDocument();
   });
 
-  // The check is remembered with its reasons, so returning to a refused
-  // password still shows why.
   it("still says why after another password was judged in between", async () => {
     const validatePassword = vi.fn(async (password: string) =>
       password === "short"
@@ -886,7 +826,6 @@ describe("ChangePasswordPage", () => {
     expect(await screen.findByText("• Use at least 8 characters.")).toBeInTheDocument();
   });
 
-  // Ending other sessions can fail without reading as the password not saving.
   it("signs out other devices when asked to", async () => {
     const signOutOtherDevices = vi.fn().mockResolvedValue(undefined);
     await reachPasswordStep({ signOutOtherDevices });
@@ -901,7 +840,6 @@ describe("ChangePasswordPage", () => {
     );
   });
 
-  // Effects run before the redirect; a signed-out visitor must open no challenge.
   it("opens no challenge without a session", async () => {
     const startPasswordChange = vi.fn();
     renderWithProviders(<ChangePasswordPage />, {
@@ -923,7 +861,6 @@ describe("ChangePasswordPage", () => {
     );
   });
 
-  // A guest is sent to sign in by the route's guard.
   it("sends a guest to sign in", async () => {
     renderWithProviders(<TestApp />, { user: null, route: "/change-password" });
 
@@ -932,7 +869,6 @@ describe("ChangePasswordPage", () => {
 });
 
 describe("sign-in and sign-up screens", () => {
-  // `user` may be a stored snapshot; the redirect waits for the restore.
   it("keeps the sign-in form up until the session is confirmed", () => {
     renderWithProviders(<LoginPage />, {
       user: makeUser(),
@@ -949,7 +885,6 @@ describe("sign-in and sign-up screens", () => {
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   });
 
-  // Sign-up waits for the restore too.
   it("keeps the sign-up form up until the session is confirmed", () => {
     renderWithProviders(<RegisterPage />, {
       user: makeUser(),
@@ -960,27 +895,22 @@ describe("sign-in and sign-up screens", () => {
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
   });
 
-  // The other side: once restored, a signed-in visitor is redirected.
   it("sends a signed-in visitor away from the sign-up form", () => {
     renderWithProviders(<TestApp />, { user: makeUser(), route: "/register" });
 
     expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   });
 
-  // And a restored guest stays.
   it("shows the sign-up form to a guest", () => {
     renderWithProviders(<TestApp />, { user: null, route: "/register" });
 
     expect(screen.getByLabelText("Email")).toBeInTheDocument();
   });
 
-  /** Arrives at sign-in the way a guard sends a visitor: with where they were headed. */
   function SentToSignIn() {
     return <Redirect href={signInHref("/lists/list-1?sort=title")} />;
   }
 
-  // The guard recorded the address, search string included; losing it lands
-  // every visitor on the catalog after signing in.
   it("signs in and returns to where the visitor was headed", async () => {
     const login = vi.fn().mockResolvedValue(undefined);
     renderWithProviders(
@@ -1012,7 +942,6 @@ describe("sign-in and sign-up screens", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 
-  // Naming which half was wrong would say which addresses are registered.
   it("does not say which half of a refused sign-in was wrong", async () => {
     const login = vi.fn().mockRejectedValue(namedError("InvalidCredentialsError", "No such user"));
     renderWithProviders(<LoginPage />, { route: "/login", auth: { login } });
@@ -1027,8 +956,6 @@ describe("sign-in and sign-up screens", () => {
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
   });
 
-  // An unverified account would be sent there by the gate anyway; going
-  // straight there saves a bounce through the catalog.
   it("creates the account and goes straight to the code screen", async () => {
     const register = vi.fn().mockResolvedValue(undefined);
     renderWithProviders(
@@ -1074,14 +1001,12 @@ describe("sign-in and sign-up screens", () => {
     );
   });
 
-  // The rules are Prelude's, so they are asked for rather than written here.
   it("shows the password rules when the field is left", async () => {
     const validatePassword = vi
       .fn()
       .mockResolvedValue({ valid: false, failures: [{ criteria: "min_length", expected: 8 }] });
     renderWithProviders(<RegisterPage />, { route: "/register", auth: { validatePassword } });
 
-    // Leaving it empty asks nothing: each check is a round trip.
     await userEvent.click(screen.getByLabelText("Password"));
     await userEvent.tab();
     expect(validatePassword).not.toHaveBeenCalled();
@@ -1095,7 +1020,6 @@ describe("sign-in and sign-up screens", () => {
 });
 
 describe("verification gate", () => {
-  // The API refuses an unverified account everything, so it is held on verification.
   it("holds an unverified account on the verification screen", async () => {
     renderWithProviders(<TestApp />, { user: unverified, route: "/lists" });
 
@@ -1108,21 +1032,18 @@ describe("verification gate", () => {
     expect(await screen.findByRole("searchbox")).toBeInTheDocument();
   });
 
-  // The reset signs the visitor in mid-flow; the gate must not bounce it.
   it("leaves an unverified account on the reset screen", async () => {
     renderWithProviders(<TestApp />, { user: unverified, route: "/forgot-password" });
 
     expect(await screen.findByText("Reset your password")).toBeInTheDocument();
   });
 
-  // Nor may the reset itself redirect a signed-in visitor.
   it("does not send a signed-in visitor away from the reset screen", async () => {
     renderWithProviders(<TestApp />, { user: makeUser(), route: "/forgot-password" });
 
     expect(await screen.findByText("Reset your password")).toBeInTheDocument();
   });
 
-  // The gate waits for the restore: a stale snapshot may predate verification.
   it("holds nobody until the session is confirmed", async () => {
     renderWithProviders(<TestApp />, { user: unverified, route: "/", auth: { loading: true } });
 

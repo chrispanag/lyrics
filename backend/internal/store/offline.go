@@ -8,22 +8,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// OfflineList is one ordered list in the signed-in reader manifest.
 type OfflineList struct {
 	ID    uuid.UUID        `json:"id"`
 	Name  string           `json:"name"`
 	Songs []OfflineVersion `json:"songs"`
 }
 
-// OfflineVersion identifies cached lyrics and carries their current credit names.
 type OfflineVersion struct {
 	ID        uuid.UUID `json:"id"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Credits   []string  `json:"credits"`
 }
 
-// OfflineLists reads membership and versions in one snapshot. Cascading
-// deletions and edits to songs need not touch the parent list timestamp.
 func (s *Store) OfflineLists(ctx context.Context, owner uuid.UUID) ([]OfflineList, error) {
 	rows, err := s.pool.Query(ctx, `
  SELECT l.id,l.name,s.id,s.updated_at,
@@ -58,7 +54,6 @@ func (s *Store) OfflineLists(ctx context.Context, owner uuid.UUID) ([]OfflineLis
 	return lists, rows.Err()
 }
 
-// OfflineSong holds only the fields the offline reader saves.
 type OfflineSong struct {
 	ID        uuid.UUID `json:"id"`
 	Slug      string    `json:"slug"`
@@ -69,8 +64,6 @@ type OfflineSong struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// OfflineSongs only supplies songs currently in the caller's own lists.
-// Membership may have changed since the manifest was read.
 func (s *Store) OfflineSongs(ctx context.Context, owner uuid.UUID, ids []uuid.UUID) ([]OfflineSong, error) {
 	return queryAll(ctx, s, "offline songs", `
   SELECT s.id, s.slug, s.title, s.alt_title, s.language, s.lyrics, s.updated_at

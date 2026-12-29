@@ -6,14 +6,6 @@ import type { Recording } from "@/lib/types";
 
 import { FirstRecordingBadge, RecordingNotes } from "./RecordingDetails";
 
-/**
- * Every recording of a song, in the order the server sent them. Not re-sorted:
- * the server owns the "first recording" order. The sheet's body.
- *
- * `language` marks the contributor's words: the sheet renders outside the
- * page's song-language blocks. `onNavigate` lets a modal close itself when a
- * performer's link is followed beneath it.
- */
 export function RecordingList({
   recordings,
   language,
@@ -29,8 +21,6 @@ export function RecordingList({
     <ul className="divide-y divide-line">
       {recordings.map((recording) => {
         const hasPerformers = recording.performers.length > 0;
-        // False when the year stands in as the primary line, so the right
-        // column must not print it again.
         const hasOwnText = hasPerformers || recording.label !== null;
 
         return (
@@ -42,7 +32,6 @@ export function RecordingList({
                     <PersonLinks people={recording.performers} onNavigate={onNavigate} />
                   </p>
                 ) : (
-                  // Falls back to the label, then the year: never a blank line.
                   <p className="font-medium">
                     {recording.label ?? recording.release_year ?? (
                       <span lang={t.locale}>{t.recording}</span>
@@ -52,8 +41,6 @@ export function RecordingList({
                 {recording.label && hasPerformers && (
                   <p className="text-sm text-fg-muted">{recording.label}</p>
                 )}
-                {/* Keyed on the flag, never on index 0. Under the name, not
-                    beside it, so a long name keeps the row's width. */}
                 {recording.is_first && (
                   <p className="mt-1">
                     <FirstRecordingBadge />
@@ -67,7 +54,6 @@ export function RecordingList({
               )}
             </div>
 
-            {/* The id, never the URL: only the id is validated. */}
             {recording.youtube_video_id && (
               <WatchOnYouTube videoId={recording.youtube_video_id} className="mt-2" />
             )}
@@ -78,7 +64,6 @@ export function RecordingList({
   );
 }
 
-/** Every recording of a song, out of the way of reading it (`RecordingList`). */
 export function RecordingsSheet({
   recordings,
   language,

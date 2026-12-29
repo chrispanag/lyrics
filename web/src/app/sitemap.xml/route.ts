@@ -31,12 +31,8 @@ export async function GET(request: Request) {
   if (part !== null && !/^[1-9]\d*$/.test(part)) return new Response(null, { status: 404 });
 
   const entries = await sitemap();
-  // Only a failed core read returns the homepage alone. Ask crawlers to
-  // retry, including when they followed a previously published index.
   if (entries.length === 1) return xml("urlset", `<url><loc>${SITE_ORIGIN}/</loc></url>\n`, 503);
 
-  // Count conservatively so we don't have to render every shard just to
-  // produce the index. Each UTF-16 unit needs at most six escaped bytes.
   const starts = [0];
   let bytes = 256;
   let count = 0;

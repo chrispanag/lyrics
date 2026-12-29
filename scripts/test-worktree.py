@@ -1,10 +1,8 @@
-"""Verify checkout isolation without starting any containers."""
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-
 
 def settings():
     with tempfile.TemporaryDirectory() as root:
@@ -26,9 +24,7 @@ def settings():
         assert len(ports) == 3 and all(f":= {port}\n" in data for port in ports)
         return project["name"]
 
-
 def check_agent_caches():
-    # A Cloud shell can start outside the checkout with read-only home caches.
     with tempfile.TemporaryDirectory() as root:
         script = Path(root, "scripts", "agent-env.sh")
         script.parent.mkdir()
@@ -42,7 +38,6 @@ def check_agent_caches():
         )
         for cache in output.splitlines():
             assert Path(cache).is_relative_to(Path(root, ".agent-tools")), cache
-
 
 assert settings() != settings()
 check_agent_caches()

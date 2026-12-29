@@ -14,11 +14,6 @@ import { intersectAll } from "@/test/intersection";
 import { renderWithProviders } from "@/test/render";
 import { server } from "@/test/server";
 
-/**
- * Records the parameters each catalog request carried, answering every one
- * with `songs` (an empty catalog by default). `genres`, when given, replaces
- * the catalog's genres too.
- */
 function recordRequests({
   songs = list([]),
   genres,
@@ -147,8 +142,6 @@ describe("BrowsePage", () => {
     expect(screen.getByText("Μίκης Θεοδωράκης")).toBeInTheDocument();
   });
 
-  // Beside the lyrics the pane is a fixed height. The search stays put and the
-  // scrollbar belongs to the songs. jsdom has no breakpoint; the classes say it.
   it("scrolls the songs under the search header", async () => {
     renderWithProviders(<BrowsePage />);
 
@@ -197,8 +190,6 @@ describe("BrowsePage", () => {
     expect(mark.closest("a")).not.toHaveTextContent("Στο λιμάνι");
   });
 
-  // Search state lives in the URL so a filtered result can be shared and the
-  // back button behaves.
   it("puts the typed query into the URL", async () => {
     const user = userEvent.setup();
     const requests = recordRequests();
@@ -210,8 +201,6 @@ describe("BrowsePage", () => {
     await waitFor(() => expect(requests.at(-1)?.get("q")).toBe("αγάπη"), { timeout: 3000 });
   });
 
-  // Next updates location immediately, but the render carrying its new
-  // search params can arrive after the next keystroke.
   it.each([
     ["typing", "Φραγκοσυρι"],
     ["backspacing", "Φραγ"],
@@ -243,13 +232,11 @@ describe("BrowsePage", () => {
     await waitFor(() => expect(href).toBe(browseHref({ q: edit })));
     rerender(page());
 
-    // Retyping, including text from a composing keyboard, must work too.
     fireEvent.compositionStart(field);
     fireEvent.input(field, { target: { value: "Φραγκοσυριανή" }, isComposing: true });
     fireEvent.compositionEnd(field);
     await waitFor(() => expect(href).toBe(browseHref({ q: "Φραγκοσυριανή" })));
 
-    // Back and Forward supersede even a write that hasn't rendered yet.
     href = browseHref({ q: "αγάπη" });
     rerender(page());
     expect(field).toHaveValue("αγάπη");
@@ -266,8 +253,6 @@ describe("BrowsePage", () => {
     expect(await screen.findByText(/no songs matched/i)).toBeInTheDocument();
   });
 
-  // Filters that match nothing are not an empty catalog, and the way out is
-  // offered where the reader is looking.
   it("says filters matched nothing, and clears them on request", async () => {
     const requests = recordRequests();
 
@@ -279,7 +264,6 @@ describe("BrowsePage", () => {
 
     await waitFor(() => expect(requests.at(-1)?.get("language")).toBeNull());
     expect(requests.at(-1)?.get("genre_slug")).toBeNull();
-    // The ordering is a preference, not a filter.
     expect(requests.at(-1)?.get("sort")).toBe("title");
   });
 
@@ -304,9 +288,6 @@ describe("BrowsePage", () => {
     expect(heading).not.toHaveClass("sr-only");
   });
 
-  // While the title page shows, it is marked, so the search header under it
-  // draws its status-bar room clear (index.css); once the line where the
-  // header rests scrolls off, the header has stuck, and the mark goes.
   it("marks the title page while it shows above the search", async () => {
     recordRequests();
 
@@ -332,8 +313,6 @@ describe("BrowsePage", () => {
     expect(screen.queryByText("Songfolio")).not.toBeInTheDocument();
   });
 
-  // A search reaches the address as the reader types; the title page above
-  // the field stays put, so the field does not jump under their thumb.
   it("keeps the title page through a search", async () => {
     const user = userEvent.setup();
     recordRequests();
@@ -371,7 +350,6 @@ describe("BrowsePage", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  // The "Add song" affordance must match what the server would actually allow.
   it("hides the add-song link from users who cannot add songs", async () => {
     renderWithProviders(<BrowsePage />, { user: makeUser({ role: "user" }) });
 
@@ -385,8 +363,6 @@ describe("BrowsePage", () => {
     expect(await screen.findByRole("link", { name: /add song/i })).toBeInTheDocument();
   });
 
-  // The list stays beside the lyrics, so the song's address has to carry the
-  // filters or opening one would show a different list.
   it("keeps the catalog filters on a song it opens", async () => {
     renderWithProviders(<BrowsePage />, { route: "/?q=θάλασσα&language=el" });
 
@@ -399,10 +375,6 @@ describe("BrowsePage", () => {
   });
 });
 
-/*
- * The picker names the ordering in effect: an absent `sort` falls back to
- * relevance with a query and newest without, and each is offered once.
- */
 describe("BrowsePage sort picker", () => {
   const openSortPicker = async () => {
     const user = userEvent.setup();
@@ -436,7 +408,6 @@ describe("BrowsePage sort picker", () => {
     expect(sort.value).toBe("relevance");
   });
 
-  // Relevance without a query orders by newest, so the picker says newest.
   it("falls back to newest when a cleared search leaves sort=relevance behind", async () => {
     const requests = recordRequests({ songs: list([makeSong()]) });
 
@@ -449,10 +420,6 @@ describe("BrowsePage sort picker", () => {
   });
 });
 
-/*
- * Song pages link every credit to `/?person=<id>`; unread, the click silently
- * lands on the unfiltered catalog.
- */
 describe("BrowsePage artist filter", () => {
   it("passes the person parameter through to the API", async () => {
     const requests = recordRequests({ songs: list([makeSong()]) });
@@ -463,14 +430,10 @@ describe("BrowsePage artist filter", () => {
   });
 
   it("labels the active artist filter with the person's name", async () => {
-    server.use(
-      // No results, so the only place the name can appear is the chip itself.
-      http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list([]))),
-    );
+    server.use(http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list([]))));
 
     renderWithProviders(<BrowsePage />, { route: "/?person=person-1" });
 
-    // A chip showing a raw UUID would be worse than showing none at all.
     expect(await screen.findByText("Μίκης Θεοδωράκης")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /remove filter/i })).toBeInTheDocument();
   });
@@ -480,7 +443,6 @@ describe("BrowsePage artist filter", () => {
 
     renderWithProviders(<BrowsePage />, { route: "/?person=person-1" });
 
-    // Named first, so the absence below is the chip going rather than never arriving.
     expect(await screen.findByText("Μίκης Θεοδωράκης")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /remove filter/i }));
 
@@ -489,28 +451,19 @@ describe("BrowsePage artist filter", () => {
   });
 });
 
-/*
- * The filter button's width is taken from the search field, so a filter count
- * must not change it: the count is a badge on a square `size="icon"` button.
- */
 describe("BrowsePage filter button", () => {
   it("keeps its size, and its count, while a filter is active", async () => {
     renderWithProviders(<BrowsePage />, { route: "/?genre_slug=rok&language=el" });
 
     const button = await screen.findByRole("button", { name: /filters/i });
 
-    // `size="icon"` is unconditional, so one direction is enough.
     expect(button).toHaveClass("size-11");
-    // `aria-label` hides the badge, so the name must carry the number.
     expect(button).toHaveAccessibleName("Filters, 2 active");
   });
 });
 
-// A link can name a deleted genre; the chip must still render so the filter can
-// be cleared. Do not gate it on `activeGenre &&`.
 describe("BrowsePage filter chips", () => {
   it("can clear a filter whose genre no longer exists", async () => {
-    // The catalog knows nothing of `rok`: the genre behind it is gone.
     server.use(
       http.get(`${API}/api/v1/songs`, () => HttpResponse.json(list([]))),
       http.get(`${API}/api/v1/genres`, () => HttpResponse.json(list([]))),
@@ -518,7 +471,6 @@ describe("BrowsePage filter chips", () => {
 
     renderWithProviders(<BrowsePage />, { route: "/?genre_slug=rok" });
 
-    // Labeled with the slug from the address, there being no name to show.
     expect(await screen.findByText("rok")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Remove filter" }));
@@ -531,7 +483,6 @@ describe("BrowsePage filter chips", () => {
 
     renderWithProviders(<BrowsePage />, { route: "/?language=en" });
 
-    // "English", not the code from the address.
     expect(await screen.findByText("English")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove filter" }));
 
@@ -540,10 +491,6 @@ describe("BrowsePage filter chips", () => {
   });
 });
 
-/*
- * Clearing the box must drop `q`, not leave an empty `q=` behind: the title,
- * the sort default and the empty state all read whether there is a query.
- */
 describe("BrowsePage clearing a search", () => {
   it("returns to the unfiltered catalog when the search box is emptied", async () => {
     const user = userEvent.setup();
@@ -555,19 +502,13 @@ describe("BrowsePage clearing a search", () => {
 
     await user.clear(screen.getByRole("searchbox", { name: /search songs/i }));
 
-    // The catalog's own empty state, not the search's.
     expect(await screen.findByText(/no songs yet/i, {}, { timeout: 3000 })).toBeInTheDocument();
     await waitFor(() => expect(requests.at(-1)?.get("q")).toBeNull());
   });
 });
 
-/** The `n`th song of a catalog, distinct in id, slug and title. */
 const nthSong = (n: number) => makeSong({ id: `song-${n}`, slug: `song-${n}`, title: `Song ${n}` });
 
-/**
- * A catalog of `total` songs served a page at a time by offset, recording each
- * request's offset. `failAt` answers that offset with an error once.
- */
 function serveCatalogOf(total: number, { failAt }: { failAt?: number } = {}) {
   const offsets: string[] = [];
   let failed = false;
@@ -626,16 +567,13 @@ describe("BrowsePage infinite scrolling", () => {
     act(() => intersectAll());
 
     expect(await screen.findByText("Song 25")).toBeInTheDocument();
-    // Page one stays: the list grows rather than turning over.
     expect(screen.getByText("Song 1")).toBeInTheDocument();
     expect(offsets).toEqual(["0", "20"]);
 
-    // Nothing left, so nothing is watching for the end.
     act(() => intersectAll());
     expect(offsets).toEqual(["0", "20"]);
   });
 
-  // Never by scrolling alone: a failing API would be asked on every pixel.
   it("says when more songs could not load, and tries again when asked", async () => {
     const user = userEvent.setup();
     const offsets = serveCatalogOf(25, { failAt: 20 });
@@ -645,7 +583,6 @@ describe("BrowsePage infinite scrolling", () => {
     act(() => intersectAll());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
-    // The artist and songs already shown stay.
     expect(screen.getByRole("link", { name: /The Band/ })).toHaveAttribute(
       "href",
       "/artists/the-band",
@@ -680,9 +617,7 @@ describe("BrowsePage infinite scrolling", () => {
   });
 });
 
-/* The sheet writes every choice to the URL, so a filtered view can be shared. */
 describe("BrowsePage filter sheet", () => {
-  /** A catalog with two genres for the sheet to offer. */
   const recordSheetRequests = () =>
     recordRequests({
       songs: list([makeSong()]),
@@ -760,8 +695,6 @@ describe("BrowsePage filter sheet", () => {
     await waitFor(() => expect(requests.at(-1)?.get("sort")).toBe("popularity"));
   });
 
-  // A key the badge counts but "Clear all" misses leaves a badge that nothing
-  // in the sheet can clear.
   it("clears every filter and the ordering, and keeps the search", async () => {
     const user = userEvent.setup();
     const requests = recordSheetRequests();
@@ -779,7 +712,6 @@ describe("BrowsePage filter sheet", () => {
       expect(last?.has("person")).toBe(false);
       expect(last?.has("genre_slug")).toBe(false);
       expect(last?.has("language")).toBe(false);
-      // The default with a query, now the chosen ordering is gone.
       expect(last?.get("sort")).toBe("relevance");
     });
     expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();

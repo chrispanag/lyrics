@@ -1,7 +1,5 @@
-// Bump when changing the reader. A waiting worker replaces the previous
-// version after its tabs close, keeping the HTML, CSS and JS together.
 const prefix = "songfolio-reader-";
-const version = `${prefix}9`;
+const version = `${prefix}10`;
 const reader = "/offline.html";
 const files = [
   reader,
@@ -14,8 +12,6 @@ const files = [
 ];
 
 self.addEventListener("install", (event) => {
-  // Where supported, skip worker dispatch altogether for Next chunks,
-  // fonts and API traffic. The fetch handler also ignores these paths.
   if (event.addRoutes) {
     event.waitUntil(
       event
@@ -62,7 +58,6 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
-  // Never put documents from Next, account data or API responses in Cache Storage.
   if (request.mode === "navigate" && request.destination === "document") {
     event.respondWith(navigate(event, reader));
   } else if (files.includes(url.pathname)) {

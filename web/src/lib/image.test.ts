@@ -25,7 +25,6 @@ describe("coverRect", () => {
     expect(coverRect(640, 640)).toEqual({ x: 0, y: 0, size: 640 });
   });
 
-  // Rounded, not truncated: only an odd difference tells them apart.
   it("rounds an odd offset", () => {
     expect(coverRect(101, 100)).toEqual({ x: 1, y: 0, size: 100 });
   });
@@ -41,8 +40,6 @@ describe("photo preparation", () => {
   }
   const file = () => new File(["not really an image"], "photo.png", { type: "image/png" });
 
-  // The vitest config restores spies but not globals, and a spec below leaves a
-  // decoder that always rejects.
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -52,7 +49,6 @@ describe("photo preparation", () => {
 
     await toSquareJpeg(file());
 
-    // EXIF is stripped by the re-encode, so the rotation must be baked in here.
     expect(stub.decoded).toEqual([{ imageOrientation: "from-image" }]);
   });
 
@@ -79,7 +75,6 @@ describe("photo preparation", () => {
     await expect(toSquareJpeg(file())).resolves.toBe(stub.output);
   });
 
-  // Each failure carries its own name, since the advice for each differs.
   it("refuses a file too large to decode, before decoding it", async () => {
     const stub = stubImagePipeline();
     const huge = file();
@@ -91,7 +86,6 @@ describe("photo preparation", () => {
 
   it("names a decode failure the same way", async () => {
     stubImagePipeline();
-    // What a HEIC photo from a phone does in a browser with no decoder for it.
     vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("unsupported format")));
 
     await expect(toSquareJpeg(file())).rejects.toMatchObject({ name: IMAGE_UNREADABLE_ERROR });

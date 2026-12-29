@@ -1,8 +1,3 @@
--- Deduplicate the denormalized credit names.
---
--- A person with several credits on one song appears once, not once per credit;
--- repeats drag down the word-similarity score fuzzy artist matching uses.
-
 CREATE OR REPLACE FUNCTION refresh_songs_denorm(p_song_ids uuid[]) RETURNS void
 LANGUAGE sql AS $$
   UPDATE songs s SET
@@ -24,6 +19,4 @@ LANGUAGE sql AS $$
   WHERE s.id = ANY (p_song_ids);
 $$;
 
--- Rebuild every existing row so the change applies to songs already stored,
--- not only to ones edited from now on.
 SELECT refresh_songs_denorm(ARRAY(SELECT id FROM songs));
