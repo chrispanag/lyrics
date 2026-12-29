@@ -163,9 +163,9 @@ describe("BrowsePage", () => {
     expect(scroller).not.toContainElement(search);
   });
 
-  it("highlights only matching Greek words and keeps the neighboring lyric in full results", async () => {
+  it("keeps the year and skips genre and lyrics for a Greek title match", async () => {
     const card = {
-      ...makeSong(),
+      ...makeSong({ genres: [makeGenre()] }),
       byline: "Άννα Στεργίου",
       matched_title: true,
       snippet: "Στο λιμάνι\nη ⟦θάλασσα⟧",
@@ -174,15 +174,19 @@ describe("BrowsePage", () => {
     renderWithProviders(<BrowsePage />, { route: "/?q=ΘΑΛΑΣΣΑ" });
     const row = await screen.findByRole("link", { name: /Πλατιά/ });
     expect(row.querySelector("h2 mark")?.textContent).toBe("Θάλασσα");
-    await screen.findByText("Στο λιμάνι");
-    expect(row).toHaveTextContent("Στο λιμάνι");
-    expect(row.querySelector("p mark")?.textContent).toBe("θάλασσα");
+    expect(row).toHaveTextContent("1964");
+    expect(row).toHaveTextContent("Άννα Στεργίου");
+    expect(row).not.toHaveTextContent(makeGenre().name);
+    expect(row).not.toHaveTextContent("Στο λιμάνι");
+    expect(row.querySelectorAll("mark")).toHaveLength(1);
   });
 
-  it("renders search snippets with the matched term highlighted", async () => {
+  it("shows only the strongest lyric line when the metadata does not match", async () => {
     server.use(
       http.get(`${API}/api/v1/songs`, () =>
-        HttpResponse.json(list([makeSong({ snippet: "Στης ⟦θάλασσας⟧ τα βάθη" })])),
+        HttpResponse.json(
+          list([makeSong({ title: "Κύματα", snippet: "Στο λιμάνι\nΣτης ⟦θάλασσας⟧ τα βάθη" })]),
+        ),
       ),
     );
 
@@ -190,6 +194,7 @@ describe("BrowsePage", () => {
 
     const mark = await screen.findByText("θάλασσας");
     expect(mark.tagName).toBe("MARK");
+    expect(mark.closest("a")).not.toHaveTextContent("Στο λιμάνι");
   });
 
   // Search state lives in the URL so a filtered result can be shared and the

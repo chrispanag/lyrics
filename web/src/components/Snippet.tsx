@@ -1,5 +1,4 @@
-import { Fragment } from "react";
-
+import { searchMatch } from "./cardStyles";
 import { cn } from "@/lib/cn";
 import { parseSegments, type SnippetSegment } from "@/lib/snippet";
 
@@ -14,7 +13,7 @@ function LyricLine({ segments }: { segments: SnippetSegment[] }) {
             <mark
               // biome-ignore lint/suspicious/noArrayIndexKey: segments are stateless and always in source order.
               key={index}
-              className="min-w-0 overflow-hidden text-ellipsis rounded-inline bg-highlight px-0.5 font-semibold leading-snug text-fg"
+              className={cn("min-w-0 overflow-hidden text-ellipsis", searchMatch)}
             >
               {text}
             </mark>
@@ -46,26 +45,12 @@ export function Snippet({ text, compact = false }: { text: string; compact?: boo
     .trim()
     .split(/[\r\n]+/)
     .map((line) => parseSegments(line.trim()));
-  // A verse can match on several lines. Anchor on the most hits, then
-  // prefer an adjacent matching line over an unmarked line of context.
+  // Prefer the first line with the most marked words in either search view.
   const scores = lines.map((line) => line.filter((part) => part.highlighted).length);
   const best = scores.indexOf(Math.max(...scores));
-  const start =
-    compact || best === 0 || (scores[best + 1] ?? 0) > (scores[best - 1] ?? 0) ? best : best - 1;
   return (
-    <p
-      className={cn(
-        "border-l-2 border-line-accent font-lyrics leading-relaxed text-fg-tertiary",
-        compact ? "mt-2 pl-2.5 text-base" : "mt-2.5 pl-3 text-lg",
-      )}
-    >
-      {lines.slice(start, start + (compact ? 1 : 2)).map((line, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: stateless lines in a fixed one- or two-line excerpt.
-        <Fragment key={index}>
-          {index > 0 && "\n"}
-          <LyricLine segments={line} />
-        </Fragment>
-      ))}
+    <p className={cn("text-fg-secondary", compact ? "mt-0.5 text-[0.8125rem]" : "mt-1 text-sm")}>
+      <LyricLine segments={lines[best] ?? []} />
     </p>
   );
 }

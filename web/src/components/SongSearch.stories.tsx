@@ -6,15 +6,24 @@ import { SongSearch } from "./SongSearch";
 import { API, apiError, list, makeGenre, makeRecording, makeSong } from "@/test/handlers";
 
 const matches = [
+  {
+    ...makeSong({
+      id: "song-2",
+      slug: "to-tragoydi-tis-limnis",
+      title: "Το Τραγούδι της Λίμνης",
+      recordings: [makeRecording()],
+      genres: [makeGenre()],
+    }),
+    byline: "Γιώργος Νταλάρας · Μίκης Θεοδωράκης",
+    matched_title: true,
+    snippet: "όταν γυρίσει το φεγγάρι\nκι ένα ⟦τραγούδι⟧ στη λίμνη",
+  },
   makeSong({
-    id: "song-2",
-    slug: "to-tragoydi-tis-limnis",
-    title: "Το Τραγούδι της Λίμνης",
-    recordings: [makeRecording()],
-    genres: [makeGenre()],
+    id: "song-3",
+    slug: "aspro-poykamiso",
+    title: "Άσπρο Πουκάμισο",
     snippet: "όταν γυρίσει το φεγγάρι\nκι ένα ⟦τραγούδι⟧ στη λίμνη",
   }),
-  makeSong({ id: "song-3", slug: "aspro-poykamiso", title: "Άσπρο Πουκάμισο" }),
 ];
 
 /**
@@ -56,8 +65,12 @@ export const Results: Story = {
     msw.use(answerSearch(() => HttpResponse.json(list(matches))));
   },
   play: async ({ canvas }) => {
+    await import("./Snippet");
     const box = await search(canvas, "τραγ");
     const first = await canvas.findByRole("option", { name: /Λίμνης/ });
+
+    await expect(await canvas.findByText("τραγούδι", { exact: true })).toBeVisible();
+    await expect(first).not.toHaveTextContent("στη λίμνη");
 
     // Focus never leaves the box: the highlight is aria-activedescendant.
     await userEvent.keyboard("{ArrowDown}");

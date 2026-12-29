@@ -127,7 +127,6 @@
     --fg-accent-subtle: var(--color-brand-700);
     --line-accent: var(--color-brand-300);
     --focus: var(--color-brand-500);
-    --highlight: color-mix(in oklab, var(--color-brand-200) 70%, transparent);
 
     --danger: var(--color-red-600);
     --danger-hover: var(--color-red-700);
@@ -169,7 +168,6 @@
     --fg-accent-subtle: var(--color-brand-200);
     --line-accent: var(--color-brand-800);
     --focus: var(--color-brand-500);
-    --highlight: color-mix(in oklab, var(--color-brand-500) 40%, transparent);
 
     --danger: var(--color-red-600);
     --danger-hover: var(--color-red-700);
@@ -218,7 +216,6 @@
   --color-fg-accent-subtle: var(--fg-accent-subtle);
   --color-line-accent: var(--line-accent);
   --color-focus: var(--focus);
-  --color-highlight: var(--highlight);
 
   --color-danger: var(--danger);
   --color-danger-hover: var(--danger-hover);
@@ -235,8 +232,6 @@
    they are plain theme values. `rounded-full` stays as it is — fully round is
    the role — and the guard in tokens.test.ts refuses the sized scales. */
 @theme {
-  /* A highlight inside running text: a search match. */
-  --radius-inline: 0.25rem;
   /* Icon buttons, and pieces nested inside a control (a segmented thumb). */
   --radius-compact: 0.5rem;
   /* Buttons, fields, rows in a menu or sheet, popovers, and the inline
@@ -913,14 +908,6 @@ html.reader-panes {
   :root[data-lyrics-size="3"] .lyrics-size {
     font-size: --theme(--text-2xl inline);
   }
-}
-
-/* Align the rule with the text inside each search result. */
-.search-result:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  inset: auto 0.75rem 0;
-  border-bottom: 1px solid var(--line);
 }
 
 /* Only rows appended by infinite scrolling. Remember measured heights
